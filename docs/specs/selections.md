@@ -87,10 +87,10 @@ The feature has two flows:
 13. As an Owner or a Collaborator, I want to rename, re-describe, make public or
     private, and set or clear a password, so that a Selection is as manageable as
     a Catalogue.
-14. As an Owner or a Collaborator, I want to delete a Selection from its row in
-    the list or from its own page, with a confirmation that says the works and
-    their media are untouched, so that the act is not confused with deleting
-    art.
+14. As an Owner or a Collaborator, I want to delete one Selection from its row
+    or its own page, or several checked ones from the list at once, with a
+    confirmation that says the works and their media are untouched, so that the
+    act is not confused with deleting art.
 15. As an Owner or a Collaborator, I want **View** and **PDF** on the Selection's
     page, so that I can check what a reader sees and export it.
 16. As a Visitor, I want the Selection's address to render its name, description,
@@ -393,8 +393,11 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
 - **Public pages** never badge a Draft, never print availability (it is
   member-only on the wire), and never link a work to the Catalogue's artwork
   address: the link is `/selection/{slug}/artwork/{slug}` (Q15).
-- **Manage pages.** `SelectionsPage` is the list, the create modal and a
-  **Delete** action on each row with its own confirmation.
+- **Manage pages.** `SelectionsPage` is the list, the create modal, a **Delete**
+  action on each row with its own confirmation, and checkbox selection with
+  **Delete selected** for the checked rows. One dialog serves both: the single
+  delete and the parallel per-id deletes refetch before notifying, and a partial
+  failure shows what remains.
   `SelectionPage` is one Selection: a settings block (name, description,
   visibility, password, Delete) and the ordered works list. The list is its own
   component, not `ArtworksTable`: no sort, no paging, a drag handle per row and
@@ -464,8 +467,9 @@ tier must pin:
   document carrying `passwordHash`.
 - **Web.** The public pages' five states and the slug rewrite; the lock screen
   extracting cleanly for both callers; the skin's selection view with the
-  subject and no Catalogue link; the manage list's add/remove/reorder; the
-  publish confirmation's copy including the Draft count; the PDF plan's order.
+  subject and no Catalogue link; the manage list's add/remove/reorder and its
+  row and bulk delete; the publish confirmation's copy including the Draft
+  count; the PDF plan's order.
 - **Mutation bar.** Each of the above is accepted only when changing the line it
   claims to cover turns it red — the verdict's `selection.isPublic`, the
   works' `position`, the cookie's Selection id, the plan's sort, the warning's

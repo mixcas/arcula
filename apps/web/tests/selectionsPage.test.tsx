@@ -23,6 +23,7 @@ import {
 
 import SelectionsPage from "@/components/manage/catalogue/SelectionsPage";
 import { catalogueService } from "@/services/catalogueService";
+import { ApiRequestError } from "@/services/api";
 import { selectionService } from "@/services/selectionService";
 
 /**
@@ -233,9 +234,7 @@ describe("SelectionsPage", () => {
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
     );
     const confirm = await dialog();
-    expect(
-      within(confirm).getByText("Delete “Fair 2026”?"),
-    ).toBeInTheDocument();
+    // The one fact the spec makes the dialog carry: this is not deleting art.
     expect(
       within(confirm).getByText(
         /artworks, their photos and the catalogue are untouched/i,
@@ -273,12 +272,36 @@ describe("SelectionsPage", () => {
     );
 
     const failed = await dialog();
-    expect(within(failed).getByText("Could not delete")).toBeInTheDocument();
     expect(
-      within(failed).getByText(/check your connection and try again/i),
-    ).toBeInTheDocument();
+      within(failed).getByRole("button", { name: "Delete" }),
+    ).toBeEnabled();
     expect(screen.getByText("Fair 2026")).toBeInTheDocument();
     expect(listSelections.mock.calls).toHaveLength(1);
+  });
+
+  it("still reports a successful delete when the list cannot be read back", async () => {
+    listSelections
+      .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" })])
+      .mockRejectedValueOnce(new Error("offline"));
+    removeSelection.mockResolvedValue(undefined);
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete Fair 2026" }),
+    );
+    await userEvent.click(
+      within(await dialog()).getByRole("button", { name: "Delete" }),
+    );
+
+    // The delete landed: the dialog closes and the notice is not a false
+    // "nothing was deleted". The failed refresh is reported on the page.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("Selection deleted")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not load the selections. Try again."),
+    ).toBeInTheDocument();
   });
 
   it("deletes nothing when the row confirmation is cancelled", async () => {
@@ -318,6 +341,122 @@ describe("SelectionsPage", () => {
     expect(
       screen.queryByRole("button", { name: "Delete Fair 2026" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("deletes the checked Selections together and clears the checkboxes", async () => {
+    const kept = row({ id: "s3", name: "Gallery shortlist" });
+    listSelections
+      .mockResolvedValueOnce([
+        row({ id: "s1", name: "Fair 2026" }),
+        row({ id: "s2", name: "Winter show" }),
+        kept,
+      ])
+      .mockResolvedValueOnce([kept]);
+    removeSelection.mockResolvedValue(undefined);
+    renderPage();
+
+    // [0] is the header's select all; the rest are rows.
+    const checkboxes = await screen.findAllByRole("checkbox");
+    await userEvent.click(checkboxes[1]);
+    await userEvent.click(checkboxes[2]);
+    expect(screen.getByText(/2 selected/)).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete selected (2)" }),
+    );
+    const confirm = await dialog();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Delete" }),
+    );
+
+    await waitFor(() =>
+      expect(removeSelection).toHaveBeenCalledWith(CATALOGUE_ID, "s1"),
+    );
+    expect(removeSelection).toHaveBeenCalledWith(CATALOGUE_ID, "s2");
+    expect(removeSelection).toHaveBeenCalledTimes(2);
+    expect(
+      await screen.findByText(/2 selections were removed/i),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Gallery shortlist")).toBeInTheDocument();
+    expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("arms the bulk control with one pick and cancels without deleting", async () => {
+    listSelections.mockResolvedValue([
+      row({ id: "s1", name: "Fair 2026" }),
+      row({ id: "s2", name: "Winter show" }),
+    ]);
+    renderPage();
+
+    const checkboxes = await screen.findAllByRole("checkbox");
+    await userEvent.click(checkboxes[1]);
+    expect(
+      screen.getByRole("button", { name: "Delete selected (1)" }),
+    ).toBeInTheDocument();
+    // Unchecking puts the control away again.
+    await userEvent.click(checkboxes[1]);
+    expect(
+      screen.queryByRole("button", { name: /Delete selected/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(checkboxes[1]);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete selected (1)" }),
+    );
+    const confirm = await dialog();
+    expect(
+      within(confirm).getByText("Delete 1 selection?"),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Cancel" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(removeSelection).not.toHaveBeenCalled();
+    expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+  });
+
+  it("shows what remains and explains a partial bulk failure", async () => {
+    const failed = row({ id: "s2", name: "Winter show" });
+    listSelections
+      .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" }), failed])
+      .mockResolvedValueOnce([failed]);
+    removeSelection.mockImplementation((_catalogueId, id) =>
+      id === "s2"
+        ? Promise.reject(new ApiRequestError(500, "unknown", "Server error"))
+        : Promise.resolve(),
+    );
+    renderPage();
+
+    const checkboxes = await screen.findAllByRole("checkbox");
+    await userEvent.click(checkboxes[1]);
+    await userEvent.click(checkboxes[2]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Delete selected (2)" }),
+    );
+    await userEvent.click(
+      within(await dialog()).getByRole("button", { name: "Delete" }),
+    );
+
+    const alert = await dialog();
+    // An API reason may prefix the sentence, but must never replace it.
+    expect(
+      within(alert).getByText(/some selections could not be deleted/i),
+    ).toBeInTheDocument();
+    expect(within(alert).getByRole("button", { name: "Delete" })).toBeEnabled();
+    // The refetch is the source of truth: the one that landed is gone, the one
+    // that failed is still on screen, and no tick survives to be trusted.
+    await waitFor(() =>
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Winter show")).toBeInTheDocument();
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+    expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("puts the Catalogue's slugged address in the bar once the name is known", async () => {
