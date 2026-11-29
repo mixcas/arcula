@@ -30,10 +30,10 @@ import type { MantineThemeOverride } from "@mantine/core";
  *
  * `headings.fontFamily` is set explicitly and not left to inherit: Mantine
  * deep-merges a nested theme over its parent, so without this line a `Title`
- * anywhere in the skin would pick up `BBH Bartle` from the app theme — the one
- * place a second family could leak in. It would also be the wrong family on its
- * own terms, since BBH Bartle ships a single 400 weight and a 550 heading would
- * be synthesized as faux bold.
+ * anywhere in the skin would pick up `Syne` from the app theme — the one place
+ * a second family could leak in. It would also be the wrong family on its own
+ * terms, since the app loads Syne's 800 instance alone and Basicx's headings
+ * are set at 400.
  *
  * Darker Grotesque is a variable font loaded at `wght@300..900` in index.html,
  * so 550 and 450 are real instances rather than interpolated ones. Nothing in

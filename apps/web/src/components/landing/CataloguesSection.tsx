@@ -35,7 +35,14 @@ const CatalogueKind: React.FC<LandingCatalogueKind> = ({ kind, audience }) => {
         color={kindColorVar(kindColor, 7)}
         aria-hidden
       />
-      <Title order={3} ff="text" fz={{ base: "xl", md: "2xl" }} mt="sm">
+      <Title
+        order={3}
+        ff="text"
+        fw={400}
+        tt="none"
+        fz={{ base: "xl", md: "2xl" }}
+        mt="sm"
+      >
         {kindLabel}
       </Title>
       <Text size="md" c={LANDING_PALETTE.muted} lh={1.45} mt="2xs">
@@ -77,6 +84,8 @@ const CataloguesSection: React.FC = () => (
 
     <Text
       ff="heading"
+      fw={800}
+      tt="uppercase"
       fz={{ base: "lg", md: "xl" }}
       mt={{ base: "lg", md: "xl" }}
     >
