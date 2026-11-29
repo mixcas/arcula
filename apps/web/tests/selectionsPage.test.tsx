@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
+import { ModalsProvider } from "@mantine/modals";
 import { Notifications, notifications } from "@mantine/notifications";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,7 @@ vi.mock("@/services/selectionService", () => ({
   selectionService: {
     list: vi.fn(),
     create: vi.fn(),
+    remove: vi.fn(),
   },
 }));
 
@@ -64,6 +66,7 @@ Object.defineProperty(window, "matchMedia", {
 const getCatalogue = vi.mocked(catalogueService.getCatalogue);
 const listSelections = vi.mocked(selectionService.list);
 const createSelection = vi.mocked(selectionService.create);
+const removeSelection = vi.mocked(selectionService.remove);
 /* eslint-enable @typescript-eslint/unbound-method */
 
 const CATALOGUE_ID = "cccccccccccccccccccc";
@@ -104,16 +107,18 @@ const AddressProbe: React.FC = () => {
 const renderPage = (entry = `/manage/catalogue/${CATALOGUE_ID}/selections`) =>
   render(
     <MantineProvider>
-      <Notifications />
-      <MemoryRouter initialEntries={[entry]}>
-        <AddressProbe />
-        <Routes>
-          <Route
-            path="/manage/catalogue/:catalogueId/selections"
-            element={<SelectionsPage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <ModalsProvider>
+        <Notifications />
+        <MemoryRouter initialEntries={[entry]}>
+          <AddressProbe />
+          <Routes>
+            <Route
+              path="/manage/catalogue/:catalogueId/selections"
+              element={<SelectionsPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </ModalsProvider>
     </MantineProvider>,
   );
 
@@ -214,6 +219,105 @@ describe("SelectionsPage", () => {
     expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
     expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(await screen.findByText("Selection created")).toBeInTheDocument();
+  });
+
+  it("confirms and deletes a Selection from its row, then refetches", async () => {
+    const kept = row({ id: "s2", name: "Gallery shortlist" });
+    listSelections
+      .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" }), kept])
+      .mockResolvedValueOnce([kept]);
+    removeSelection.mockResolvedValue(undefined);
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete Fair 2026" }),
+    );
+    const confirm = await dialog();
+    expect(
+      within(confirm).getByText("Delete “Fair 2026”?"),
+    ).toBeInTheDocument();
+    expect(
+      within(confirm).getByText(
+        /artworks, their photos and the catalogue are untouched/i,
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Delete" }),
+    );
+
+    await waitFor(() =>
+      expect(removeSelection).toHaveBeenCalledWith(CATALOGUE_ID, "s1"),
+    );
+    expect(await screen.findByText("Selection deleted")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Gallery shortlist")).toBeInTheDocument();
+    expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId("address").textContent).toBe(
+      `/manage/catalogue/${CATALOGUE_SLUG}/selections`,
+    );
+  });
+
+  it("keeps the dialog and the row when the delete fails", async () => {
+    listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
+    removeSelection.mockRejectedValue(new Error("network"));
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete Fair 2026" }),
+    );
+    const confirm = await dialog();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Delete" }),
+    );
+
+    const failed = await dialog();
+    expect(within(failed).getByText("Could not delete")).toBeInTheDocument();
+    expect(
+      within(failed).getByText(/check your connection and try again/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Fair 2026")).toBeInTheDocument();
+    expect(listSelections.mock.calls).toHaveLength(1);
+  });
+
+  it("deletes nothing when the row confirmation is cancelled", async () => {
+    listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete Fair 2026" }),
+    );
+    const confirm = await dialog();
+    await userEvent.click(
+      within(confirm).getByRole("button", { name: "Cancel" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(removeSelection).not.toHaveBeenCalled();
+    expect(screen.getByText("Fair 2026")).toBeInTheDocument();
+  });
+
+  it("falls back to the empty state after the last Selection is deleted", async () => {
+    listSelections
+      .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" })])
+      .mockResolvedValueOnce([]);
+    removeSelection.mockResolvedValue(undefined);
+    renderPage();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete Fair 2026" }),
+    );
+    await userEvent.click(
+      within(await dialog()).getByRole("button", { name: "Delete" }),
+    );
+
+    expect(await screen.findByText("No selections yet")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete Fair 2026" }),
+    ).not.toBeInTheDocument();
   });
 
   it("puts the Catalogue's slugged address in the bar once the name is known", async () => {

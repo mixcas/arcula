@@ -25,6 +25,7 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
 import { IconArrowBackUp, IconLibraryPlus } from "@tabler/icons-react";
@@ -49,6 +50,8 @@ const visibilityWord = (row: SelectionPageRow): string => {
 
 const artworksWord = (count: number): string =>
   count === 1 ? "1 artwork" : `${count} artworks`;
+
+const DELETE_MODAL_ID = "delete-selection-row";
 
 const SelectionsPage: React.FC = () => {
   const { catalogueId: param } = useParams<{ catalogueId: string }>();
@@ -163,6 +166,65 @@ const SelectionsPage: React.FC = () => {
     }
   };
 
+  // As on the artworks table, the dialog stays up while the write is in flight
+  // and says why if it fails: a row that silently closes and then fails leaves
+  // the member unsure whether the Selection is gone. No onCancel — cancelling
+  // must not change the list or the page.
+  const confirmDelete = (selection: SelectionPageRow) => {
+    modals.openConfirmModal({
+      modalId: DELETE_MODAL_ID,
+      title: `Delete “${selection.name}”?`,
+      centered: true,
+      closeOnConfirm: false,
+      children: (
+        <Text size="sm">
+          The selection will be removed and its address will stop working. Its
+          artworks, their photos and the catalogue are untouched.
+        </Text>
+      ),
+      labels: { confirm: "Delete", cancel: "Cancel" },
+      confirmProps: { color: "red" },
+      onConfirm: () => {
+        modals.updateModal({
+          modalId: DELETE_MODAL_ID,
+          children: <Text size="sm">Deleting…</Text>,
+          cancelProps: { disabled: true },
+          confirmProps: { color: "red", loading: true },
+          closeOnClickOutside: false,
+          closeOnEscape: false,
+        });
+        void (async () => {
+          try {
+            await selectionService.remove(catalogueId, selection.id);
+            await loadList();
+            modals.close(DELETE_MODAL_ID);
+            notifications.show({
+              color: "green",
+              title: "Selection deleted",
+              message: `“${selection.name}” was removed. Its artworks and photos are untouched.`,
+            });
+          } catch (err) {
+            console.error("Error deleting the selection:", err);
+            modals.updateModal({
+              modalId: DELETE_MODAL_ID,
+              children: (
+                <Alert color="red" title="Could not delete">
+                  {err instanceof ApiRequestError
+                    ? err.message
+                    : "Nothing was deleted. Check your connection and try again."}
+                </Alert>
+              ),
+              cancelProps: {},
+              confirmProps: { color: "red" },
+              closeOnClickOutside: true,
+              closeOnEscape: true,
+            });
+          }
+        })();
+      },
+    });
+  };
+
   // The row action, not the name, is the link: this is the same grammar as
   // the artworks table (data columns, one pinned action), and it keeps the
   // Selection's name plain text a reader can select.
@@ -195,25 +257,37 @@ const SelectionsPage: React.FC = () => {
       {
         accessor: "actions",
         title: "",
-        width: 110,
+        width: 200,
         pinned: "right",
+        sortable: false,
         render: (selection) => (
-          <Button
-            size="compact-xs"
-            variant="default"
-            component={Link}
-            to={`/manage/catalogue/${param ?? ""}/selection/${selectionSlug(
-              selection.name,
-              selection.id,
-            )}`}
-            aria-label={`Open ${selection.name}`}
-          >
-            Open
-          </Button>
+          <Group gap="xs" wrap="nowrap" justify="flex-end">
+            <Button
+              size="compact-xs"
+              variant="default"
+              component={Link}
+              to={`/manage/catalogue/${param ?? ""}/selection/${selectionSlug(
+                selection.name,
+                selection.id,
+              )}`}
+              aria-label={`Open ${selection.name}`}
+            >
+              Open
+            </Button>
+            <Button
+              size="compact-xs"
+              color="red"
+              variant="light"
+              onClick={() => confirmDelete(selection)}
+              aria-label={`Delete ${selection.name}`}
+            >
+              Delete
+            </Button>
+          </Group>
         ),
       },
     ],
-    [param],
+    [param, confirmDelete],
   );
 
   if (!catalogueId) {

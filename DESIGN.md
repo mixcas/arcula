@@ -1199,7 +1199,8 @@ line saying it has no works yet.
 
 The curation surfaces live under the Catalogue. `SelectionsPage.tsx` is the
 name-ordered list — each row's name, visibility, live-work count and last
-change — with the empty state and the create modal; the Catalogue page's header
+change — with the empty state, the create modal and a row **Delete** with its
+own confirmation; the Catalogue page's header
 gains **Selections** between **PDF** and the search box. `SelectionPage.tsx` is
 one Selection: its settings block (name, description, Private/Public/Protected
 and the password), its ordered works list and its delete confirmation, with

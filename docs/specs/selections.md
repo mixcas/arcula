@@ -87,9 +87,10 @@ The feature has two flows:
 13. As an Owner or a Collaborator, I want to rename, re-describe, make public or
     private, and set or clear a password, so that a Selection is as manageable as
     a Catalogue.
-14. As an Owner or a Collaborator, I want to delete a Selection with a
-    confirmation that says the works and their media are untouched, so that the
-    act is not confused with deleting art.
+14. As an Owner or a Collaborator, I want to delete a Selection from its row in
+    the list or from its own page, with a confirmation that says the works and
+    their media are untouched, so that the act is not confused with deleting
+    art.
 15. As an Owner or a Collaborator, I want **View** and **PDF** on the Selection's
     page, so that I can check what a reader sees and export it.
 16. As a Visitor, I want the Selection's address to render its name, description,
@@ -392,7 +393,8 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
 - **Public pages** never badge a Draft, never print availability (it is
   member-only on the wire), and never link a work to the Catalogue's artwork
   address: the link is `/selection/{slug}/artwork/{slug}` (Q15).
-- **Manage pages.** `SelectionsPage` is the list and the create modal.
+- **Manage pages.** `SelectionsPage` is the list, the create modal and a
+  **Delete** action on each row with its own confirmation.
   `SelectionPage` is one Selection: a settings block (name, description,
   visibility, password, Delete) and the ordered works list. The list is its own
   component, not `ArtworksTable`: no sort, no paging, a drag handle per row and
