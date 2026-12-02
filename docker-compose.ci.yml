@@ -1,0 +1,56 @@
+# The service-backed suites' stack: the three services `bun run test:api` and
+# `bun run test:web` need, started by the `service-suites` job in
+# .github/workflows/check.yml.
+#
+# The dev stack (docker-compose.yml plus scripts/stack-up.sh) runs two of
+# these as native processes because that is cheaper on a laptop. A runner has
+# no Homebrew and no `weed` binary, so all three are containers here, and every
+# image is pinned: a suite that passes today must pass after `latest` moves.
+#
+# Volumes are deliberately absent. Each job starts from an empty database and
+# an empty object store, which is what the suites expect and what the
+# migration step in the job builds on.
+#
+# The published ports are the ones the application already uses: Postgres's
+# 5432 and the S3 API's 9000 are named in .env.ci; the suites also reach
+# Mailpit's SMTP on 1025 and its REST API on 8025 directly. Nothing in the
+# application knows it is running in CI. They are also the dev stack's ports,
+# so the two cannot run side by side — stop the local stack first
+# (`bun run stack:down`) when reproducing a CI failure by hand.
+
+services:
+  postgres:
+    image: postgres:16.15
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: arcula
+      POSTGRES_PASSWORD: arcula
+      POSTGRES_DB: arcula
+    # The migration step runs as soon as `up --wait` returns, so this is the
+    # one service whose readiness must be a real answer, not a listening port.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arcula -d arcula"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # The S3 stand-in. One process runs master, volume, filer and the S3
+  # gateway, the same shape `stack-up.sh` starts natively. `-ip.bind` is what
+  # lets the published port reach the gateway from outside the container.
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=9000
+      - -ip.bind=0.0.0.0
+    ports:
+      - "9000:9000"
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "1025:1025"
+      - "8025:8025"

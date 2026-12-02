@@ -284,8 +284,9 @@ cd arcula
 bun install
 ```
 
-Config comes from a single `.env` at the repo root. The values the local stack
-needs:
+Config comes from a `.env` at the repo root (gitignored). CI does not use your
+local file: it copies the committed, test-only `.env.ci` to `.env` before the
+suites run. The values the local stack needs:
 
 ```env
 # Database (the local Postgres container)
@@ -604,6 +605,11 @@ check (`check:docs`) and the dead-code check (`knip`), so a type error, a lint
 warning, a formatting diff, a broken documentation pointer or an unused export
 will each fail it. CI runs the same command, so green locally means green in
 the pipeline.
+
+A second required job runs the suites the static check cannot: the API and web
+suites against a real Postgres, object store and mail sink, so a broken API or
+web test blocks the merge just as a type error does. How it starts them is in
+[docs/testing.md](docs/testing.md).
 
 A change reaches production only by release: a pull request from `dev` into
 `main`, merged by the maintainer. The working rules — branch model, the two
