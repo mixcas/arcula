@@ -227,7 +227,7 @@ describe("PublicCataloguePage — the reachable states", () => {
     // would replace it is not built — see the TODO in `BasicxChrome` — so this
     // is what an anonymous visitor sees, and the absence of a login link is
     // asserted.
-    const credit = screen.getByRole("link", { name: "Powered by Arcula" });
+    const credit = screen.getByRole("link", { name: "Powered by Árcula" });
     expect(credit).toHaveAttribute("href", "https://arcula.art");
     expect(credit).toHaveAttribute("target", "_blank");
     expect(screen.queryByRole("link", { name: /manage|login/i })).toBeNull();

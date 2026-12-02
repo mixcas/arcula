@@ -4,7 +4,7 @@
 
 import type { EmailTag } from "../provider";
 
-/** The four kinds of mail Arcula sends. */
+/** The four kinds of mail Árcula sends. */
 export type MailType = "reset" | "verify" | "invitation" | "transfer";
 
 export function mailTag(type: MailType): EmailTag {

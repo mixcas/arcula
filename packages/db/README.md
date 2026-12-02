@@ -1,6 +1,6 @@
 # @arcula/db
 
-The Drizzle schema for the Arcula backend: twenty-six tables, including the two
+The Drizzle schema for the Árcula backend: twenty-six tables, including the two
 sharing tables from
 [ADR-0004](../../docs/adr/0004-collections-are-shared-by-membership.md), the
 two password tables from

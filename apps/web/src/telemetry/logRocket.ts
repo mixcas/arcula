@@ -2,7 +2,7 @@
  * LogRocket session replay, configured the way this product needs it rather
  * than the way the SDK defaults.
  *
- * Arcula handles credentials, so the recorder never sees a password:
+ * Árcula handles credentials, so the recorder never sees a password:
  *
  * - **DOM:** no `inputSanitizer`. The SDK already skips every
  *   `input[type="password"]`, and every password field in the app renders

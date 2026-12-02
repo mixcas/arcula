@@ -1,6 +1,6 @@
 # Connecting a client
 
-Arcula hosts an MCP server on the same origin as the app:
+Árcula hosts an MCP server on the same origin as the app:
 
 | Environment | Endpoint                         |
 | ----------- | -------------------------------- |
@@ -10,7 +10,7 @@ Arcula hosts an MCP server on the same origin as the app:
 A client reaches it over **Streamable HTTP** speaking MCP **2026-07-28**. The
 server is stateless: one request, one JSON answer, no session to keep.
 
-Arcula is its own OAuth 2.1 authorization server. A client identifies itself
+Árcula is its own OAuth 2.1 authorization server. A client identifies itself
 with a **Client ID Metadata Document** (CIMD); dynamic client registration is
 off. A client that only speaks the legacy `initialize` handshake, or that can
 only register dynamically, will not connect — pick one that supports the
@@ -42,7 +42,7 @@ revision in `~/.config/opencode/opencode.jsonc`:
 }
 ```
 
-Then run **`/mcps`**, select `arcula`, and sign in. The browser opens Arcula's
+Then run **`/mcps`**, select `arcula`, and sign in. The browser opens Árcula's
 sign-in and then the consent screen, which names OpenCode and the localhost
 redirect it will use; approving it creates the Connection. Back in OpenCode the
 server shows as connected, and the nine tools appear under the `arcula` prefix

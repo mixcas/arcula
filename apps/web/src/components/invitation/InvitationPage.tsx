@@ -196,7 +196,7 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
             a new one.
           </Text>
           <Button mt="xl" component={Link} to="/" variant="subtle">
-            Back to Arcula
+            Back to Árcula
           </Button>
         </Paper>
       )}

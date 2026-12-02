@@ -1,4 +1,4 @@
-// The two environments Arcula deploys, as a table.
+// The two environments Árcula deploys, as a table.
 //
 // Which one a synthesis is arrives as CDK context (`-c ENV=prod` or
 // `-c ENV=dev`) and is required — `parseEnvironment` has no default, because

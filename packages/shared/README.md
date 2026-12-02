@@ -27,6 +27,10 @@ name, never a subpath:
   consent request, the consent result and the account's Connections read),
   `invitation` (create, summary, preview), `document`, `user`.
 - `caps.ts` — the per-file size caps and the accepted-type maps.
+- `brand.ts` — `PRODUCT_NAME`, the product's name as a person reads it
+  (`Árcula`), the one written form the app wordmark, the mail sender and the
+  mail wordmark are drawn from. The domain, addresses and identifiers stay
+  ASCII and are not this constant.
 - `limits.ts` — `CATALOGUE_LIMITS` and `catalogueLimitForTier`, the per-tier
   catalogue quota the API enforces on create. The quota counts owned
   catalogues only; a collaboration does not consume it.

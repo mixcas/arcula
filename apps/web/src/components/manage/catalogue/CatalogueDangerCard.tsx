@@ -87,7 +87,7 @@ const CatalogueDangerCard: React.FC<CatalogueDangerCardProps> = ({
     notifications.show({
       color: "green",
       title: "Catalogue deleted",
-      message: `“${catalogue.name}” and its artworks have left Arcula.`,
+      message: `“${catalogue.name}” and its artworks have left Árcula.`,
     });
     void navigate("/manage");
   };
@@ -136,7 +136,7 @@ const CatalogueDangerCard: React.FC<CatalogueDangerCardProps> = ({
           <Text span fw={600}>
             {catalogue.name}
           </Text>{" "}
-          also removes its artworks and their photos and documents from Arcula,
+          also removes its artworks and their photos and documents from Árcula,
           and the app cannot undo it.
         </Text>
         {error ? <Alert color="red">{error}</Alert> : null}

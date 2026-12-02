@@ -1,4 +1,4 @@
-// The one layout every Arcula mail is rendered in, and the one place the HTML
+// The one layout every Árcula mail is rendered in, and the one place the HTML
 // and the plain-text twin are built — from the same facts, so a change to the
 // call to action cannot reach one part and not the other.
 //
@@ -12,14 +12,22 @@
 // builder from CLIENT_ORIGIN, so the layout reads no configuration: composing a
 // message is a pure function of its facts.
 
+import { PRODUCT_NAME } from "@arcula/shared";
 import { escapeHtml } from "./text";
 
-/** The wordmark shipped by the web app (`apps/web/public/`), 451×117 shown at
- *  160×42 on a white band. It is the only image in a mail and is not a
- *  pixel: no dimensions of 1×1, no query string, no per-recipient path. */
+/** The wordmark shipped by the web app (`apps/web/public/`), drawn at
+ *  `scripts/wordmark.ts` from the product name and the Syne face. The bitmap is
+ *  three times these CSS sizes, shown on a white band at 240×42.
+ *
+ *  The box follows the face rather than the asset it replaced. Syne draws the
+ *  word at 8.2:1, where the old mark's letters were 10.4:1 inside a padded
+ *  160×42 box, so holding the old 14px letter height would have shrunk the mark
+ *  to 120px wide — and holding the old 42px of height would have made it 345px,
+ *  a banner in a 560px card. At 240 the letters are 29px tall: twice the old
+ *  mark's height, the presence a masthead wants. */
 const WORDMARK_PATH = "/arcula-name-logo.png";
-const WORDMARK_WIDTH = 160;
-const WORDMARK_HEIGHT = 42;
+export const WORDMARK_WIDTH = 240;
+export const WORDMARK_HEIGHT = 42;
 
 export interface MailCta {
   /** The button's words. */
@@ -92,7 +100,7 @@ export function renderMail(facts: MailLayoutFacts): RenderedMail {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background-color:#FFFFFF;border-collapse:collapse;">
 <tr>
 <td style="background-color:#FFFFFF;padding:24px 32px 8px 32px;">
-<img src="${escapeHtml(logo)}" width="${WORDMARK_WIDTH}" height="${WORDMARK_HEIGHT}" alt="Arcula" style="display:block;width:${WORDMARK_WIDTH}px;height:${WORDMARK_HEIGHT}px;border:0;outline:none;text-decoration:none;">
+<img src="${escapeHtml(logo)}" width="${WORDMARK_WIDTH}" height="${WORDMARK_HEIGHT}" alt="${escapeHtml(PRODUCT_NAME)}" style="display:block;width:${WORDMARK_WIDTH}px;height:${WORDMARK_HEIGHT}px;border:0;outline:none;text-decoration:none;">
 </td>
 </tr>
 <tr>

@@ -378,7 +378,7 @@ describe("GET /me/invitations", () => {
         }),
       );
       expect(body).toHaveLength(1);
-      expect(body[0].inviterName).toBe("An Arcula member");
+      expect(body[0].inviterName).toBe("An Árcula member");
       expect(JSON.stringify(body)).not.toContain(owner.email);
     } finally {
       await db

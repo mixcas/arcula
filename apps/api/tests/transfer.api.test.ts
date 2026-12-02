@@ -42,6 +42,7 @@ import {
   stagePhoto,
 } from "./helpers/fixtures";
 import {
+  configuredSenderName,
   linkIn,
   mailpitHtml,
   mailpitText,
@@ -340,7 +341,7 @@ describe("POST /catalogues/{cid}/transfer", () => {
 
     const mail = await waitForNewMail(mate.email, seenIds);
     expect(mail.Subject).toContain("Transfer Wall");
-    expect(mail.From.Name).toBe("Arcula");
+    expect(mail.From.Name).toBe(configuredSenderName());
     const text = await mailpitText(mail.ID);
     const url = linkIn(text);
     expect(url.origin).toBe("http://localhost:3000");

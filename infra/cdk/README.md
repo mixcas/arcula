@@ -1,4 +1,4 @@
-# Arcula — AWS CDK
+# Árcula — AWS CDK
 
 One stack class, `ArculaStack`, deploys the whole product as **one Lambda
 behind one HTTP API**, with the media in S3. The class is instantiated once
@@ -76,7 +76,7 @@ Nothing secret is committed; the deploy passes `-c KEY=value`:
 | `DATABASE_URL`        | the Supabase Postgres connection string                     |
 | `AUTH_SECRET`         | the Better Auth signing secret                              |
 | `RESEND_API_KEY`      | transactional mail                                          |
-| `EMAIL_FROM`          | the sender; a bare address is normalised to `Arcula <…>`    |
+| `EMAIL_FROM`          | the sender; a bare address is normalised to `Árcula <…>`    |
 | `EMAIL_REPLY_TO`      | optional monitored inbox; empty sends no Reply-To header    |
 | `PUBLIC_URL`          | the one public origin (API + SPA + mail links)              |
 | `DOMAIN` / `CERT_ARN` | the optional custom domain and its us-east-1 ACM cert       |
