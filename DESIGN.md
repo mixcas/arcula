@@ -1,4 +1,4 @@
-# Arcula — design
+# Árcula — design
 
 This document describes the product and the code as they stand. Where it and the
 code disagree, the code is right — but a disagreement is a doc bug worth fixing.
@@ -860,7 +860,7 @@ stamped.
 
 ## Agent access (MCP)
 
-Arcula hosts an MCP server on the existing origin and the existing Lambda:
+Árcula hosts an MCP server on the existing origin and the existing Lambda:
 `POST /api/mcp`, Streamable HTTP, protocol revision 2026-07-28, stateless — a
 fresh server per request, one JSON result, nothing held between calls. It is not
 a second API; every tool calls the module a route calls, under the same
@@ -989,7 +989,7 @@ descriptions carry the three rules the schemas cannot:
 
 What is deliberately absent: no media tool (an agent can carry a decision but
 not a file), no delete, no ownership transfer, no invitation and no password.
-The agent reads the PDF or PowerPoint itself and sends rows; Arcula never sees
+The agent reads the PDF or PowerPoint itself and sends rows; Árcula never sees
 the file.
 
 ### The search contract
@@ -1133,7 +1133,7 @@ session-following right side — rendered by the shared layout modules, while a
 skin-rendered Catalogue and the PDF viewer keep their own chrome because the
 presentation belongs to the Catalogue.
 
-The landing page at `/` has one job: a visitor who has never heard of Arcula
+The landing page at `/` has one job: a visitor who has never heard of Árcula
 should be able to decide, in one scroll, whether it is for them. It is composed
 in `src/components/landing/` as a hero with an example record, then the
 sections in this order — 01 The record, 02 The catalogues, 03 Getting started,

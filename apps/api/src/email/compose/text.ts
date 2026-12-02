@@ -2,14 +2,13 @@
 // how a user-controlled value becomes HTML, and how one becomes a header-safe
 // subject.
 //
-// Deliberately dependency-free. The provider imports this file to normalise
-// EMAIL_FROM / EMAIL_REPLY_TO, and the layout imports it to escape a value,
-// without either importing the other.
+// It imports no module of this package: the provider imports this file to
+// normalise EMAIL_FROM / EMAIL_REPLY_TO, and the layout imports it to escape a
+// value, without either importing the other. The one import is the shared
+// contract's product name, a leaf constant both runtimes already compile
+// against.
 
-/** The display name every Arcula mail is sent under. A configured sender
- *  without one would look like an anonymous relay, which is exactly the shape
- *  a recipient is right to distrust. */
-const SENDER_NAME = "Arcula";
+import { PRODUCT_NAME } from "@arcula/shared";
 
 /** The most of a catalogue or inviter name a subject carries. The body
  *  always has the whole value. */
@@ -64,9 +63,11 @@ export function truncateSubjectPart(value: string): string {
 }
 
 /** The tail both relationship mails name the catalogue with: the shortened
- *  title and the product, as a subject carries them. */
+ *  title and the product, as a subject carries them. The name is spelled here
+ *  rather than interpolated, like every other sentence that embeds it; the
+ *  constant is for the places where the name stands alone. */
 export function catalogueOnArcula(catalogueName: string): string {
-  return `${truncateSubjectPart(catalogueName)} on Arcula`;
+  return `${truncateSubjectPart(catalogueName)} on Árcula`;
 }
 
 /**
@@ -79,7 +80,9 @@ export function normalizeSender(value: string): string {
   if (!trimmed) throw new Error("a mail sender cannot be empty");
   // `<` is the display-name form's tell; the name itself is the operator's.
   if (trimmed.includes("<")) return trimmed;
-  return `${SENDER_NAME} <${trimmed}>`;
+  // A bare address would arrive looking like an anonymous relay, which is the
+  // shape a recipient is right to distrust.
+  return `${PRODUCT_NAME} <${trimmed}>`;
 }
 
 /**

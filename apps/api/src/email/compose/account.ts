@@ -56,10 +56,10 @@ function accountMail(
  *  the reset form is an SPA route. */
 export function passwordResetMail(facts: AccountMailFacts): ComposedMail {
   return accountMail(facts, {
-    subject: "Reset your Arcula password",
-    preheader: "Choose a new password for your Arcula account.",
-    heading: "Reset your Arcula password",
-    line: "Use the button below to choose a new password for your Arcula account.",
+    subject: "Reset your Árcula password",
+    preheader: "Choose a new password for your Árcula account.",
+    heading: "Reset your Árcula password",
+    line: "Use the button below to choose a new password for your Árcula account.",
     cta: { label: "Reset password", url: facts.url },
     reason:
       "If you did not ask for a password reset, ignore this email — your password stays unchanged.",
@@ -71,10 +71,10 @@ export function passwordResetMail(facts: AccountMailFacts): ComposedMail {
  *  second message is as recognisable as the first when it is turned on. */
 export function verificationMail(facts: AccountMailFacts): ComposedMail {
   return accountMail(facts, {
-    subject: "Verify your Arcula email",
-    preheader: "Confirm the email address on your Arcula account.",
-    heading: "Verify your Arcula email",
-    line: "Use the button below to confirm this address belongs to your Arcula account.",
+    subject: "Verify your Árcula email",
+    preheader: "Confirm the email address on your Árcula account.",
+    heading: "Verify your Árcula email",
+    line: "Use the button below to confirm this address belongs to your Árcula account.",
     cta: { label: "Verify email", url: facts.url },
     reason:
       "If you did not create this account, ignore this email — the account stays as it is.",

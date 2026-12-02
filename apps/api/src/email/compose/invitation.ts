@@ -41,15 +41,15 @@ export function invitationMail(facts: InvitationMailFacts): ComposedMail {
     ? " If you were not expecting it, reply to this email to reach a person."
     : " If you were not expecting it, you can ignore this email.";
   const parts = renderMail({
-    preheader: `${inviter} invited you to collaborate on ${catalogue} on Arcula.`,
+    preheader: `${inviter} invited you to collaborate on ${catalogue} on Árcula.`,
     heading: `${facts.inviterName} invited you to ${facts.catalogueName}`,
     lines: [
       greeting(),
-      `You have been invited to collaborate on the catalogue “${facts.catalogueName}” on Arcula.`,
+      `You have been invited to collaborate on the catalogue “${facts.catalogueName}” on Árcula.`,
       `This invitation expires in ${INVITATION_DAYS} days and can be used once.`,
     ],
     cta: { label: "Accept invitation", url: facts.url },
-    reason: `${facts.inviterName} asked Arcula to send this invitation.${reply}`,
+    reason: `${facts.inviterName} asked Árcula to send this invitation.${reply}`,
   });
 
   return {

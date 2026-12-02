@@ -1,6 +1,6 @@
 # UX writing
 
-Arcula's interface is written, not filled in. This page is how the writing
+Árcula's interface is written, not filled in. This page is how the writing
 works: the voice, where its humour is allowed to land, and the mechanics that
 keep it consistent. It is the standard a reviewer applies to a diff and the
 instruction an agent loads before writing a string. It covers every word a
@@ -150,7 +150,7 @@ not. Everything else is American: `favorite`, `color`, `center`, `organize`,
 `canceled`, `gray`, `license`, `traveled`.
 
 **Capitalisation never marks vocabulary.** Only proper names take a capital:
-**Arcula**, and the three Kind names **Portfolio**, **Collection** and
+**Árcula**, and the three Kind names **Portfolio**, **Collection** and
 **Inventory**. Everything else is lowercase in running prose — catalogue,
 artwork, connection, collaborator, invitation — and a heading gets a capital on
 its first word and nowhere else.
@@ -235,9 +235,9 @@ what to do, and what happens if you did not ask.
 ### The public catalogue's chrome
 
 The public page belongs to the collector: their name, their description, their
-works. Arcula's own copy there is limited to the states it owns — the lock
+works. Árcula's own copy there is limited to the states it owns — the lock
 screen, a private or unavailable catalogue, the empty catalogue, a failed load —
-and those may carry the voice. "Powered by Arcula" stays plain. The skin itself
+and those may carry the voice. "Powered by Árcula" stays plain. The skin itself
 stays silent.
 
 ### The landing page

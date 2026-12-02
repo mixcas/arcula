@@ -13,6 +13,7 @@ import { passwordResetMail } from "../src/email/compose";
 import { afterAll, describe, expect, it } from "vitest";
 import { json, req, signUp } from "./helpers/api";
 import {
+  configuredSenderName,
   headerValue,
   mailpitHeaders,
   mailpitMessage,
@@ -58,7 +59,7 @@ describe("the envelope every send wears", () => {
     const to = `envelope-${Date.now()}@example.test`;
     const provider = createEmailProvider("mailpit", {
       EMAIL_FROM: "bare@arcula.test",
-      EMAIL_REPLY_TO: "Arcula <hello@arcula.test>",
+      EMAIL_REPLY_TO: "Árcula <hello@arcula.test>",
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT: "1025",
     });
@@ -71,10 +72,10 @@ describe("the envelope every send wears", () => {
     );
 
     const mail = await waitForMail(to);
-    // Configured bare, sent as Arcula — never an anonymous relay.
-    expect(mail.From).toEqual({ Name: "Arcula", Address: "bare@arcula.test" });
+    // Configured bare, sent as Árcula — never an anonymous relay.
+    expect(mail.From).toEqual({ Name: "Árcula", Address: "bare@arcula.test" });
     expect(mail.ReplyTo[0]).toEqual({
-      Name: "Arcula",
+      Name: "Árcula",
       Address: "hello@arcula.test",
     });
 
@@ -82,15 +83,12 @@ describe("the envelope every send wears", () => {
     expect(parts.Text).toContain("Hi Ada,");
     expect(parts.Text).toContain(`${ORIGIN}/reset-password/token`);
     expect(parts.HTML).toContain(`src="${ORIGIN}/arcula-name-logo.png"`);
-    expect(parts.HTML).toContain('alt="Arcula"');
+    expect(parts.HTML).toContain('alt="Árcula"');
     expect(parts.HTML).toContain(`href="${ORIGIN}/reset-password/token"`);
 
     const headers = await mailpitHeaders(mail.ID);
     expect(headerValue(headers, "X-Entity-Ref-ID")).toHaveLength(1);
     expect(headerValue(headers, "Auto-Submitted")).toEqual(["auto-generated"]);
-    expect(headerValue(headers, "Reply-To")).toEqual([
-      "Arcula <hello@arcula.test>",
-    ]);
   }, 15000);
 
   it("sends no Reply-To header when EMAIL_REPLY_TO is unset", async () => {
@@ -127,8 +125,8 @@ describe("password reset — live (fully live in beta)", () => {
     const configured = process.env.EMAIL_FROM ?? "";
     const address = configured.match(/<([^>]+)>/)?.[1] ?? configured.trim();
     expect(mail.From.Address).toBe(address);
-    expect(mail.From.Name).toBe("Arcula");
-    expect(mail.Subject).toContain("Reset your Arcula password");
+    expect(mail.From.Name).toBe(configuredSenderName());
+    expect(mail.Subject).toContain("Reset your Árcula password");
 
     const message = await mailpitMessage(mail.ID);
     // The link lands on the web app (CLIENT_ORIGIN), not the API — the
@@ -143,7 +141,7 @@ describe("password reset — live (fully live in beta)", () => {
     expect(message.HTML).toContain(
       'src="http://localhost:3000/arcula-name-logo.png"',
     );
-    expect(message.HTML).toContain('alt="Arcula"');
+    expect(message.HTML).toContain('alt="Árcula"');
 
     // 1.7.7 carries the token in the path: /reset-password/<token>.
     const token = new URL(url!).pathname.split("/").pop()!;
@@ -212,8 +210,8 @@ describe("email verification — built but gated", () => {
     expect((await json<{ status: boolean }>(sent)).status).toBe(true);
 
     const mail = await waitForMail(email);
-    expect(mail.Subject).toContain("Verify your Arcula email");
-    expect(mail.From.Name).toBe("Arcula");
+    expect(mail.Subject).toContain("Verify your Árcula email");
+    expect(mail.From.Name).toBe(configuredSenderName());
 
     const message = await mailpitMessage(mail.ID);
     const url = message.Text.match(/http:\/\/\S+/)?.[0];
@@ -221,7 +219,7 @@ describe("email verification — built but gated", () => {
     expect(new URL(url!).origin).toBe("http://localhost:3000");
 
     expect(message.HTML).toContain(`href="${url!.replace(/&/g, "&amp;")}"`);
-    expect(message.HTML).toContain('alt="Arcula"');
+    expect(message.HTML).toContain('alt="Árcula"');
 
     const token = new URL(url!).searchParams.get("token")!;
     const verified = await req(

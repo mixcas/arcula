@@ -456,7 +456,7 @@ describe("Basicx — the fixed chrome", () => {
     // What the owner link will replace — see the TODO in BasicxChrome. An
     // external link, so a plain `href` and `noopener`: `rel` is not optional,
     // without it the opened page gets a handle on this window.
-    const credit = screen.getByRole("link", { name: "Powered by Arcula" });
+    const credit = screen.getByRole("link", { name: "Powered by Árcula" });
     expect(credit).toHaveAttribute("href", "https://arcula.art");
     expect(credit).toHaveAttribute("target", "_blank");
     expect(credit).toHaveAttribute("rel", "noopener noreferrer");

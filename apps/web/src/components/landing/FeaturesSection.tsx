@@ -5,7 +5,7 @@ import { LANDING_RULE } from "./palette";
 import LandingSection, { LandingSectionHeading } from "./Section";
 
 /**
- * What Arcula does: six capabilities under the anti-pipeline heading.
+ * What Árcula does: six capabilities under the anti-pipeline heading.
  *
  * A two-column hairline list on a desktop and one column on a phone — not a
  * grid of cards. A card would turn each capability into a product tile, and

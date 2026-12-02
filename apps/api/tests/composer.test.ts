@@ -77,21 +77,21 @@ describe("truncateSubjectPart", () => {
 });
 
 describe("normalizeSender", () => {
-  it("gives a bare address the Arcula display name", () => {
+  it("gives a bare address the Árcula display name", () => {
     expect(normalizeSender("noreply@arcula.art")).toBe(
-      "Arcula <noreply@arcula.art>",
+      "Árcula <noreply@arcula.art>",
     );
     expect(normalizeSender("  noreply@arcula.art  ")).toBe(
-      "Arcula <noreply@arcula.art>",
+      "Árcula <noreply@arcula.art>",
     );
   });
 
   it("preserves an explicit display name", () => {
-    expect(normalizeSender("Arcula dev <noreply@dev.arcula.art>")).toBe(
-      "Arcula dev <noreply@dev.arcula.art>",
+    expect(normalizeSender("Árcula dev <noreply@dev.arcula.art>")).toBe(
+      "Árcula dev <noreply@dev.arcula.art>",
     );
-    expect(normalizeSender("  Arcula <noreply@arcula.art> ")).toBe(
-      "Arcula <noreply@arcula.art>",
+    expect(normalizeSender("  Árcula <noreply@arcula.art> ")).toBe(
+      "Árcula <noreply@arcula.art>",
     );
   });
 
@@ -103,10 +103,10 @@ describe("normalizeSender", () => {
 describe("configuredReplyTo", () => {
   it("normalises a configured inbox the same way as the sender", () => {
     expect(configuredReplyTo("hello@arcula.art")).toBe(
-      "Arcula <hello@arcula.art>",
+      "Árcula <hello@arcula.art>",
     );
-    expect(configuredReplyTo("Arcula <hello@arcula.art>")).toBe(
-      "Arcula <hello@arcula.art>",
+    expect(configuredReplyTo("Árcula <hello@arcula.art>")).toBe(
+      "Árcula <hello@arcula.art>",
     );
   });
 
@@ -143,7 +143,7 @@ describe("password reset mail", () => {
     const { html } = passwordResetMail({ to: "a@b.test", url: RESET_URL });
 
     expect(html).toContain(
-      `<img src="${ORIGIN}/arcula-name-logo.png" width="160" height="42" alt="Arcula"`,
+      `<img src="${ORIGIN}/arcula-name-logo.png" width="240" height="42" alt="Árcula"`,
     );
     // No tracking pixel: the logo is the only image in the message.
     expect(html.match(/<img/g)).toHaveLength(1);
@@ -205,20 +205,20 @@ describe("verification mail", () => {
     const url = `${ORIGIN}/verify-email?token=abc`;
     const mail = verificationMail({ to: "a@b.test", url });
 
-    expect(mail.subject).toBe("Verify your Arcula email");
+    expect(mail.subject).toBe("Verify your Árcula email");
     expect(mail.text).toContain(`Verify email: ${url}`);
     expect(mail.html).toContain(`href="${url}"`);
     expect(mail.text).toContain("the account stays as it is");
     expect(mail.html).toContain("the account stays as it is");
     expect(mail.tags).toEqual([{ name: "type", value: "verify" }]);
-    expect(mail.html).toContain('alt="Arcula"');
+    expect(mail.html).toContain('alt="Árcula"');
   });
 });
 
 describe("resendPayload", () => {
   const message: EmailMessage = {
     to: "ada@example.test",
-    subject: "Reset your Arcula password",
+    subject: "Reset your Árcula password",
     text: "text part",
     html: "<p>html part</p>",
     tags: [{ name: "type", value: "reset" }],
@@ -227,18 +227,18 @@ describe("resendPayload", () => {
   it("maps every field Resend reads", () => {
     const body = resendPayload(
       message,
-      "Arcula <noreply@arcula.art>",
-      "Arcula <hello@arcula.art>",
+      "Árcula <noreply@arcula.art>",
+      "Árcula <hello@arcula.art>",
       "ref-1",
     );
 
     expect(body).toMatchObject({
-      from: "Arcula <noreply@arcula.art>",
+      from: "Árcula <noreply@arcula.art>",
       to: ["ada@example.test"],
-      subject: "Reset your Arcula password",
+      subject: "Reset your Árcula password",
       text: "text part",
       html: "<p>html part</p>",
-      reply_to: "Arcula <hello@arcula.art>",
+      reply_to: "Árcula <hello@arcula.art>",
       tags: [{ name: "type", value: "reset" }],
     });
     const headers = body.headers as Record<string, string>;
@@ -247,7 +247,7 @@ describe("resendPayload", () => {
   });
 
   it("sends no Reply-To when none is configured, and still tags the send", () => {
-    const body = resendPayload(message, "Arcula <noreply@arcula.art>", null);
+    const body = resendPayload(message, "Árcula <noreply@arcula.art>", null);
     expect(body).not.toHaveProperty("reply_to");
     expect(body.headers).toHaveProperty("X-Entity-Ref-ID");
   });
@@ -262,7 +262,7 @@ describe("resendPayload", () => {
         },
       },
       "a@b.test",
-      "Arcula <hello@arcula.test>",
+      "Árcula <hello@arcula.test>",
       "ref-1",
     );
     const headers = body.headers as Record<string, string>;

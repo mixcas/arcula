@@ -4,6 +4,7 @@
 // entry point keeps the shape of the contract visible in one place, and the
 // star re-exports are the surface the web and the API both compile against.
 export * from "./types";
+export * from "./brand";
 export * from "./caps";
 export * from "./email";
 export * from "./ids";

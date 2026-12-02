@@ -3,6 +3,8 @@
 // address it sent to; it never clears the shared inbox, because another test
 // file is reading it at the same time.
 
+import { PRODUCT_NAME } from "@arcula/shared";
+
 const MAILPIT = "http://127.0.0.1:8025";
 
 // Mailpit's REST API is PascalCase; the list gives snippets, the
@@ -55,8 +57,9 @@ export async function mailpitHeaders(
   return (await res.json()) as Record<string, string[]>;
 }
 
-/** Headers arrive with Mailpit's own capitalisation, so look them up without
- *  caring about case. */
+/**
+ * Headers arrive with Mailpit's own capitalisation, so look them up without
+ * caring about case. */
 export function headerValue(
   headers: Record<string, string[]>,
   name: string,
@@ -65,6 +68,19 @@ export function headerValue(
     (header) => header.toLowerCase() === name.toLowerCase(),
   );
   return key ? headers[key] : undefined;
+}
+
+/**
+ * The display name this run's `EMAIL_FROM` configures.
+ *
+ * The deployed environments do not all send under the bare product name — dev
+ * appends `dev`, so a dev mail cannot be mistaken for a production one — so the
+ * live suites assert the name the configuration carried. `composer.test.ts`
+ * pins the normalisation and the product name itself.
+ */
+export function configuredSenderName(): string {
+  const named = (process.env.EMAIL_FROM ?? "").match(/^\s*([^<>]+?)\s*</);
+  return named ? named[1] : PRODUCT_NAME;
 }
 
 /** Poll until a message for `to` appears (Mailpit delivers in ms locally). */

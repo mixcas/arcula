@@ -565,7 +565,7 @@ describe("the Add page — the Artist name a new work starts with", () => {
 });
 
 /**
- * The form renders the catalogue's Artwork fields, not Arcula's whole list:
+ * The form renders the catalogue's Artwork fields, not Árcula's whole list:
  * a field the catalogue does not record is absent, and a Kind default the
  * member overrode follows the member's choice. Title and Artist name are
  * always there, and the save never names a field the form did not show.

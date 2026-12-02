@@ -71,9 +71,9 @@ neighbours of deleted ones.
 ## What the gate catches
 
 `bun run check` runs the type checker over every package and `scripts`, then
-ESLint, Prettier, `check:docs` and `knip`; CI runs that command verbatim before
-the suites that need no services. Two of those steps are checks rather than
-formatters.
+ESLint, Prettier, `check:docs`, `check:wordmark` and `knip`; CI runs that
+command verbatim before the suites that need no services. Three of those steps
+are checks rather than formatters.
 
 `knip` reports a module nothing reaches, a dependency nothing imports, an import
 of a dependency the package does not declare, a duplicate export, and an export
@@ -85,6 +85,10 @@ package instruction files (`apps/api`, `apps/web`, `packages/db` and
 `infra/cdk`) — that resolves to nothing, naming the file and the line. Its
 pointers are markdown links and inline-code spans anchored by a leading `/`,
 `./` or `../` or by a known top-level directory.
+
+`check:wordmark` redraws the mail wordmark from the product name and fails when
+the committed PNG is not that image, so the one brand asset in the repository
+cannot go stale behind a rename.
 
 Both leave a gap, and both gaps are deliberate. `knip` does not report a symbol
 exported only for its own test, because test usage counts as usage, nor a dead

@@ -1,6 +1,6 @@
-# Arcula agent guide
+# Árcula agent guide
 
-Arcula is a catalogue manager for independent collectors, artists and galleries
+Árcula is a catalogue manager for independent collectors, artists and galleries
 ([DESIGN.md](DESIGN.md) → "What the product is"): a Bun workspaces monorepo in
 which **one Lambda serves the SPA, the API and the MCP endpoint on one origin**,
 so there is no CORS to configure.

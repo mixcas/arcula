@@ -90,7 +90,7 @@ const LoginPage: React.FC = () => {
 
   return (
     <>
-      <Text size="h2">Log in to Arcula</Text>
+      <Text size="h2">Log in to Árcula</Text>
 
       {error && <Alert mt="md">{error}</Alert>}
 

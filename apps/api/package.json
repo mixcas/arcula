@@ -10,6 +10,8 @@
     "db:reset": "set -a && . \"$(sh ../../scripts/local-env.sh)\" && set +a && bun scripts/db-reset.ts",
     "db:seed": "set -a && . \"$(sh ../../scripts/local-env.sh)\" && set +a && bun scripts/db-seed.ts",
     "db:studio": "set -a && . \"$(sh ../../scripts/local-env.sh)\" && set +a && cd ../packages/db && bunx drizzle-kit studio",
+    "wordmark": "bun scripts/wordmark.ts",
+    "wordmark:check": "bun scripts/wordmark.ts --check",
     "test": "set -a && . \"$(sh ../../scripts/local-env.sh)\" && set +a && sh ../../scripts/stack-up.sh postgres s3 mailpit && vitest run"
   },
   "devDependencies": {

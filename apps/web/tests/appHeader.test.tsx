@@ -159,7 +159,7 @@ describe("the manage header", () => {
   it("leads the wordmark to the dashboard, never to the public home", () => {
     renderInApp(<ManageNavBar />);
 
-    expect(screen.getByRole("link", { name: "Arcula" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Árcula" })).toHaveAttribute(
       "href",
       "/manage",
     );
@@ -201,7 +201,7 @@ describe("the public header signed out", () => {
     authState.currentUser = null;
     renderInApp(<PublicNavBar />, "/");
 
-    expect(screen.getByRole("link", { name: "Arcula" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Árcula" })).toHaveAttribute(
       "href",
       "/",
     );
