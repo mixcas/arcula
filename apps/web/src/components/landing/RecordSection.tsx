@@ -37,7 +37,14 @@ const RecordSection: React.FC = () => (
     >
       {LANDING_RECORD.groups.map((group) => (
         <Box key={group.title} pt="md" style={{ borderTop: LANDING_RULE }}>
-          <Title order={3} ff="text" fz={{ base: "lg", md: "xl" }} lh={1.25}>
+          <Title
+            order={3}
+            ff="text"
+            fw={400}
+            tt="none"
+            fz={{ base: "lg", md: "xl" }}
+            lh={1.25}
+          >
             {group.title}
           </Title>
           <Text c={LANDING_PALETTE.muted} lh={1.5} mt="xs">

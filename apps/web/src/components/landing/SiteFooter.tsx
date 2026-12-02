@@ -26,7 +26,7 @@ const SiteFooter: React.FC = () => (
       <Box pt={{ base: "lg", md: "xl" }} style={{ borderTop: LANDING_RULE }}>
         <Group justify="space-between" align="flex-start" gap="lg">
           <Stack gap="2xs">
-            <Text ff="heading" fz="lg">
+            <Text ff="heading" fw={800} tt="uppercase" fz="lg">
               {LANDING_FOOTER.name}
             </Text>
             <Text size="sm" c={LANDING_PALETTE.muted} maw={360}>
