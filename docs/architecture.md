@@ -254,7 +254,8 @@ narrow `options` once through the skin's own function; use no portaled Mantine
 component; set `pointerEvents: "auto"` on any link inside a fixed bar; and
 test it with plain objects plus the carousel mock. A Catalogue's Selections
 live in `components/manage/catalogue/SelectionsPage.tsx` (the name-ordered
-list, the empty state and the create modal) and `SelectionPage.tsx` (the
+list, the empty state, the create modal, a row Delete with its confirmation and
+checkbox selection with a bulk Delete) and `SelectionPage.tsx` (the
 settings block — name, description, Private/Public/Protected and the password —
 and the delete confirmation) over `SelectionWorksList.tsx`: the ordered works,
 each row a thumbnail, title, artist, a Draft badge, a drag handle and a remove

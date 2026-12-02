@@ -25,6 +25,7 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
 import { IconArrowBackUp, IconLibraryPlus } from "@tabler/icons-react";
@@ -50,6 +51,43 @@ const visibilityWord = (row: SelectionPageRow): string => {
 const artworksWord = (count: number): string =>
   count === 1 ? "1 artwork" : `${count} artworks`;
 
+const selectionsWord = (count: number): string =>
+  count === 1 ? "1 selection" : `${count} selections`;
+
+const DELETE_MODAL_ID = "delete-selection-row";
+
+// One dialog, two ways in (one row or a checked set): both hold it open while
+// the write is in flight, so the confirm cannot be fired twice or abandoned
+// half-committed, and both replace the copy with the reason on failure.
+const showDeleting = () =>
+  modals.updateModal({
+    modalId: DELETE_MODAL_ID,
+    children: <Text size="sm">Deleting…</Text>,
+    cancelProps: { disabled: true },
+    confirmProps: { color: "red", loading: true },
+    closeOnClickOutside: false,
+    closeOnEscape: false,
+  });
+
+const showDeleteFailure = (message: string) =>
+  modals.updateModal({
+    modalId: DELETE_MODAL_ID,
+    children: (
+      <Alert color="red" title="Could not delete">
+        {message}
+      </Alert>
+    ),
+    cancelProps: {},
+    confirmProps: { color: "red" },
+    closeOnClickOutside: true,
+    closeOnEscape: true,
+  });
+
+// The server's reason is useful, but never in place of what survived and what
+// to do next. The fallback is a correctness floor, not decoration.
+const deleteFailureMessage = (err: unknown, fallback: string): string =>
+  err instanceof ApiRequestError ? `${err.message} ${fallback}` : fallback;
+
 const SelectionsPage: React.FC = () => {
   const { catalogueId: param } = useParams<{ catalogueId: string }>();
   // Routes carry "{slug}-{id}" but the API needs the id alone; parsing down to
@@ -60,6 +98,10 @@ const SelectionsPage: React.FC = () => {
 
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [selections, setSelections] = useState<SelectionPageRow[]>([]);
+  // Ids, not rows: a refetch replaces every row object, so identity-keyed
+  // selection would silently empty itself. The DataTable gets fresh records
+  // filtered out of the current list.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -74,8 +116,17 @@ const SelectionsPage: React.FC = () => {
     if (!catalogueId) return;
     const rows = await selectionService.list(catalogueId);
     setSelections(rows);
+    // A row deleted by its own action, or elsewhere, cannot stay checked.
+    setSelectedIds((checked) =>
+      checked.filter((id) => rows.some((row) => row.id === id)),
+    );
     setListError(null);
   }, [catalogueId]);
+
+  const selectedRecords = useMemo(
+    () => selections.filter((selection) => selectedIds.includes(selection.id)),
+    [selections, selectedIds],
+  );
 
   useEffect(() => {
     if (!catalogueId) return;
@@ -163,6 +214,124 @@ const SelectionsPage: React.FC = () => {
     }
   };
 
+  // As on the artworks table, a row that silently closes and then fails leaves
+  // the member unsure whether the Selection is gone. No onCancel — cancelling
+  // must not change the list or the page.
+  const confirmDelete = useCallback(
+    (selection: SelectionPageRow) => {
+      modals.openConfirmModal({
+        modalId: DELETE_MODAL_ID,
+        title: `Delete “${selection.name}”?`,
+        centered: true,
+        closeOnConfirm: false,
+        children: (
+          <Text size="sm">
+            The selection will be removed and its address will stop working. Its
+            artworks, their photos and the catalogue are untouched.
+          </Text>
+        ),
+        labels: { confirm: "Delete", cancel: "Cancel" },
+        confirmProps: { color: "red" },
+        onConfirm: () => {
+          showDeleting();
+          void (async () => {
+            try {
+              await selectionService.remove(catalogueId, selection.id);
+              // A failed refresh is not a failed delete: the row is gone even
+              // if the list cannot be read back. Report that on the page, not
+              // as a delete failure in the dialog.
+              try {
+                await loadList();
+              } catch (err) {
+                console.error("Error reloading the selections:", err);
+                setListError("Could not load the selections. Try again.");
+              }
+              modals.close(DELETE_MODAL_ID);
+              notifications.show({
+                color: "green",
+                title: "Selection deleted",
+                message: `“${selection.name}” was removed. Its artworks and photos are untouched.`,
+              });
+            } catch (err) {
+              console.error("Error deleting the selection:", err);
+              showDeleteFailure(
+                deleteFailureMessage(
+                  err,
+                  "Nothing was deleted. Check your connection and try again.",
+                ),
+              );
+            }
+          })();
+        },
+      });
+    },
+    [catalogueId, loadList],
+  );
+
+  const confirmDeleteMany = useCallback(() => {
+    const ids = selectedIds;
+    if (ids.length === 0) return;
+    const count = ids.length;
+    modals.openConfirmModal({
+      modalId: DELETE_MODAL_ID,
+      title: `Delete ${selectionsWord(count)}?`,
+      centered: true,
+      closeOnConfirm: false,
+      children: (
+        <Text size="sm">
+          The selections will be removed and their addresses will stop working.
+          Their artworks, their photos and the catalogue are untouched.
+        </Text>
+      ),
+      labels: { confirm: "Delete", cancel: "Cancel" },
+      confirmProps: { color: "red" },
+      onConfirm: () => {
+        showDeleting();
+        void (async () => {
+          try {
+            // There is no batch route: the single DELETE is the one the server
+            // owns. A refetch afterwards, not the resolved calls, says which
+            // rows are gone.
+            await Promise.all(
+              ids.map((id) => selectionService.remove(catalogueId, id)),
+            );
+            setSelectedIds([]);
+            try {
+              await loadList();
+            } catch (err) {
+              console.error("Error reloading the selections:", err);
+              setListError("Could not load the selections. Try again.");
+            }
+            modals.close(DELETE_MODAL_ID);
+            notifications.show({
+              color: "green",
+              title: count === 1 ? "Selection deleted" : "Selections deleted",
+              message: `${selectionsWord(count)} ${
+                count === 1 ? "was" : "were"
+              } removed. Their artworks and photos are untouched.`,
+            });
+          } catch (err) {
+            console.error("Error deleting the selections:", err);
+            // We cannot name the ids that failed, so no tick can be trusted:
+            // clear them all and let the refetch show what actually remains.
+            setSelectedIds([]);
+            try {
+              await loadList();
+            } catch (loadError) {
+              console.error("Error reloading the selections:", loadError);
+            }
+            showDeleteFailure(
+              deleteFailureMessage(
+                err,
+                "Some selections could not be deleted. The rows left on screen are what remains — check your connection and try again.",
+              ),
+            );
+          }
+        })();
+      },
+    });
+  }, [catalogueId, loadList, selectedIds]);
+
   // The row action, not the name, is the link: this is the same grammar as
   // the artworks table (data columns, one pinned action), and it keeps the
   // Selection's name plain text a reader can select.
@@ -195,25 +364,37 @@ const SelectionsPage: React.FC = () => {
       {
         accessor: "actions",
         title: "",
-        width: 110,
+        width: 200,
         pinned: "right",
+        sortable: false,
         render: (selection) => (
-          <Button
-            size="compact-xs"
-            variant="default"
-            component={Link}
-            to={`/manage/catalogue/${param ?? ""}/selection/${selectionSlug(
-              selection.name,
-              selection.id,
-            )}`}
-            aria-label={`Open ${selection.name}`}
-          >
-            Open
-          </Button>
+          <Group gap="xs" wrap="nowrap" justify="flex-end">
+            <Button
+              size="compact-xs"
+              variant="default"
+              component={Link}
+              to={`/manage/catalogue/${param ?? ""}/selection/${selectionSlug(
+                selection.name,
+                selection.id,
+              )}`}
+              aria-label={`Open ${selection.name}`}
+            >
+              Open
+            </Button>
+            <Button
+              size="compact-xs"
+              color="red"
+              variant="light"
+              onClick={() => confirmDelete(selection)}
+              aria-label={`Delete ${selection.name}`}
+            >
+              Delete
+            </Button>
+          </Group>
         ),
       },
     ],
-    [param],
+    [param, confirmDelete],
   );
 
   if (!catalogueId) {
@@ -252,6 +433,14 @@ const SelectionsPage: React.FC = () => {
           >
             Back to catalogue
           </Button>
+          {/* Appears only with a checked set, as on the artworks list: an
+              always-present disabled bulk delete would be noise on a list that
+              usually holds a handful of Selections. */}
+          {selectedIds.length > 0 ? (
+            <Button color="red" variant="light" onClick={confirmDeleteMany}>
+              Delete selected ({selectedIds.length})
+            </Button>
+          ) : null}
           {/* Always present, as the artworks page keeps Add artwork: the empty
               state offers its own differently-worded way in, so the two never
               read as the same control to a screen reader. */}
@@ -276,6 +465,9 @@ const SelectionsPage: React.FC = () => {
             {selections.length === 1
               ? "1 selection"
               : `${selections.length} selections`}
+            {selectedIds.length > 0
+              ? ` — ${selectedIds.length} selected`
+              : null}
           </Text>
         ) : null}
 
@@ -283,6 +475,10 @@ const SelectionsPage: React.FC = () => {
           idAccessor="id"
           records={selections}
           columns={columns}
+          selectedRecords={selectedRecords}
+          onSelectedRecordsChange={(selected) =>
+            setSelectedIds(selected.map((selection) => selection.id))
+          }
           withTableBorder
           highlightOnHover
           striped={false}
