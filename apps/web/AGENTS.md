@@ -27,6 +27,12 @@ deltas.
   needs the `// @vitest-environment jsdom` docblock and an explicit `cleanup()`
   — in `afterEach`, or at the end of the test; without it the next test matches
   the previous render's DOM.
+- **The datatable's `emptyState` cannot hold a control.** `mantine-datatable`
+  renders it in an absolutely positioned overlay with `pointer-events: none`,
+  and the table's root hides overflow: a control inside is unreachable (the
+  click lands on the table behind it) and is clipped once the copy outgrows
+  `minHeight`. An empty list renders `EmptyListPanel` instead of the
+  `DataTable`'s `emptyState`.
 - **A production build is map-free by design.** [scripts/build-lambda.sh](../../scripts/build-lambda.sh)
   sets `ARCULA_SOURCE_MAPS=off` for production and its pre-zip gate refuses a
   stray map, while `vite.config.ts` explains why the variable is deliberately
