@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ARTWORK_FIELD_KEYS,
-  resolveArtworkFields,
   type ArtworkFieldStates,
 } from "../src/artworkFields";
 import {
@@ -18,12 +17,26 @@ import {
 } from "../src/schemas/artworkImport";
 
 // The whole import surface is every togglable field on, whichever the Kind's
-// defaults are. The disabled cases below use a Portfolio, whose market fields
-// start off.
+// defaults are.
 const everyField = Object.fromEntries(
   ARTWORK_FIELD_KEYS.map((field) => [field, true]),
 ) as ArtworkFieldStates;
-const portfolio = resolveArtworkFields("portfolio", null).enabled;
+
+// A Catalogue that records the core fields and leaves Serie, Editions,
+// Condition, Current price and the market-shaped fields off, declared here
+// rather than inherited from a Portfolio's defaults.
+const coreOnly: ArtworkFieldStates = {
+  ...everyField,
+  serie: false,
+  editions: false,
+  acquisitionDate: false,
+  acquisitionPrice: false,
+  placeOfOrigin: false,
+  provenance: false,
+  condition: false,
+  currentValue: false,
+  availability: false,
+};
 
 const row = (overrides: Partial<ImportRowValues>): ImportRowValues => ({
   title: "Nocturne",
@@ -106,11 +119,11 @@ describe("guessColumnMapping", () => {
   });
 
   it("does not map a column whose field the catalogue does not record", () => {
-    // The Portfolio's acquisition pair is off, so "price paid" has no target
+    // This Catalogue's acquisition pair is off, so "price paid" has no target
     // to land in — while every other column still maps.
     const mapping = guessColumnMapping(
       ["title", "artist", "price paid", "medium"],
-      portfolio,
+      coreOnly,
     );
     expect(mapping).toEqual({
       0: "title",
@@ -125,7 +138,7 @@ describe("enabledImportFields", () => {
     expect(enabledImportFields(everyField).map((field) => field.key)).toContain(
       "serie",
     );
-    const offered = enabledImportFields(portfolio).map((field) => field.key);
+    const offered = enabledImportFields(coreOnly).map((field) => field.key);
     expect(offered).not.toContain("serie");
     expect(offered).not.toContain("acquisitionPrice");
     expect(offered).not.toContain("acquisitionDate");
@@ -134,7 +147,7 @@ describe("enabledImportFields", () => {
   it("keeps Title and Artist Name, which are never switches", () => {
     // Neither name exists in the resolved set: they are fixed fields, not
     // togglable ones, and an import that could not target them could not run.
-    const offered = enabledImportFields(portfolio).map((field) => field.key);
+    const offered = enabledImportFields(coreOnly).map((field) => field.key);
     expect(offered).toContain("title");
     expect(offered).toContain("artistName");
   });
@@ -145,7 +158,7 @@ describe("skippedImportColumns", () => {
     expect(
       skippedImportColumns(
         ["Title", "Artist Name", "Acquisition price", "Medium"],
-        portfolio,
+        coreOnly,
       ),
     ).toEqual([
       { column: 2, header: "Acquisition price", field: "acquisitionPrice" },
@@ -156,7 +169,7 @@ describe("skippedImportColumns", () => {
     expect(
       skippedImportColumns(
         ["Title", "Artist Name", "Medium", "buyer-name"],
-        portfolio,
+        coreOnly,
       ),
     ).toEqual([]);
   });

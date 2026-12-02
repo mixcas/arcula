@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MapColumnsStep from "@/components/manage/import/steps/MapColumnsStep";
-import { resolveArtworkFields } from "@arcula/shared";
+import { ARTWORK_FIELD_KEYS, type ArtworkFieldStates } from "@arcula/shared";
 
 /**
  * The mapping step is the only place a CSV column is pointed at a record
@@ -14,8 +14,9 @@ import { resolveArtworkFields } from "@arcula/shared";
  * unroutable: an option that cannot land would let a member build a mapping
  * the import then drops.
  *
- * A Portfolio is the witness because its acquisition pair starts off, while
- * every other field is on — so the same step must still offer Medium.
+ * The Catalogue records every field but the acquisition pair, declared here
+ * rather than inherited from a Portfolio's defaults, so the step must still
+ * offer Medium.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -39,7 +40,13 @@ Object.defineProperty(window, "matchMedia", {
 });
 
 const HEADERS = ["Title", "Artist name", "Acquisition price", "Medium"];
-const enabledFields = resolveArtworkFields("portfolio", null).enabled;
+const enabledFields: ArtworkFieldStates = {
+  ...(Object.fromEntries(
+    ARTWORK_FIELD_KEYS.map((field) => [field, true]),
+  ) as ArtworkFieldStates),
+  acquisitionDate: false,
+  acquisitionPrice: false,
+};
 
 let onMappingChange: ReturnType<typeof vi.fn>;
 
@@ -85,7 +92,7 @@ describe("MapColumnsStep", () => {
     const user = userEvent.setup();
     renderStep();
 
-    // Column 3 is the acquisition price: its field is off on this Portfolio,
+    // Column 3 is the acquisition price: its field is off in this Catalogue,
     // so the Select has nothing for it to target.
     const options = await openColumn(user, 2);
     expect(options.map(optionValue)).not.toContain("acquisitionPrice");

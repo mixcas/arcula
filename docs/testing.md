@@ -59,6 +59,44 @@ Each of these could only fail by editing the thing it read:
 - Copy. Rendering a component and asserting a string we wrote appeared.
 - A title claiming more than its assertion.
 
+## Fixtures declare their world
+
+A suite's fixture names the fields it records. A test that writes Serie,
+Editions or Availability turns those fields on itself; only the defaults test
+reads a Kind's defaults. Without the rule, a new default rewrites every suite
+whose fixture silently inherited it — which is what the minimal-defaults change
+did to twenty-one test files for two production files.
+
+The two shapes differ in what the test is about:
+
+- **A fixture catalogue names its deviations.** An API suite that creates a real
+  Catalogue declares the fields it needs, so the fixture keeps recording them
+  when the Kind's defaults change:
+
+  ```ts
+  const cid = await makeCatalogue(owner.userId, {
+    kind: "collection",
+    artworkFields: { serie: true, editions: true, availability: true },
+  });
+  ```
+
+- **An all-fields fixture is built from the registry, not the defaults.** A pure
+  or component test about layout, import or rendering needs every switch on and
+  says so, whatever Kind the code under test handles:
+
+  ```ts
+  const everyFieldOn = Object.fromEntries(
+    ARTWORK_FIELD_KEYS.map((field) => [field, true]),
+  ) as ArtworkFieldStates;
+  ```
+
+Never resolve a Kind with no deviations and use the result as "all fields on":
+that is a fixture inheriting an answer it did not declare, and the next default
+change breaks a test about something else. The defaults test
+(`packages/shared/tests/artworkFields.test.ts`) is the exception, because its
+subject _is_ the table. This is a reviewer standard, not a lintable pattern: the
+right fixture is the one whose fields the test would notice losing.
+
 ## What has not moved
 
 The bar cuts one way and it is easy to overshoot it in a tidy-up. Unchanged:
