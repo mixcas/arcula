@@ -5,6 +5,7 @@ import {
   Paper,
   rem,
   Select,
+  Title,
 } from "@mantine/core";
 import type { MantineThemeOverride } from "@mantine/core";
 
@@ -26,13 +27,19 @@ export const mantineTheme: MantineThemeOverride = createTheme({
   // buttons and table headers — resolves to a real instance rather than a
   // synthesised one. Note the floor is 300, so `fontWeight: 200` would smear.
   fontFamily: '"Darker Grotesque", sans-serif',
-  // Title, and Text size="h1".."h6". BBH Bartle ships a single weight (400), so
-  // it is pinned here: Mantine defaults headings to 700, which the browser
-  // cannot satisfy and would answer with a synthesised faux bold, smearing the
-  // display letterforms.
+  // The display family, used by `Title` and by the `Text` pieces that opt in
+  // with `ff="heading"`. (Not by `Text size="h1".."h6"`: Mantine resolves those
+  // through `--mantine-font-size-h*`, which the theme never emits, so a
+  // heading-sized Text keeps the body font at the inherited size.)
+  //
+  // Syne is a variable font (wght 400..800) but index.html requests the 800
+  // instance alone, since that is the only weight the app draws it at.
+  // Mantine defaults headings to 700, so the pin keeps every heading on the
+  // face that was loaded instead of leaving the mismatch to the browser's font
+  // matching.
   headings: {
-    fontFamily: '"BBH Bartle", sans-serif',
-    fontWeight: "400",
+    fontFamily: '"Syne", sans-serif',
+    fontWeight: "800",
   },
   fontSizes: {
     xs: rem("14px"),
@@ -89,6 +96,26 @@ export const mantineTheme: MantineThemeOverride = createTheme({
     Select: Select.extend({
       defaultProps: {
         checkIconPosition: "right",
+      },
+    }),
+    /**
+     * BBH Bartle was caps-only; Syne is mixed case, so the transform carries
+     * the all-caps display look over to the new family for every Title. It sits
+     * here rather than at the call sites so a new page cannot reintroduce the
+     * mixed-case heading.
+     *
+     * `Title` reads its weight from `--mantine-h*-font-weight`, which falls
+     * back to `headings.fontWeight` (now 800), so a title that opts into the
+     * body font with `ff="text"` also pins `fw={400}` — and `tt="none"`, to opt
+     * out of the transform it was never part of.
+     *
+     * A `Text ff="heading"` is display text too, but no component default
+     * reaches it: the few that exist carry `fw={800} tt="uppercase"` at the
+     * call site.
+     */
+    Title: Title.extend({
+      defaultProps: {
+        tt: "uppercase",
       },
     }),
   },

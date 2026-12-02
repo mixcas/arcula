@@ -222,9 +222,9 @@ built `index.html` (deep links included); `/api/*` runs the routes.
 - **Mail**: Resend in production, SMTP locally
 - **Infrastructure**: AWS CDK
 - **Typography**: [Darker Grotesque](https://fonts.google.com/specimen/Darker+Grotesque)
-  for body text and [BBH Bartle](https://fonts.google.com/specimen/BBH+Bartle)
-  for headings, loaded via `<link>` in `index.html` and applied in
-  `apps/web/src/theme.ts`
+  for body text and [Syne](https://fonts.google.com/specimen/Syne) at weight 800
+  for headings, set in caps to keep the look the previous display font had —
+  loaded via `<link>` in `index.html` and applied in `apps/web/src/theme.ts`
 
 Validation lives in the shared Zod schemas (`packages/shared/src/schemas/`), used
 by the API and the forms alike, so both sides accept and reject the same input.
@@ -628,4 +628,4 @@ MIT. See [LICENSE](LICENSE).
 - [Vite](https://vite.dev/)
 - [Zod](https://zod.dev/)
 - [Darker Grotesque](https://fonts.google.com/specimen/Darker+Grotesque) and
-  [BBH Bartle](https://fonts.google.com/specimen/BBH+Bartle)
+  [Syne](https://fonts.google.com/specimen/Syne)

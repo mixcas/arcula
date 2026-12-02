@@ -23,7 +23,13 @@ const Step: React.FC<{ step: LandingGettingStartedStep }> = ({ step }) => (
   >
     <Grid gap={{ base: "2xs", md: "xl" }} align="flex-start">
       <Grid.Col span={{ base: 12, md: 4 }}>
-        <Title order={3} ff="text" fz={{ base: "xl", md: "2xl" }}>
+        <Title
+          order={3}
+          ff="text"
+          fw={400}
+          tt="none"
+          fz={{ base: "xl", md: "2xl" }}
+        >
           {step.name}
         </Title>
       </Grid.Col>

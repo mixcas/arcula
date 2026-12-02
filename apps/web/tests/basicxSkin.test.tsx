@@ -666,10 +666,10 @@ describe("Basicx — the scoped theme", () => {
   // The test that asserted `headings.fontFamily` was set was here, and it did
   // not assert it: it rendered, found the footer's title link, and checked that
   // the link contained its own text. The reason the value is set explicitly —
-  // that a deep-merging nested theme would otherwise pull in BBH Bartle, which
-  // ships one weight and would fake-bold — makes it worth saying out loud,
-  // because nothing in the theme object distinguishes "set to Darker Grotesque"
-  // from "omitted and inherited".
+  // that a deep-merging nested theme would otherwise pull in Syne, whose only
+  // loaded instance is 800 against Basicx's 400 headings — makes it worth
+  // saying out loud, because nothing in the theme object distinguishes "set to
+  // Darker Grotesque" from "omitted and inherited".
 
   it("declares the two semantic type sizes", () => {
     const sizes = basicxSkin.theme?.fontSizes as
