@@ -778,16 +778,16 @@ export const artworkDocuments = pgTable(
 // starts extracting to the moment its confirmed works land. It exists so that
 // a refresh, a Lambda self-invocation, a targeted retry of failed page ranges
 // and a background confirm all resume from durable state rather than a
-// request's memory (ADR-0017). Nothing reads it yet: `0015_pdf_imports` ships
-// alone, ahead of the routes and worker that will.
+// request's memory (ADR-0017). The routes and the background worker own every
+// read and write; `0015_pdf_imports` shipped alone, ahead of them.
 //
-// The five JSON columns are the wire shapes the shared schemas will validate.
-// Their `$type` stays `unknown` until that contract exists, because a local
-// copy of it here would be a second source of truth.
+// The five JSON columns are the wire shapes the shared schemas validate. Their
+// `$type` stays `unknown`, because a local copy of the contract here would be a
+// second source of truth.
 export const pdfImports = pgTable(
   "pdf_imports",
   {
-    // Client-minted with MINTED_ID_RE: the id is also the job's staging prefix.
+    // Server-minted with MINTED_ID_RE: the id is also the job's staging prefix.
     id: text("id").primaryKey(),
     // The uploader owns the staged objects and the review, so another
     // collaborator's paused import neither blocks nor exposes this one.

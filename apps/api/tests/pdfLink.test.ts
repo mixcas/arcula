@@ -40,13 +40,42 @@ const page = (
 });
 
 describe("deterministic photo linking", () => {
-  it("assigns every candidate on a single-work page in reading order", () => {
+  it("assigns the only candidate on a one-work page", () => {
     const assignments = linkCandidates(
       [{ title: "Study in Red", sourcePages: [1] }],
-      [candidate("cLower", 1, 100, 600), candidate("cUpper", 1, 100, 100)],
+      [candidate("cUpper", 1, 100, 100)],
       [page(1, [])],
     );
-    expect(assignments).toEqual([["cUpper", "cLower"]]);
+    expect(assignments).toEqual([["cUpper"]]);
+  });
+
+  it("assigns only the caption-proven winner when a one-work page has several candidates", () => {
+    const assignments = linkCandidates(
+      [{ title: "Study in Red", sourcePages: [2] }],
+      [candidate("near", 2, 100, 100), candidate("far", 2, 100, 700)],
+      [page(2, [{ text: "Study in Red, 1950", x: 100, y: 50 }])],
+    );
+    // 30 px to the caption versus 630 px: the near candidate clears 1.5×.
+    expect(assignments).toEqual([["near"]]);
+  });
+
+  it("leaves several candidates on a one-work page in the tray without a proven caption", () => {
+    const assignments = linkCandidates(
+      [{ title: "Study in Red", sourcePages: [2] }],
+      [candidate("near", 2, 100, 100), candidate("far", 2, 100, 700)],
+      [page(2, [])],
+    );
+    expect(assignments).toEqual([[]]);
+  });
+
+  it("leaves them in the tray when the nearest is under the 1.5× margin", () => {
+    const assignments = linkCandidates(
+      [{ title: "Study in Red", sourcePages: [2] }],
+      [candidate("near", 2, 100, 100), candidate("runnerUp", 2, 100, 110)],
+      [page(2, [{ text: "Study in Red, 1950", x: 100, y: 50 }])],
+    );
+    // 30 px versus 40 px: 30 × 1.5 is not greater than 40, so no margin.
+    expect(assignments).toEqual([[]]);
   });
 
   it("assigns a multi-work page's candidate to its nearest anchored row", () => {
@@ -147,14 +176,19 @@ describe("deterministic photo linking", () => {
     expect(assignments).toEqual([[], []]);
   });
 
-  it("stops a single-work page at the ten-photo ceiling", () => {
+  it("stops a single work at the ten-photo ceiling across its pages", () => {
     const many = Array.from({ length: 12 }, (_, index) =>
-      candidate(`photo${String(index).padStart(2, "0")}`, 5, 100, index * 50),
+      candidate(`photo${String(index).padStart(2, "0")}`, index + 1, 100, 100),
     );
     const assignments = linkCandidates(
-      [{ title: "Study in Red", sourcePages: [5] }],
+      [
+        {
+          title: "Study in Red",
+          sourcePages: many.map((entry) => entry.page),
+        },
+      ],
       many,
-      [page(5, [])],
+      many.map((entry) => page(entry.page, [])),
     );
     expect(assignments[0]).toHaveLength(10);
     expect(assignments[0][0]).toBe("photo00");

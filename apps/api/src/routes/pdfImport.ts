@@ -62,16 +62,20 @@ pdfImportRoutes.post(
   },
 );
 
-// POST …/presign — one batch of PUT targets under the job's own prefix. The
-// core re-asks membership and ownership, so a collaborator's job id never
-// signs a target.
+// POST …/presign — one batch of PUT targets under the job's own prefix.
+// Ownership is asked BEFORE the body is parsed, so another member's job is the
+// same not-found as a missing one even when the body is malformed.
 pdfImportRoutes.post(
   "/catalogues/:catalogueId/import/pdf/:jobId/presign",
   requireSession,
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const loaded = await memberPdfImportFor(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+    );
     const payload: PdfImportPresignPayload = await parseBody(
       c,
       pdfImportPresignSchema,
@@ -81,6 +85,7 @@ pdfImportRoutes.post(
       catalogueId,
       jobId,
       payload,
+      loaded,
     );
     return c.json(answer);
   },
@@ -121,11 +126,14 @@ pdfImportRoutes.delete(
   "/catalogues/:catalogueId/import/pdf/:jobId",
   requireSession,
   async (c) => {
-    await discardPdfImport(
+    const catalogueId = param(c, "catalogueId");
+    const jobId = param(c, "jobId");
+    const loaded = await memberPdfImportFor(
       c.get("user").id,
-      param(c, "catalogueId"),
-      param(c, "jobId"),
+      catalogueId,
+      jobId,
     );
+    await discardPdfImport(c.get("user").id, catalogueId, jobId, loaded);
     return c.body(null, 204);
   },
 );
@@ -138,7 +146,11 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const loaded = await memberPdfImportFor(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+    );
     const payload: PdfImportAnalyzePayload = await parseBody(
       c,
       pdfImportAnalyzeSchema,
@@ -148,6 +160,7 @@ pdfImportRoutes.post(
       catalogueId,
       jobId,
       payload,
+      loaded,
     );
     await dispatchPdfImport({
       type: "pdf-import",
@@ -166,8 +179,17 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
-    const job = await startPdfImportRetry(c.get("user").id, catalogueId, jobId);
+    const loaded = await memberPdfImportFor(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+    );
+    const job = await startPdfImportRetry(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+      loaded,
+    );
     await dispatchPdfImport({
       type: "pdf-import",
       action: "retry",
@@ -185,7 +207,11 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const loaded = await memberPdfImportFor(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+    );
     const payload: PdfImportConfirmPayload = await parseBody(
       c,
       pdfImportConfirmSchema,
@@ -195,6 +221,7 @@ pdfImportRoutes.post(
       catalogueId,
       jobId,
       payload,
+      loaded,
     );
     await dispatchPdfImport({
       type: "pdf-import",

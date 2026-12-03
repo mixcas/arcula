@@ -60,8 +60,8 @@ const DataTab: React.FC<DataTabProps> = ({ catalogueParam, catalogue }) => {
           <Box>
             <Text fw={600}>Import from PDF</Text>
             <Text size="sm" c="dimmed">
-              Read artwork details from a text-bearing PDF, then review every
-              row before importing.
+              Read artwork details from a PDF’s text and page images, then
+              review every row before importing.
             </Text>
           </Box>
           <Button

@@ -137,7 +137,14 @@ export async function createPdfImport(
     fileName: payload.fileName,
     pageCount: payload.pageCount,
     status: "uploading",
-    chunks: { transcript: "", chunks: [] } satisfies {
+    // The file identity lives in the chunk state so resuming needs no column
+    // and no migration: name + size + page count must all match.
+    chunks: {
+      fileSize: payload.fileSize,
+      transcript: "",
+      chunks: [],
+    } satisfies {
+      fileSize: number;
       transcript: string;
       chunks: unknown[];
     },
@@ -168,9 +175,11 @@ export async function startPdfImportAnalysis(
   catalogueId: string,
   jobId: string,
   payload: PdfImportAnalyzePayload,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   if (job.status !== "uploading") {
     throw new ApiError(
       "conflict",
@@ -187,11 +196,16 @@ export async function startPdfImportAnalysis(
     ...chunk,
     status: "pending" as const,
   }));
+  // The create route wrote the file identity; carry it forward rather than
+  // asking `analyze` to repeat a fact it was not given.
+  const stored = pdfChunkStateSchema.parse(job.chunks);
   const state = pdfChunkStateSchema.parse({
+    ...stored,
     transcript: payload.transcript,
     pageText: payload.pageText,
     scannedPages: payload.scannedPages,
     scans: payload.scannedPageRenders,
+    droppedCandidateCount: payload.droppedCandidateCount,
     chunks: plan,
   });
 
@@ -224,9 +238,11 @@ export async function startPdfImportRetry(
   userId: string,
   catalogueId: string,
   jobId: string,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   assertPdfImportNotExpired(job, now);
   if (job.status !== "ready") {
     throw new ApiError("conflict", "This import is not ready to be retried");
@@ -305,9 +321,11 @@ export async function startPdfImportConfirm(
   catalogueId: string,
   jobId: string,
   payload: PdfImportConfirmPayload,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   if (job.status !== "ready") {
     throw new ApiError("conflict", "This import is not ready to be confirmed");
   }

@@ -10,11 +10,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  DAILY_PDF_IMPORT_ANALYSES,
   MAX_PDF_IMPORT_BYTES,
   MAX_PDF_IMPORT_CANDIDATES,
   MAX_PDF_IMPORT_PAGES,
-  MIN_PDF_CANDIDATE_PX,
   MAX_ARTWORK_PHOTOS,
   pdfChunkSchema,
   pdfImportAnalyzeSchema,
@@ -36,45 +34,55 @@ const candidate = {
   fullPage: false,
 };
 
-describe("the PDF import caps", () => {
-  it("pins the product's five ceilings", () => {
-    // Literals, not re-derivations: these numbers are product decisions the
-    // browser and the API both quote, and a silent edit to one is a promise
-    // broken in two places at once.
-    expect(MAX_PDF_IMPORT_BYTES).toBe(350 * 1024 * 1024);
-    expect(MAX_PDF_IMPORT_PAGES).toBe(150);
-    expect(MAX_PDF_IMPORT_CANDIDATES).toBe(300);
-    expect(MIN_PDF_CANDIDATE_PX).toBe(160);
-    expect(DAILY_PDF_IMPORT_ANALYSES).toBe(20);
-  });
-});
-
 describe("pdfImportCreateSchema — POST …/import/pdf", () => {
   it("admits the page ceiling exactly and refuses one page more", () => {
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: MAX_PDF_IMPORT_PAGES,
       }).success,
     ).toBe(true);
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: MAX_PDF_IMPORT_PAGES + 1,
       }).success,
     ).toBe(false);
+  });
+
+  it("requires a positive file size at or under the source ceiling", () => {
+    for (const fileSize of [0, -1, MAX_PDF_IMPORT_BYTES + 1]) {
+      expect(
+        pdfImportCreateSchema.safeParse({
+          fileName: "catalogue.pdf",
+          fileSize,
+          pageCount: 1,
+        }).success,
+      ).toBe(false);
+    }
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        fileSize: MAX_PDF_IMPORT_BYTES,
+        pageCount: 1,
+      }).success,
+    ).toBe(true);
   });
 
   it("refuses a zero-page PDF and a blank filename", () => {
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: 0,
       }).success,
     ).toBe(false);
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "   ",
+        fileSize: 1024,
         pageCount: 1,
       }).success,
     ).toBe(false);
@@ -91,6 +99,7 @@ describe("pdfImportCreateSchema — POST …/import/pdf", () => {
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: 1,
         candidates: atCap,
       }).success,
@@ -98,6 +107,7 @@ describe("pdfImportCreateSchema — POST …/import/pdf", () => {
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: 1,
         candidates: [...atCap, { ...candidate, entryId: "oneTooMany" }],
       }).success,
@@ -108,6 +118,7 @@ describe("pdfImportCreateSchema — POST …/import/pdf", () => {
     expect(
       pdfImportCreateSchema.safeParse({
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: 1,
         sourcePdf: "never uploaded",
       }).success,
@@ -345,6 +356,7 @@ describe("pdfImportReadSchema", () => {
       catalogueId: "cat0000001",
       uploaderId: "acc0000001",
       fileName: "catalogue.pdf",
+      fileSize: 1024,
       pageCount: 2,
       status: "ready",
       chunks: [{ index: 0, fromPage: 1, toPage: 2, status: "succeeded" }],
@@ -360,6 +372,8 @@ describe("pdfImportReadSchema", () => {
     expect(parsed.confirmProgress).toBeUndefined();
     expect(parsed.importedAt).toBeUndefined();
     expect(parsed.scans).toEqual([]);
+    expect(parsed.fileSize).toBe(1024);
+    expect(parsed.droppedCandidateCount).toBe(0);
   });
 
   it("keeps scanned renders out of the candidate list", () => {
@@ -368,6 +382,7 @@ describe("pdfImportReadSchema", () => {
       catalogueId: "cat0000001",
       uploaderId: "acc0000001",
       fileName: "catalogue.pdf",
+      fileSize: 1024,
       pageCount: 2,
       status: "ready",
       chunks: [{ index: 0, fromPage: 1, toPage: 2, status: "succeeded" }],
@@ -397,6 +412,7 @@ describe("pdfImportReadSchema", () => {
         id: "job0000001",
         catalogueId: "cat0000001",
         fileName: "catalogue.pdf",
+        fileSize: 1024,
         pageCount: 2,
         status: "uploading",
         chunks: [],

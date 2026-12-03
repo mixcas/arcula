@@ -16,7 +16,12 @@ import { db } from "../db";
 import { ApiError } from "../errors";
 import { stagedJobPrefix } from "../media/keys";
 import { deleteObject, listObjects } from "../storage";
-import { memberPdfImportFor, readJobOrThrow, type PdfImportRow } from "./jobs";
+import {
+  memberPdfImportFor,
+  readJobOrThrow,
+  type MemberPdfImport,
+  type PdfImportRow,
+} from "./jobs";
 
 /**
  * DELETE `…/import/pdf/:jobId`.
@@ -37,9 +42,11 @@ export async function discardPdfImport(
   userId: string,
   catalogueId: string,
   jobId: string,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   if (job.status === "imported" || job.status === "confirming") {
     throw new ApiError(
       "conflict",

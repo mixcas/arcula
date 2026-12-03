@@ -138,11 +138,13 @@ const job = (overrides: Partial<PdfImportRead> = {}): PdfImportRead => ({
   catalogueId: CATALOGUE_ID,
   uploaderId: "u1",
   fileName: "archive.pdf",
+  fileSize: 1024,
   pageCount: 4,
   status: "analyzing",
   chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
   candidates: [],
   scans: [],
+  droppedCandidateCount: 0,
   createdAt: stamp,
   updatedAt: stamp,
   expiresAt: { seconds: 4_000_000_000, nanoseconds: 0 },
@@ -484,6 +486,23 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("a job the address names", () => {
+  it("explains a missing import, what survived, and the way back", async () => {
+    getJob.mockResolvedValue(null);
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByText("Could not open this import"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nothing was imported — return to the catalogue/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to catalogue" }),
+    ).toHaveAttribute("href", `/manage/catalogue/casa-${CATALOGUE_ID}`);
+  });
+});
+
 describe("step one: the source PDF", () => {
   it("states where the document text goes and links the policy", async () => {
     renderPage();
@@ -591,6 +610,26 @@ describe("the read step", () => {
     ).toBe(screen.getByRole("button", { name: /Confirm 1 artwork/ }));
   });
 
+  it("names the next pending range while earlier chunks finish", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        pageCount: 41,
+        chunks: [
+          { index: 0, fromPage: 1, toPage: 20, status: "succeeded" },
+          { index: 1, fromPage: 20, toPage: 39, status: "pending" },
+          { index: 2, fromPage: 39, toPage: 41, status: "pending" },
+        ],
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByText(/Reading details: pages 20–39 of 41…/),
+    ).toBeInTheDocument();
+  });
+
   it("sends the transcript, candidate metadata and page text, never the source PDF", async () => {
     await readToReview();
     await screen.findByRole("button", { name: /Confirm 1 artwork/ });
@@ -598,6 +637,7 @@ describe("the read step", () => {
     expect(createJob).toHaveBeenCalledTimes(1);
     expect(createJob).toHaveBeenCalledWith(CATALOGUE_ID, {
       fileName: "archive.pdf",
+      fileSize: pdfFile.size,
       pageCount: 4,
     });
     expect(stageCandidates).toHaveBeenCalledTimes(1);
@@ -611,6 +651,7 @@ describe("the read step", () => {
       pageText: EXTRACTED_PAGE_TEXT,
       scannedPages: [],
       scannedPageRenders: [],
+      droppedCandidateCount: 0,
     });
 
     const bodies = JSON.stringify([
@@ -649,6 +690,7 @@ describe("scanned pages", () => {
       pageText: EXTRACTED_PAGE_TEXT,
       scannedPages: [2],
       scannedPageRenders: renders,
+      droppedCandidateCount: 0,
     });
     // The scan shares no entry id with the candidate population.
     const stagedCandidates = stageCandidates.mock.calls[0]?.[2] ?? [];
@@ -747,16 +789,16 @@ describe("retrying failed pages", () => {
     );
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Retry failed pages" }),
+      screen.getByRole("button", { name: "Try failed pages again" }),
     );
 
     expect(retryJob).toHaveBeenCalledTimes(1);
     expect(retryJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID);
     expect(
-      await screen.findByRole("button", { name: "Retrying…" }),
+      await screen.findByRole("button", { name: "Trying again…" }),
     ).toBeDisabled();
     expect(
-      screen.getByLabelText("Retrying the unread pages"),
+      screen.getByLabelText("Trying the unread pages again"),
     ).toBeInTheDocument();
     await waitFor(() => expect(resolvePoll).toBeTypeOf("function"));
 
@@ -787,11 +829,11 @@ describe("retrying failed pages", () => {
     retryJob.mockRejectedValue(new Error("conflict"));
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Retry failed pages" }),
+      screen.getByRole("button", { name: "Try failed pages again" }),
     );
 
     expect(
-      await screen.findByText(/The pages could not be retried/),
+      await screen.findByText(/Could not read the failed pages again/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Page 2 could not be read/)).toBeInTheDocument();
     expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
@@ -814,11 +856,11 @@ describe("retrying failed pages", () => {
     );
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Retry failed pages" }),
+      screen.getByRole("button", { name: "Try failed pages again" }),
     );
 
     expect(
-      await screen.findByRole("button", { name: "Retry failed pages" }),
+      await screen.findByRole("button", { name: "Try failed pages again" }),
     ).toBeEnabled();
     expect(screen.getByText(/Page 2 could not be read/)).toBeInTheDocument();
     expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
@@ -915,6 +957,26 @@ describe("the review step", () => {
     expect(
       screen.getByRole("button", { name: "Confirm 1 artwork" }),
     ).toBeEnabled();
+  });
+
+  it("restores the dropped-candidate notice from the job after a reload", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "ready",
+        chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "succeeded" }],
+        result: result([validRow]),
+        droppedCandidateCount: 7,
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByText(/Some candidate photos were left out/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/7 candidate photos were left out/),
+    ).toBeInTheDocument();
   });
 
   it("keeps a possible duplicate and a failed page range as warnings", async () => {
@@ -1183,6 +1245,38 @@ describe("the review photos", () => {
     expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
   });
 
+  it("filters the tray by a page range", async () => {
+    await renderJob(
+      readyPhotoJob(
+        [photoRow("row-0", [])],
+        [candidate("c1", 1), candidate("c2", 2), candidate("c3", 3)],
+      ),
+    );
+
+    const tray = await openTray();
+    const select = within(tray).getByRole("combobox", { name: /Page/ });
+    await userEvent.click(select);
+    await waitFor(() =>
+      expect(select).toHaveAttribute("aria-expanded", "true"),
+    );
+    const rangeOption = screen
+      .queryAllByRole("option", { hidden: true })
+      .find((option) => option.textContent === "Page range");
+    expect(rangeOption).toBeDefined();
+    await userEvent.click(rangeOption!);
+
+    const from = within(tray).getByRole("textbox", { name: "From page" });
+    const to = within(tray).getByRole("textbox", { name: "To page" });
+    await userEvent.clear(from);
+    await userEvent.type(from, "2");
+    await userEvent.clear(to);
+    await userEvent.type(to, "3");
+
+    expect(within(tray).queryByTestId("tray-photo-c1")).not.toBeInTheDocument();
+    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
+    expect(within(tray).getByTestId("tray-photo-c3")).toBeInTheDocument();
+  });
+
   it("blocks Confirm when one photo is on two selected artworks", async () => {
     await renderJob(
       readyPhotoJob(
@@ -1357,7 +1451,10 @@ describe("resuming an unfinished import", () => {
   it("discards after confirmation, deletes the job and clears the draft", async () => {
     const unfinished = readyJob();
     activeJob.mockResolvedValue(unfinished);
-    writeReviewState(CATALOGUE_ID, JOB_ID, [validRow]);
+    writeReviewState(CATALOGUE_ID, JOB_ID, {
+      rows: [validRow],
+      selectedRowIds: ["row-0"],
+    });
 
     renderPage();
     await screen.findByText(/You have an unfinished import/);
@@ -1422,6 +1519,24 @@ describe("reloading a review", () => {
   const c1 = candidate("c1");
   const c2 = candidate("c2");
 
+  it("selects every row on a first visit with no saved draft", async () => {
+    getJob.mockResolvedValue(
+      readyPhotoJob([
+        photoRow("row-0", []),
+        photoRow("row-1", [], {
+          title: "Blue Nude",
+          artistName: "Marta Cas",
+        }),
+      ]),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
+    ).toBeEnabled();
+  });
+
   it("restores edited values, a reordered assignment and an added row", async () => {
     const savedAdded = {
       rowId: "added-row",
@@ -1431,13 +1546,18 @@ describe("reloading a review", () => {
       }),
       photos: [],
     };
-    writeReviewState(CATALOGUE_ID, JOB_ID, [
-      photoRow("row-0", ["c2", "c1"], {
-        title: "Study in Red (1985)",
-        artistName: "Alfredo Ramos",
-      }),
-      savedAdded,
-    ]);
+    writeReviewState(CATALOGUE_ID, JOB_ID, {
+      rows: [
+        photoRow("row-0", ["c2", "c1"], {
+          title: "Study in Red (1985)",
+          artistName: "Alfredo Ramos",
+        }),
+        savedAdded,
+      ],
+      // Only one row was ticked when the draft was written; the restored
+      // table must not default-select the added row as well.
+      selectedRowIds: ["row-0"],
+    });
     getJob.mockResolvedValue(
       readyPhotoJob([photoRow("row-0", ["c1"])], [c1, c2]),
     );
@@ -1463,15 +1583,23 @@ describe("reloading a review", () => {
     expect(
       within(cell("added-row", "title")).getByText("Added by hand"),
     ).toBeInTheDocument();
+    // The draft's selection is restored exactly: the added row exists but is
+    // not ticked, so Confirm counts one artwork rather than two.
+    expect(
+      await screen.findByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
   });
 
   it("appends a row the retry added after the saved set was written", async () => {
-    writeReviewState(CATALOGUE_ID, JOB_ID, [
-      photoRow("row-0", ["c1"], {
-        title: "Study in Red",
-        artistName: "Alfredo Ramos",
-      }),
-    ]);
+    writeReviewState(CATALOGUE_ID, JOB_ID, {
+      rows: [
+        photoRow("row-0", ["c1"], {
+          title: "Study in Red",
+          artistName: "Alfredo Ramos",
+        }),
+      ],
+      selectedRowIds: ["row-0"],
+    });
     const retried = reviewRow("row-retry", {
       title: "Blue Nude",
       artistName: "Marta Cas",
@@ -1497,12 +1625,15 @@ describe("reloading a review", () => {
   });
 
   it("drops a saved photo id the job's catalog no longer has", async () => {
-    writeReviewState(CATALOGUE_ID, JOB_ID, [
-      photoRow("row-0", ["stale", "c1"], {
-        title: "Study in Red",
-        artistName: "Alfredo Ramos",
-      }),
-    ]);
+    writeReviewState(CATALOGUE_ID, JOB_ID, {
+      rows: [
+        photoRow("row-0", ["stale", "c1"], {
+          title: "Study in Red",
+          artistName: "Alfredo Ramos",
+        }),
+      ],
+      selectedRowIds: ["row-0"],
+    });
     getJob.mockResolvedValue(readyPhotoJob([photoRow("row-0", [])], [c1]));
 
     renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
@@ -1517,7 +1648,7 @@ describe("reloading a review", () => {
       "1 of 10",
     );
     await waitFor(() =>
-      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.photos).toEqual([
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.photos).toEqual([
         "c1",
       ]),
     );
@@ -1532,7 +1663,7 @@ describe("reloading a review", () => {
     await editCell("row-0", "title", "Study in Blue");
 
     await waitFor(() =>
-      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.values.title).toBe(
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.values.title).toBe(
         "Study in Blue",
       ),
     );
@@ -1546,7 +1677,7 @@ describe("reloading a review", () => {
     await chooseMenuItem("Move to Row 1: Study in Blue");
 
     await waitFor(() =>
-      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.photos).toEqual([
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.photos).toEqual([
         "c1",
       ]),
     );
@@ -1579,7 +1710,7 @@ describe("expiry and terminal phases", () => {
       screen.getByRole("button", { name: "Confirm 1 artwork" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Retry failed pages" }),
+      screen.getByRole("button", { name: "Try failed pages again" }),
     ).toBeDisabled();
 
     // The way out is still available, and it is the same confirmed discard.
@@ -1604,7 +1735,10 @@ describe("expiry and terminal phases", () => {
   });
 
   it("clears the saved draft once the job is imported", async () => {
-    writeReviewState(CATALOGUE_ID, JOB_ID, [validRow]);
+    writeReviewState(CATALOGUE_ID, JOB_ID, {
+      rows: [validRow],
+      selectedRowIds: ["row-0"],
+    });
     getJob.mockResolvedValue(
       importedJob({ completed: 1, total: 1, inserted: 1, rejected: 0 }),
     );
@@ -1634,7 +1768,7 @@ describe("expiry and terminal phases", () => {
 
     renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
 
-    expect(await screen.findByText("Import failed")).toBeInTheDocument();
+    expect(await screen.findByText("Could not import")).toBeInTheDocument();
     expect(
       screen.getByText("The works could not be written."),
     ).toBeInTheDocument();
@@ -1645,8 +1779,12 @@ describe("expiry and terminal phases", () => {
 });
 
 describe("resuming an uploading job", () => {
-  it("continues the existing job when the re-picked PDF has the same page count", async () => {
-    const uploading = job({ status: "uploading", chunks: [] });
+  it("continues the existing job when the re-picked PDF has the same name, size and page count", async () => {
+    const uploading = job({
+      status: "uploading",
+      chunks: [],
+      fileSize: pdfFile.size,
+    });
     getJob.mockReset();
     getJob.mockResolvedValueOnce(uploading).mockResolvedValue(readyJob());
     extractPdf.mockResolvedValue(extraction({ pageCount: 4 }));
@@ -1679,7 +1817,9 @@ describe("resuming an uploading job", () => {
 
   it("refuses a PDF with a different page count and starts no second job", async () => {
     getJob.mockReset();
-    getJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+    getJob.mockResolvedValue(
+      job({ status: "uploading", chunks: [], fileSize: pdfFile.size }),
+    );
     extractPdf.mockResolvedValue(extraction({ pageCount: 3 }));
 
     renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
@@ -1698,5 +1838,57 @@ describe("resuming an uploading job", () => {
     expect(
       screen.getByRole("button", { name: /Discard & start over/ }),
     ).toBeInTheDocument();
+  });
+
+  it("refuses a different file name for the same page count", async () => {
+    getJob.mockReset();
+    getJob.mockResolvedValue(
+      job({ status: "uploading", chunks: [], fileSize: pdfFile.size }),
+    );
+    extractPdf.mockResolvedValue(extraction());
+    const other = new File(["%PDF-1.4\n"], "other.pdf", {
+      type: "application/pdf",
+    });
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByText(/Continue this import/);
+
+    await chooseFile(other);
+    await next();
+
+    expect(
+      await screen.findByText(
+        /This file is “other.pdf”, but the import was started with “archive.pdf”/,
+      ),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(analyzeJob).not.toHaveBeenCalled();
+  });
+
+  it("refuses a different byte size for the same name and page count", async () => {
+    getJob.mockReset();
+    getJob.mockResolvedValue(
+      job({ status: "uploading", chunks: [], fileSize: pdfFile.size }),
+    );
+    extractPdf.mockResolvedValue(extraction());
+    const other = new File(["%PDF-1.4\nextra\n"], "archive.pdf", {
+      type: "application/pdf",
+    });
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByText(/Continue this import/);
+
+    await chooseFile(other);
+    await next();
+
+    expect(
+      await screen.findByText(
+        new RegExp(
+          `This file is ${other.size} bytes, but the import was started with ${pdfFile.size} bytes`,
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(analyzeJob).not.toHaveBeenCalled();
   });
 });

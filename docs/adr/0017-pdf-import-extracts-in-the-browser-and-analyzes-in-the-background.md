@@ -29,7 +29,8 @@ and never attaches it as an **Artwork document**. From each page it produces:
   separators, running headers stripped and `--- page N ---` markers;
 - when a page carries no usable text layer (a scan or a photographed sheet), a
   rendered page image uploaded solely so the model can read the text on that
-  page — never offered as a candidate photo;
+  page — never auto-attached as a candidate photo, though a member may move
+  that page render into a row by hand in Review;
 - embedded image XObjects, filtered (`< 160 px` short side dropped, exact
   content hashes deduplicated, full-page images flagged so they are never
   auto-assigned, capped at 300 candidates per import), encoded in the browser as
@@ -103,7 +104,8 @@ unreviewed agent imports on **Draft**.
 - **Offer rendered page scans as artwork photos on scanned PDFs.** Rejected. A
   page scan includes margins, typography and paper; silently promoting it as an
   **Artwork photo** degrades the Catalogue. Scanned pages feed text extraction
-  only.
+  only and are never auto-attached; a member may still move one page render
+  into a row by hand.
 - **Tailor the extraction prompt to each Catalogue's enabled Artwork fields.**
   Rejected. One fixed 14-field prompt is testable and predictable; disabled
   fields are stripped after extraction with a summary notice, matching CSV

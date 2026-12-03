@@ -88,11 +88,13 @@ offset }` and the facets counted over the filtered set. The verdict is
   20-write / 20-second window summed from whole-second rows, and five imports
   per UTC hour, both in `account_write_windows`, keyed by the verified subject.
   Reads never call it.
-- `catalogueWrite.ts` · `artworkWrite.ts` · `artworkImport.ts` — the write cores
-  an agent and a route share: create/update a Catalogue with the tier cap,
-  create/update an Artwork's fields, and import a batch with its per-row
-  verdict and one transaction. They take a user id, not a Context;
-  `artworkSave.ts` keeps the route's media sequence.
+- `catalogueWrite.ts` · `artworkWrite.ts` · `artworkRows.ts` ·
+  `artworkImport.ts` — the write cores an agent and a route share: create/update
+  a Catalogue with the tier cap, create/update an Artwork's fields, the row
+  upserts and `artworkSchema`→insert mapping a save and a PDF confirmation both
+  need, and import a batch with its per-row verdict and one transaction. They
+  take a user id, not a Context; `artworkSave.ts` keeps the route's media
+  sequence.
 - `catalogueList.ts` · `catalogueCounts.ts` — the reads the Catalogue tools
   share: the signed-in owned-or-shared list (`catalogueScope.ts` is the filter,
   each row's role and a shared row's owner name) and a Catalogue's live works
@@ -129,7 +131,8 @@ offset }` and the facets counted over the filtered set. The verdict is
   consent query's rebuild and verification plus the `https:`-only client link.
 - `pdfImport/` — the PDF import's cores, each taking a user id and importing no
   Hono type: `jobs.ts` creates the job (one active per account and Catalogue,
-  seven-day expiry), saves the transcript and the server-owned 20-page chunk
+  seven-day expiry; the create body's name, byte size and page count are the
+  resume identity), saves the transcript and the server-owned 20-page chunk
   plan before analysis, and mints the destination artwork ids into
   `confirmPayload` before confirmation; `analyze.ts` owns the chunk window
   (`20` pages, one-page overlap) and the per-chunk model call with its one
@@ -145,8 +148,9 @@ offset }` and the facets counted over the filtered set. The verdict is
   payload into Published works owned by the Catalogue's owner, promotes each
   kept photo with Sharp into the six WebP variants, writes `artwork_photos` at
   array order, sweeps the job prefix and stamps `importedAt`, updating
-  `confirmProgress` per row; `worker.ts` orchestrates the
-  analyze, confirm and retry actions; `dispatch.ts` self-invokes the Lambda
+  `confirmProgress` per row; `worker.ts` orchestrates the analyze, confirm and
+  retry actions and persists the chunk plan after each chunk so the read step's
+  window advances; `dispatch.ts` self-invokes the Lambda
   asynchronously in a deployment and runs the worker in-process in Bun dev;
   `openRouter.ts` is the one outbound transport, with `prompt.ts` and
   `transcript.ts` its pure input.
@@ -179,7 +183,8 @@ offset }` and the facets counted over the filtered set. The verdict is
 - `media/` — `keys.ts` (the object-key algebra), `pipeline.ts` (Sharp),
   `populations.ts` (what distinguishes photos from documents: tables, variants
   and key shape; the caps and types are the shared guard's),
-  `variants.ts` (the geometry), `promote.ts`
+  `declaredUpload.ts` (one refusal envelope for the single-artwork and PDF
+  presign declarations), `variants.ts` (the geometry), `promote.ts`
   (staged → final), `stagedName.ts` (the original's filename, the one thing
   that rides a signed header rather than a key or a query).
 - `email/provider.ts` — SMTP locally, Resend in production. Sharing adds exactly

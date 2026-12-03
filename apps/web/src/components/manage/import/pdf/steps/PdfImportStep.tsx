@@ -181,7 +181,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
       } catch (error) {
         console.error("PDF import confirm failed:", error);
         setRequestError(
-          "Import failed. The catalogue was left unchanged — try again.",
+          "Could not import. The catalogue was left unchanged — try again.",
         );
       }
     };
@@ -201,7 +201,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
   if (requestError) {
     return (
       <>
-        <Alert color="red" title="Import failed">
+        <Alert color="red" title="Could not import">
           <Text size="sm">{requestError}</Text>
         </Alert>
         {viewCatalogue}
@@ -231,7 +231,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
   if (job?.status === "failed") {
     return (
       <>
-        <Alert color="red" title="Import failed">
+        <Alert color="red" title="Could not import">
           <Text size="sm">
             {job.error ??
               "The works could not be written. Reopen the catalogue to check what landed."}

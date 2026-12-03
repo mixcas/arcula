@@ -345,14 +345,14 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
             disabled={retrying || expired}
             loading={retrying}
           >
-            {retrying ? "Retrying…" : "Retry failed pages"}
+            {retrying ? "Trying again…" : "Try failed pages again"}
           </Button>
           {retrying ? (
             <Progress
               value={50}
               animated
               mt="sm"
-              aria-label="Retrying the unread pages"
+              aria-label="Trying the unread pages again"
             />
           ) : null}
           {retryError !== null ? (

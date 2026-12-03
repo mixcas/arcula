@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   MAX_ARTWORK_PHOTOS,
+  MAX_PDF_IMPORT_BYTES,
   MAX_PDF_IMPORT_CANDIDATES,
   MAX_PDF_IMPORT_PAGES,
   MAX_PDF_IMPORT_UPLOADS,
@@ -120,8 +121,9 @@ export type PdfCandidate = z.infer<typeof pdfCandidateSchema>;
  * worker sends the staged image to the model as vision input, and Review only
  * lets the member move it into a row by hand. `entryId` names the staged
  * object (the same id grammar as a candidate's), `page` is its 1-based PDF
- * page, and `key` is the presigned staging key the worker reads — the browser
- * cannot make the worker read outside the job's own prefix.
+ * page, and `key` is the presigned staging key the worker reads and Review
+ * rebuilds a preview from after a reload. The worker's prefix check is what
+ * keeps the browser from making it read outside the job's own staging area.
  */
 export const pdfScanRenderSchema = z
   .object({
@@ -329,6 +331,7 @@ export const pdfImportReadSchema = z
     catalogueId: z.string(),
     uploaderId: z.string(),
     fileName: z.string(),
+    fileSize: z.number().int().positive(),
     pageCount: z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES),
     status: pdfImportStatusSchema,
     chunks: z.array(pdfChunkSchema),
@@ -340,6 +343,8 @@ export const pdfImportReadSchema = z
      * entry, which is what lets the member move one into a row by hand.
      */
     scans: z.array(pdfScanRenderSchema).default([]),
+    /** The 300-candidate cap's leftovers, so Review can name them after reload. */
+    droppedCandidateCount: z.number().int().min(0).default(0),
     result: pdfImportResultSchema.optional(),
     confirmProgress: pdfConfirmProgressSchema.optional(),
     error: z.string().optional(),
@@ -369,6 +374,15 @@ export type PdfImportActive = z.infer<typeof pdfImportActiveSchema>;
 export const pdfImportCreateSchema = z
   .object({
     fileName: z.string().trim().min(1, "File name is required"),
+    /** The picked file's byte size: one third of the resume identity. */
+    fileSize: z
+      .number()
+      .int()
+      .positive()
+      .max(
+        MAX_PDF_IMPORT_BYTES,
+        `A PDF may be at most ${MAX_PDF_IMPORT_BYTES} bytes`,
+      ),
     pageCount: z
       .number()
       .int()
@@ -431,6 +445,11 @@ export const pdfImportAnalyzeSchema = z
         `At most ${MAX_PDF_IMPORT_PAGES} scanned pages are read`,
       )
       .default([]),
+    /**
+     * Candidates the 300 cap (or an unencodable one) left out. Persisted with
+     * the chunk state so the review banner survives a reload.
+     */
+    droppedCandidateCount: z.number().int().min(0).default(0),
   })
   .strict()
   .superRefine((payload, ctx) => {

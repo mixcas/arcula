@@ -20,7 +20,7 @@ import {
 import type { MergedArtwork } from "./merge";
 
 export interface PdfCatalogue {
-  kind: string;
+  kind: CatalogueKind;
   name: string;
   artworkFields: ArtworkFieldDeviations | null | undefined;
 }
@@ -44,7 +44,7 @@ export function adaptRows(
   catalogue: PdfCatalogue,
 ): AdaptRowsOutcome {
   const enabled = resolveArtworkFields(
-    catalogue.kind as CatalogueKind,
+    catalogue.kind,
     catalogue.artworkFields ?? null,
   ).enabled;
 

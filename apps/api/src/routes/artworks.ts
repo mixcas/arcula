@@ -46,6 +46,7 @@ import {
 import { Hono } from "hono";
 import { assertArtworkFieldsEnabled } from "../artworkFieldRefusal";
 import { readArtwork, readArtworkList } from "../artworkRead";
+import { assertEntriesFree } from "../artworkRows";
 import {
   artworkCreateValues,
   artworkUpdateSet,
@@ -63,7 +64,6 @@ import { param, parseBody, safeTx } from "../http";
 import { deleteObject } from "../storage";
 import { resolveSession, requireSession } from "../session";
 import {
-  assertEntriesFree,
   checkUniqueEntryIds,
   deleteFinalEntryObjects,
   tooMany,

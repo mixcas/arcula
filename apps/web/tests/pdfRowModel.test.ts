@@ -14,7 +14,6 @@ import {
   reorderPdfPhoto,
   reviewPhotoCatalog,
   toConfirmRow,
-  unassignedCandidates,
   unassignedPhotos,
 } from "@/components/manage/import/pdf/pdfRowModel";
 import {
@@ -70,20 +69,6 @@ describe("the row photo state", () => {
   it("reads an absent photos key as no photos", () => {
     expect(photosOf({ photos: undefined })).toEqual([]);
     expect(photosOf({ photos: ["a"] })).toEqual(["a"]);
-  });
-
-  it("derives the tray as the candidates no row holds, keeping their page", () => {
-    const candidates = [
-      candidate("a", 1),
-      candidate("b", 2),
-      candidate("c", 2),
-    ];
-    const rows = [row("row-0", ["b"])];
-
-    expect(unassignedCandidates(candidates, rows)).toEqual([
-      candidates[0],
-      candidates[2],
-    ]);
   });
 
   it("names a scan by its page and previews its staged key", () => {
