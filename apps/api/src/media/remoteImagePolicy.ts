@@ -278,18 +278,3 @@ export function remoteImageType(header: string | undefined): string | null {
 /** Whether a length — declared or streamed — is past the photo byte cap. */
 export const isOverRemoteImageCap = (length: number): boolean =>
   length > MAX_REMOTE_IMAGE_BYTES;
-
-/**
- * The display name a URL gives when the caller names none: its last path
- * segment, percent-decoded, or "untitled" for a bare host, a trailing slash or
- * a segment that is not valid percent-encoding.
- */
-export function displayNameFromUrl(url: URL): string {
-  const segment = url.pathname.split("/").pop();
-  if (segment === undefined || segment === "") return "untitled";
-  try {
-    return decodeURIComponent(segment) || "untitled";
-  } catch {
-    return "untitled";
-  }
-}

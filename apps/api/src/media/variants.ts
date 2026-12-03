@@ -84,6 +84,21 @@ export const VARIANT_KEYS: readonly ImageVariantKey[] = IMAGE_VARIANTS.map(
 );
 
 /**
+ * The Variants the vision read may return, largest first.
+ *
+ * This is a read preference, not the generation order: `IMAGE_VARIANTS` is the
+ * order objects are encoded in, and the vision read wants the largest rung it
+ * can serve. Older photos predate the full set, so a missing rung steps down
+ * instead of failing; the original is never a rung. It lives here so the
+ * ladder is a property of the variant table, not of the tool that reads it.
+ */
+export const PHOTO_READ_VARIANT_KEYS: readonly ImageVariantKey[] = [
+  "large",
+  "medium",
+  "square_lg",
+] as const;
+
+/**
  * The subset an image gets when it is attached as a *document* rather than as
  * a photo.
  *

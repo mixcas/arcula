@@ -38,11 +38,11 @@ import { memberArtworkFor } from "./authorize";
 import { ApiError } from "./errors";
 import { declaredUploadRefusal } from "./media/declaredUpload";
 import { extensionFor, stagingOriginalKey } from "./media/keys";
+import { displayNameFromUrl } from "./media/remoteImageName";
 import {
   MAX_REMOTE_REDIRECTS,
   REMOTE_IMAGE_CONTENT_TYPES,
   REMOTE_IMAGE_TIMEOUT_MS,
-  displayNameFromUrl,
   fileRefusal,
   hostnameOf,
   isOverRemoteImageCap,

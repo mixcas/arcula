@@ -366,12 +366,17 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   `https:` only, the address classes both families refuse, the redirect and
   content-type rules and the 25 MiB cap. It takes no socket and no config; the
   fetch injects the resolver so the local HTTPS fixture can use loopback.
+- `media/remoteImageName.ts` — the display name a fetched URL gives when the
+  caller names none: its last path segment, percent-decoded, or "untitled".
 - `artworkMedia.ts` — the staged-media cores the routes and the agent's photo
   tools share: reservation (presign), process and discard as functions of a
   user id.
 - `photoAppend.ts` — the agent's photo reservation, completion and append core:
   the ten-photo cap, the retry no-op, the global entry-id rule and the sequence
   writer.
+- `artworkPhotoRead.ts` — the vision-read core: the artwork read's verdict, the
+  first photo or a named entry, the `large` → `medium` → `square_lg` ladder, the
+  caption and the bytes.
 - `remoteImage.ts` — the guarded remote-image fetch and the URL attach core:
   one resolution with every answer checked, a pinned connection, at most three
   re-validated redirects, a byte cap and a ten-second deadline.

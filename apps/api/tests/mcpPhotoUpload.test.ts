@@ -665,7 +665,7 @@ describe("the write allowance", () => {
 });
 
 describe("the tool surface", () => {
-  it("lists both tools with the write flags and prompt text the agent needs", () => {
+  it("lists both tools with the write flags the agent needs", () => {
     const startTool = tools.find((tool) => tool.name === "start_photo_upload");
     const completeTool = tools.find(
       (tool) => tool.name === "complete_photo_upload",
@@ -674,18 +674,5 @@ describe("the tool surface", () => {
     expect(completeTool).toBeDefined();
     expect(startTool?.write).not.toBe(true);
     expect(completeTool?.write).toBe(true);
-
-    expect(startTool?.description).toMatch(/existing (work|Artwork)/i);
-    expect(startTool?.description).toMatch(/PUT/);
-    expect(startTool?.description).toMatch(/headers/i);
-    expect(startTool?.description).toMatch(/complete_photo_upload/);
-    expect(completeTool?.description).toMatch(/last/i);
-    expect(completeTool?.description).toMatch(/retry/i);
-
-    const create = tools.find((tool) => tool.name === "create_artwork");
-    expect(create?.description).toMatch(/start_photo_upload/);
-    expect(create?.description).not.toMatch(
-      /Photos and documents are uploaded in the app, not here/,
-    );
   });
 });

@@ -55,7 +55,8 @@ function assertPixelCeiling(width: number, height: number): void {
 }
 
 /**
- * The source's pixel dimensions after EXIF orientation.
+ * The source's display dimensions after EXIF orientation, with the pixel
+ * ceiling applied — the one place that shape is written.
  *
  * Phone photos carry a rotation tag rather than rotated pixels, and
  * without applying it a portrait scan uploads sideways and every
@@ -64,9 +65,11 @@ function assertPixelCeiling(width: number, height: number): void {
  * what the camera actually saw.
  *
  * `metadata()` is enough here — no pixel work — and its `autoOrient`
- * field is Sharp's own answer to "what are the display dimensions".
+ * field is Sharp's own answer to "what are the display dimensions". The
+ * ceiling is checked before any raw decode so a pixel bomb is refused rather
+ * than allocated.
  */
-export async function sourceDimensions(
+async function displayDimensions(
   source: Uint8Array,
 ): Promise<{ width: number; height: number }> {
   const meta = await sharp(source).metadata();
@@ -79,6 +82,13 @@ export async function sourceDimensions(
   }
   assertPixelCeiling(width, height);
   return { width, height };
+}
+
+/** The source's pixel dimensions after EXIF orientation. */
+export async function sourceDimensions(
+  source: Uint8Array,
+): Promise<{ width: number; height: number }> {
+  return displayDimensions(source);
 }
 
 /** One decode, orientation applied: the raw pixels everything else encodes from. */
@@ -95,15 +105,7 @@ export async function orientSource(
   // Metadata first: the ceiling has to refuse a pixel bomb before the raw
   // decode allocates its width × height × channels buffer, which is the
   // exhaustion the cap exists to prevent.
-  const meta = await sharp(source).metadata();
-  const { width, height } = meta.autoOrient ?? {
-    width: meta.width,
-    height: meta.height,
-  };
-  if (!width || !height) {
-    throw new Error("The image could not be decoded.");
-  }
-  assertPixelCeiling(width, height);
+  await displayDimensions(source);
 
   const { data, info } = await sharp(source)
     // No argument: apply the EXIF orientation tag and strip it,

@@ -44,6 +44,7 @@ import {
   makeArtwork,
   makeCatalogue,
   makeJpeg,
+  makePng,
   presignEntry,
   processEntry,
   putEntry,
@@ -59,25 +60,6 @@ afterAll(async () => {
 // The two staged originals' keys, named the way the routes name them.
 const originalKeyOf = (url: string): string =>
   new URL(url, API).searchParams.get("key") ?? "";
-
-/** A uniform PNG: cheap to compress, so its byte count stays under the file
- *  cap while its decoded pixel count is exactly what the test asks for. */
-async function makePng(
-  width: number,
-  height: number,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const { data } = await sharp({
-    create: {
-      width,
-      height,
-      channels: 3,
-      background: { r: 10, g: 20, b: 30 },
-    },
-  })
-    .png()
-    .toBuffer({ resolveWithObject: true });
-  return Uint8Array.from(data);
-}
 
 // ---------------------------------------------------------------------------
 // Stage: presign

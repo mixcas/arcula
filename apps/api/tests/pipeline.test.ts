@@ -23,6 +23,7 @@ import {
   IMAGE_VARIANTS,
   VARIANT_KEYS,
 } from "../src/media/variants";
+import { makePng } from "./helpers/fixtures";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -69,20 +70,6 @@ async function makeOrientedJpeg(
   })
     .withMetadata({ orientation })
     .jpeg()
-    .toBuffer({ resolveWithObject: true });
-  return data;
-}
-
-async function makePng(width: number, height: number): Promise<Buffer> {
-  const { data } = await sharp({
-    create: {
-      width,
-      height,
-      channels: 3,
-      background: { r: 10, g: 20, b: 30 },
-    },
-  })
-    .png()
     .toBuffer({ resolveWithObject: true });
   return data;
 }

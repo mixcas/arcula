@@ -1,21 +1,23 @@
-// The media tools: reserve one photo, complete it, or attach one already at a
-// public URL.
+// The media tools: reserve one photo, complete it, attach one already at a
+// public URL, or read one back as an image.
 //
 // The bytes never ride a tool call — a Lambda's invocation payload is smaller
 // than a phone photo once base64 inflates it — so the reservation pair mirrors
 // the app's direct-to-storage hop, and the URL road fetches server-side rather
-// than taking an inline argument.
+// than taking an inline argument. The read is the one media result that does
+// carry bytes, one Variant at a time.
 //
-// The tools call `photoAppend.ts` and `remoteImage.ts`, which own the membership
-// verdict, the ten-photo cap, the global entry-id rule, the guarded fetch and
-// the sequence writer. A tool here maps arguments and prompt text only.
+// The tools call `photoAppend.ts`, `remoteImage.ts` and `artworkPhotoRead.ts`,
+// which own the membership verdict, the ten-photo cap, the global entry-id
+// rule, the guarded fetch, the sequence writer and the vision read. A tool
+// here maps arguments and prompt text only.
 //
-// The reservation is unmetered; completion and the URL attach each spend one
-// write. `get_artwork_photo` lives with the artwork read tools because it is a
-// read.
+// The reservation and the read are unmetered; completion and the URL attach
+// each spend one write.
 
 import { z } from "zod";
 import { MINTED_ID_RE } from "@arcula/shared";
+import { readArtworkPhotoFor } from "../../artworkPhotoRead";
 import { completePhotoFor, reservePhotoFor } from "../../photoAppend";
 import { addPhotoFromUrlFor } from "../../remoteImage";
 import { defineTool } from "../tool";
@@ -46,6 +48,13 @@ const addPhotoFromUrlInput = z.object({
   name: z.string().optional(),
 });
 
+const getArtworkPhotoInput = z.object({
+  catalogueId: z.string().min(1),
+  artworkId: z.string().min(1),
+  /** The photo to read. Omit it for the work's first photo by order. */
+  entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id").optional(),
+});
+
 export const mediaTools = [
   defineTool({
     name: "start_photo_upload",
@@ -70,8 +79,9 @@ export const mediaTools = [
     description:
       "Validate a photo reserved with `start_photo_upload`, append it as the " +
       "last photo of an existing Artwork and answer the work as it now reads — " +
-      "its photos in order, with their Variants. The display `name` defaults " +
-      'to the staged object\'s name, or "untitled". A missing or discarded ' +
+      "its photos in order, with their Variants. An agent reservation signs " +
+      'no name header, so the display `name` is "untitled" unless the caller ' +
+      "names it. A missing or discarded " +
       "entry, or a Deleted work, answers `not-found`. A stored type or size " +
       "the guard refuses, or an object that cannot be decoded, answers " +
       "`validation`. An entry id already attached to another work is refused. " +
@@ -103,5 +113,23 @@ export const mediaTools = [
     write: true,
     call: async ({ catalogueId, artworkId, url, name }, userId) =>
       addPhotoFromUrlFor(userId, catalogueId, artworkId, url, name),
+  }),
+
+  defineTool({
+    name: "get_artwork_photo",
+    description:
+      "Return one Artwork photo as an image, so you can see what the work " +
+      "actually shows rather than only its metadata. Takes a Catalogue id, " +
+      "an Artwork id and an optional entry id; without one it answers the " +
+      "work's first photo by order, which is its primary image. The image " +
+      "is the `large` Variant, or `medium` or `square_lg` when that photo " +
+      "predates it — never the original. The caption names the photo, the " +
+      "work's title and artist, the chosen dimensions and how many photos " +
+      "the work has. The verdict is get_artwork's: a deleted work, a draft " +
+      "seen by a non-member and a private Catalogue answer `not-found`, " +
+      "uniformly. One photo per call. Does not spend the write allowance.",
+    inputSchema: getArtworkPhotoInput,
+    call: async ({ catalogueId, artworkId, entryId }, userId) =>
+      readArtworkPhotoFor(userId, catalogueId, artworkId, entryId),
   }),
 ];
