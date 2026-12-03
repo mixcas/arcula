@@ -212,9 +212,10 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
       accessor: "photos",
       title: "Photos",
       sortable: false,
-      // Three 36px thumbnails plus the +N badge and the count/Manage row fit
-      // in 170; the old 200 left a visible gutter in every row.
-      width: 170,
+      // Three 36px thumbnails and their gaps fit in 150; the count/Manage row
+      // sits below and the +N badge shares the strip's spare width. The old
+      // 200 left a visible gutter in every row.
+      width: 150,
       render: (row) => (
         <PhotoCell
           rowId={row.rowId}
@@ -460,7 +461,9 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         idAccessor="rowId"
         records={pageRecords}
         columns={columns}
-        storeColumnsKey="artwork-pdf-import-fields"
+        // Versioned so a stored width from the old, wider Photos column does
+        // not override the current column definition on the next visit.
+        storeColumnsKey="artwork-pdf-import-fields-v2"
         selectedRecords={selectedRows}
         onSelectedRecordsChange={(records) =>
           onSelectionChange(new Set(records.map((record) => record.rowId)))

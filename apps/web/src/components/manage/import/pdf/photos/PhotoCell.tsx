@@ -112,11 +112,6 @@ const PhotoCell: React.FC<PhotoCellProps> = ({
             />
           </Box>
         ))}
-        {photos.length > STRIP_LIMIT ? (
-          <Badge size="xs" variant="light" color="gray">
-            +{photos.length - STRIP_LIMIT}
-          </Badge>
-        ) : null}
       </Group>
       <Group gap="xs" align="center" wrap="nowrap">
         <Badge
