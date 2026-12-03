@@ -185,9 +185,10 @@ describe("photoSrcSet", () => {
 
   it("is undefined for a photo with no variants and for no photo at all", () => {
     // The original is never substituted in: it is the archival source and can
-    // be ten megabytes. `photoUrl` still falls back to it for `src`, which is a
-    // safety net — not a display candidate. An empty `srcset` attribute would
-    // be worse than no attribute at all, hence undefined rather than "".
+    // be as large as `MAX_IMAGE_BYTES`. `photoUrl` still falls back to it for
+    // `src`, which is a safety net — not a display candidate. An empty
+    // `srcset` attribute would be worse than no attribute at all, hence
+    // undefined rather than "".
     expect(photoSrcSet({ ...photo("d", 0), variants: [] }, ["xlarge"])).toBe(
       undefined,
     );

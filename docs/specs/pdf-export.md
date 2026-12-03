@@ -380,7 +380,7 @@ The ladder is **`xxlarge` → `xlarge` → `original`**, walked by
   - it may be WebP (the API's variants are WebP and the original is whatever was
     uploaded);
   - it may carry EXIF orientation, which the renderer does not apply;
-  - it can be up to 10 MiB and arbitrarily large.
+  - it can be up to 25 MiB with arbitrarily large pixel dimensions.
 
 Both variants are already oriented. If neither exists, the ladder's `original`
 is the single fallback; if there is no URL at all, the page is a placeholder.
