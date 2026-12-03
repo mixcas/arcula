@@ -2,6 +2,7 @@
 
 import type { PdfCandidate } from "@arcula/shared";
 import type { PdfCandidateUpload } from "./pdfPages";
+import type { PdfScanUpload } from "./scanRender";
 import type { PdfPageLines } from "./transcript";
 
 export interface PdfExtractRequest {
@@ -29,6 +30,8 @@ export type PdfExtractResponse =
       candidates: PdfCandidate[];
       /** Each candidate's encoded original and `square_sm` thumbnail. */
       uploads: PdfCandidateUpload[];
+      /** Each textless page's rendered JPEG, staged like a candidate. */
+      scans: PdfScanUpload[];
       droppedCandidateCount: number;
       scannedPages: number[];
       pageCount: number;

@@ -41,6 +41,11 @@ import {
 import { pdfPageLimitRefused } from "./pdfLimits";
 import { isNonTextPage } from "./pageKind";
 import {
+  scanRenderSize,
+  type PdfScanUpload,
+  type ScanPageRenderer,
+} from "./scanRender";
+import {
   buildPageText,
   buildTranscript,
   groupLines,
@@ -99,6 +104,11 @@ export interface PdfPageProgress {
 export interface ReadPdfOptions {
   /** The canvas implementation; the worker passes the browser's. */
   encoder: CandidateEncoder;
+  /**
+   * Paint one textless page to a JPEG. The worker supplies the browser
+   * adapter; a Node test supplies a fake that only records the size.
+   */
+  renderScan?: ScanPageRenderer;
   digest?: PixelDigest;
   /** The fallback for a browser that still produced an `ImageBitmap`. */
   bitmapToPixels?: BitmapToPixels;
@@ -115,6 +125,8 @@ export type ReadPdfOutcome =
       pageText: PdfPageLines[];
       candidates: PdfCandidate[];
       uploads: PdfCandidateUpload[];
+      /** Each textless page's rendered original, staged like a candidate. */
+      scans: PdfScanUpload[];
       droppedCandidateCount: number;
       scannedPages: number[];
     }
@@ -234,6 +246,8 @@ export const readPdfDocument = async (
 
     const textPages: PdfPageText[] = [];
     const state = createCollectState();
+    const mint = options.mint ?? mintId;
+    const scans: PdfScanUpload[] = [];
 
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
       const page = await document.getPage(pageNumber);
@@ -272,6 +286,28 @@ export const readPdfDocument = async (
       const hasText = !isNonTextPage(
         grouped.lines.map((line) => line.text).join("\n"),
       );
+
+      // A textless page is a picture of a page. Render it while pdf.js still
+      // holds it, at most 1600 px on the long edge, so the worker can read its
+      // metadata and Review can offer the whole page by hand. The render is a
+      // scan, never a candidate: it gets its own entry id and its own list.
+      if (!hasText && options.renderScan !== undefined) {
+        const size = scanRenderSize(viewport.width, viewport.height);
+        try {
+          const original = await options.renderScan(page, size);
+          scans.push({
+            entryId: mint(),
+            page: pageNumber,
+            width: size.width,
+            height: size.height,
+            original,
+          });
+        } catch {
+          // One unrenderable page must not sink the document; the pages that
+          // did render still reach analysis and the scan list stays honest.
+        }
+      }
+
       await collectPage(
         state,
         {
@@ -304,7 +340,6 @@ export const readPdfDocument = async (
     ranked.length = 0;
     state.byHash.clear();
 
-    const mint = options.mint ?? mintId;
     const candidates: PdfCandidate[] = [];
     const uploads: PdfCandidateUpload[] = [];
     // An encode no size could bring under the byte cap — or a canvas that
@@ -348,6 +383,7 @@ export const readPdfDocument = async (
       pageText: buildPageText(stripped),
       candidates,
       uploads,
+      scans,
       droppedCandidateCount: dropped,
       scannedPages: [...state.scannedPages].sort((left, right) => left - right),
     };

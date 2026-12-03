@@ -14,6 +14,7 @@
 
 import { browserCandidateEncoder, bitmapToPixels } from "./candidateEncoder";
 import { readPdfDocument } from "./pdfPages";
+import { renderScanPage } from "./scanRenderer";
 import type { PdfExtractRequest, PdfExtractResponse } from "./pdfProtocol";
 
 /**
@@ -36,6 +37,7 @@ const readDocument = async (bytes: ArrayBuffer): Promise<void> => {
   const pdfjs = await import("pdfjs-dist");
   const outcome = await readPdfDocument(pdfjs, bytes, {
     encoder: browserCandidateEncoder,
+    renderScan: renderScanPage,
     bitmapToPixels,
     onPage: (progress) => {
       post({ type: "progress", ...progress });
@@ -57,6 +59,7 @@ const readDocument = async (bytes: ArrayBuffer): Promise<void> => {
     pageText: outcome.pageText,
     candidates: outcome.candidates,
     uploads: outcome.uploads,
+    scans: outcome.scans,
     droppedCandidateCount: outcome.droppedCandidateCount,
     scannedPages: outcome.scannedPages,
     pageCount: outcome.pageCount,

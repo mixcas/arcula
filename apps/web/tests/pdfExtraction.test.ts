@@ -37,19 +37,26 @@ const read = async () => {
     (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfJsLike;
   let minted = 0;
   const bytes = Uint8Array.from(readFileSync(FIXTURE));
+  const rendered: { page: unknown; size: unknown }[] = [];
   const outcome = await readPdfDocument(pdfjs, bytes.buffer, {
     encoder,
+    renderScan: (page, size) => {
+      rendered.push({ page, size });
+      return Promise.resolve(
+        new Blob([new Uint8Array(16)], { type: "image/jpeg" }),
+      );
+    },
     mint: () => `candidate${++minted}`,
   });
   if (outcome.kind !== "done") {
     throw new Error(`expected a completed read, got ${outcome.kind}`);
   }
-  return outcome;
+  return { outcome, rendered };
 };
 
 describe("the pdf.js extraction adapter", () => {
   it("emits a line box for every positioned caption", async () => {
-    const outcome = await read();
+    const { outcome } = await read();
     const pageOne = outcome.pageText.find((page) => page.page === 1);
     const caption = pageOne?.lines.find((line) => line.text === "Study in Red");
 
@@ -65,7 +72,7 @@ describe("the pdf.js extraction adapter", () => {
   });
 
   it("turns the photo, the repeated logo and the full-page photograph into candidates", async () => {
-    const outcome = await read();
+    const { outcome } = await read();
 
     expect(outcome.candidates).toHaveLength(3);
 
@@ -105,7 +112,7 @@ describe("the pdf.js extraction adapter", () => {
   });
 
   it("drops the icon below 160 px and the scan page's full-page image", async () => {
-    const outcome = await read();
+    const { outcome, rendered } = await read();
 
     expect(
       outcome.candidates.some((candidate) => candidate.width === 120),
@@ -115,10 +122,25 @@ describe("the pdf.js extraction adapter", () => {
     );
     expect(outcome.scannedPages).toEqual([5]);
     expect(outcome.droppedCandidateCount).toBe(0);
+    // The fixture's textless page is the only one rendered, at 1600 px on its
+    // long edge, and its render is not a candidate.
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]?.size).toEqual({
+      width: 1236,
+      height: 1600,
+      scale: 1600 / 792,
+    });
+    expect(outcome.scans).toHaveLength(1);
+    expect(outcome.scans[0]).toMatchObject({
+      page: 5,
+      width: 1236,
+      height: 1600,
+    });
+    expect(outcome.scans[0]?.entryId).toMatch(/^candidate\d+$/);
   });
 
   it("returns one encoded original and one square_sm thumbnail per candidate", async () => {
-    const outcome = await read();
+    const { outcome } = await read();
 
     expect(outcome.uploads).toHaveLength(outcome.candidates.length);
     for (const upload of outcome.uploads) {
