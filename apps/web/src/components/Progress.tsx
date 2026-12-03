@@ -2,12 +2,11 @@
  * The app's progress bar: Mantine's `Progress` with the drawn width held inside
  * a usable range.
  *
- * Ten is a floor because a bar is the interface's only answer to "is this
- * working, or has it stopped?". At the moment work starts the fraction is 0, so
- * a raw bar draws nothing and reads exactly like one that has stalled; any
- * sliver of fill says the work began. It is not a preference for a chunkier
- * bar: it is the smallest honest drawing of "started", and every call site gets
- * it so none can silently draw 0 again. The cap keeps rounding from painting
+ * Ten is a floor because at the moment work starts the fraction is 0, so a raw
+ * bar draws nothing and reads exactly like one that has stalled; any sliver of
+ * fill says the work began. It is not a preference for a chunkier bar: it is
+ * the smallest honest drawing of "started", and every call site gets it so none
+ * can silently draw 0 again. The cap keeps rounding from painting
  * past the track, and a non-finite fraction — a 0/0 ratio while a count is
  * unknown — falls back to the floor rather than an invalid width.
  *

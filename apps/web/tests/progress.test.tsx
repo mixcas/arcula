@@ -8,11 +8,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import Progress from "@/components/Progress";
 
 /**
- * The wrapper's drawn value, observed only through the `progressbar` role and
- * its `aria-valuenow`: the bar never draws below 10%, never past 100%, and a
- * non-finite value falls back to the floor instead of an invalid width. These
- * are the wrapper's whole contract; how Mantine paints the section is its own
- * business.
+ * The wrapper's public contract, observed only through the `progressbar` role
+ * and its `aria-valuenow`. The rule itself — floor, cap and finite guard — is
+ * owned and explained by `@/components/Progress`; these cases only prove it
+ * holds.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
