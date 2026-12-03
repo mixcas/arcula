@@ -154,6 +154,45 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
     (row) => row.possibleDuplicate === true,
   ).length;
 
+  /** Every invalid cell in the selected rows, in row then field order. */
+  const invalidCells = useMemo(() => {
+    const rowIndexById = new Map(rows.map((row, index) => [row.rowId, index]));
+    const cells: { rowId: string; field: ImportFieldKey; rowIndex: number }[] =
+      [];
+    for (const row of selectedRows) {
+      const rowIndex = rowIndexById.get(row.rowId);
+      if (rowIndex === undefined) continue;
+      for (const issue of row.issues) {
+        // A field the Catalogue does not record has no cell to focus.
+        if (fields.includes(issue.field)) {
+          cells.push({ rowId: row.rowId, field: issue.field, rowIndex });
+        }
+      }
+    }
+    return cells;
+  }, [fields, rows, selectedRows]);
+  const fixCursorRef = useRef(0);
+
+  /**
+   * Move the table to the next invalid cell and focus its input. A member can
+   * keep pressing the red Fix button to walk every failing row/column without
+   * hunting through pages of a large import.
+   */
+  const jumpToInvalid = useCallback(() => {
+    if (invalidCells.length === 0) return;
+    const target = invalidCells[fixCursorRef.current % invalidCells.length];
+    fixCursorRef.current = (fixCursorRef.current + 1) % invalidCells.length;
+    setPage(Math.floor(target.rowIndex / recordsPerPage) + 1);
+    window.setTimeout(() => {
+      const selector = `[data-row-id="${target.rowId}"][data-field="${target.field}"]`;
+      const input = document.querySelector<HTMLElement>(
+        `${selector} input, ${selector} textarea`,
+      );
+      input?.focus();
+      input?.scrollIntoView?.({ block: "center" });
+    }, 0);
+  }, [invalidCells, recordsPerPage]);
+
   const photoGate = useMemo(() => pdfPhotoGate(selectedRows), [selectedRows]);
   const photoBlocked =
     photoGate.duplicateEntryIds.length > 0 ||
@@ -294,9 +333,8 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
           {blockedCount > 0 ? (
             <>
               {" "}
-              — {blockedCount} selected{" "}
-              {blockedCount === 1 ? "row has" : "rows have"} a problem. Fix the
-              cell in place, or deselect the row, to unblock.
+              — {blockedCount} {blockedCount === 1 ? "row has" : "rows have"} a
+              problem. Fix the cell in place, or deselect the row, to unblock.
             </>
           ) : null}
         </Text>
@@ -518,13 +556,22 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         <Button variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button onClick={onConfirm} disabled={confirmDisabled || expired}>
-          {blockedCount > 0
-            ? `Fix ${blockedCount} selected row${blockedCount === 1 ? "" : "s"} to continue`
-            : photoBlocked
-              ? "Fix the photo assignments to continue"
-              : `Confirm ${selectedRows.length} artwork${selectedRows.length === 1 ? "" : "s"}`}
-        </Button>
+        <Group gap="sm">
+          {blockedCount > 0 ? (
+            <Button
+              color="red"
+              variant="filled"
+              leftSection={<IconAlertTriangle size={16} />}
+              onClick={jumpToInvalid}
+            >
+              Fix {blockedCount} row{blockedCount === 1 ? "" : "s"}…
+            </Button>
+          ) : null}
+          <Button onClick={onConfirm} disabled={confirmDisabled || expired}>
+            Confirm {selectedRows.length} artwork
+            {selectedRows.length === 1 ? "" : "s"}
+          </Button>
+        </Group>
       </Group>
     </>
   );

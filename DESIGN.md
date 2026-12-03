@@ -1180,6 +1180,11 @@ member's photo assignments survive, and only genuinely new works are adapted
 again the batch is not sunk — the existing rows stay in Review with the unread
 ranges still named. A retry spends no second analysis from the daily quota.
 
+The footer always shows **Confirm N artworks**, disabled while a selected row is
+invalid. A red **Fix N rows…** action to its left pages to and focuses the next
+invalid cell, so a failing row on a later page is reachable in one click, and it
+is absent once every selected row is valid.
+
 Confirm validates every selected row against the same `artworkSchema` as a
 save, resolves each assigned entry — a candidate or a scan — against the job's
 staged populations (a forged id is refused), mints one artwork id per row into

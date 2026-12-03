@@ -893,28 +893,31 @@ describe("the review step", () => {
   it("unblocks Confirm when the missing cell is edited", async () => {
     await readToReview([brokenRow]);
 
-    const blocked = await screen.findByRole("button", {
-      name: /Fix 1 selected row to continue/,
+    const confirm = await screen.findByRole("button", {
+      name: "Confirm 1 artwork",
     });
-    expect(blocked).toBeDisabled();
+    expect(confirm).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Fix 1 row/ }),
+    ).toBeInTheDocument();
 
     await editCell("row-1", "artistName", "Alfredo Ramos");
 
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Confirm 1 artwork" }),
-      ).toBeEnabled(),
-    );
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(
+      screen.queryByRole("button", { name: /Fix 1 row/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("unblocks Confirm when the broken row is deselected", async () => {
     await readToReview([validRow, brokenRow]);
 
     expect(
-      await screen.findByRole("button", {
-        name: /Fix 1 selected row to continue/,
-      }),
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Fix 1 row/ }),
+    ).toBeInTheDocument();
 
     // Header checkbox first, then one per rendered row.
     const checkboxes = screen.getAllByRole("checkbox");
@@ -925,6 +928,9 @@ describe("the review step", () => {
         screen.getByRole("button", { name: "Confirm 1 artwork" }),
       ).toBeEnabled(),
     );
+    expect(
+      screen.queryByRole("button", { name: /Fix 1 row/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("adds a row that starts blocked and becomes importable when filled", async () => {
@@ -934,10 +940,11 @@ describe("the review step", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add row" }));
 
     expect(
-      await screen.findByRole("button", {
-        name: /Fix 1 selected row to continue/,
-      }),
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Fix 1 row/ }),
+    ).toBeInTheDocument();
 
     const titleCells = Array.from(
       document.querySelectorAll<HTMLElement>('[data-field="title"]'),
@@ -955,6 +962,32 @@ describe("the review step", () => {
         screen.getByRole("button", { name: "Confirm 2 artworks" }),
       ).toBeEnabled(),
     );
+    expect(
+      screen.queryByRole("button", { name: /Fix 1 row/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("walks to the next invalid cell across pages", async () => {
+    const many = Array.from({ length: 26 }, (_, index) =>
+      reviewRow(`row-${index}`, {
+        title: `Work ${index + 1}`,
+        artistName: index === 25 ? "" : "Alfredo Ramos",
+      }),
+    );
+
+    await readToReview(many);
+
+    expect(
+      await screen.findByRole("button", { name: "Confirm 26 artworks" }),
+    ).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /Fix 1 row/ }));
+
+    await waitFor(() => {
+      const input = document.querySelector<HTMLElement>(
+        '[data-row-id="row-25"][data-field="artistName"] input',
+      );
+      expect(input).toHaveFocus();
+    });
   });
 
   it("warns when the 300-candidate cap left photos out", async () => {
@@ -1256,10 +1289,11 @@ describe("the review photos", () => {
     );
 
     expect(
-      await screen.findByRole("button", {
-        name: "Fix the photo assignments to continue",
-      }),
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /Fix \d+ row/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText(/A photo is on more than one artwork/),
     ).toBeInTheDocument();

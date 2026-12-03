@@ -402,6 +402,11 @@ total`) so a 150-work confirm streams live progress to the polling UI and
        assigned thumbnails (badge for count, drag reorder within a row's photo
        popover/drawer so index 0 is primary, remove back to tray, or assign from
        tray — move-only, capped at 10).
+     - Footer: **Confirm N artworks** is always visible and disabled while any
+       selected row is invalid. A red **Fix N rows…** button to its left pages
+       to and focuses the first or next invalid cell, so a failure on page 3 of
+       a large import is one click away; it disappears once every selected row
+       is valid.
   4. **Import** — triggers `POST …/confirm`, polls `confirmProgress` (`Importing
 42 of 128 artworks…`), and renders the final summary with a link back to
      the Catalogue.
