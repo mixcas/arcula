@@ -82,8 +82,8 @@ as **Published** works.
    attaching it as an **Artwork document**.
 10. As a member whose 150-page import hit a transient failure on one chunk, I
     want the succeeded pages to land in Review with a banner naming the unread
-    page range(s) and a **Retry failed pages** action that re-runs only those
-    chunks.
+    page range(s) and a **Try failed pages again** action that re-runs only
+    those chunks.
 11. As a member confirming up to 150 artworks and 300 photos, I want Confirm to
     run in the background with live progress (`42 / 150`) and land the selected
     works **Published** with full Sharp **Variants**, without timing out at 29
@@ -124,7 +124,7 @@ pdf_imports
   fileName        text not null             -- original PDF filename, for Resume prompt & header
   pageCount       integer not null          -- 1..150
   status          text not null             -- 'uploading' | 'analyzing' | 'ready' | 'confirming' | 'imported' | 'failed' | 'discarded'
-  chunks          jsonb not null            -- per-chunk input & outcome state ( enables targeted retry )
+  chunks          jsonb not null            -- per-chunk input & outcome state, file size (retry + resume)
   candidates      jsonb not null            -- [{ entryId, name, page, bounds, width, height, fullPage }]
   result          jsonb                     -- merged rows, auto-assignments, skippedFields, warnings
   confirmPayload  jsonb                     -- saved at Confirm so worker retries are idempotent
@@ -223,7 +223,7 @@ image)`).
 - **Chunk status**: each chunk records `pending | succeeded | failed`. If at
   least one chunk succeeds and another still fails after retries, the job still
   transitions to `ready` with `failedPageRanges` populated so the member can
-  review what succeeded or click **Retry failed pages** (which re-queues only
+  review what succeeded or click **Try failed pages again** (which re-queues only
   the failed chunks). Only when _every_ chunk fails does the job land in
   `failed`.
 
@@ -293,6 +293,11 @@ DELETE /api/v1/catalogues/:catalogueId/import/pdf/:jobId              member —
   left terminal-but-expired rather than lazily rewritten: `GET …/:jobId` still
   answers it so the browser can explain why Resume is unavailable, and
   `DELETE …/:jobId` clears it.
+- **Resuming an uploading job is local-file identity**: the create body records
+  the file's name and byte size beside its page count in the chunk state, and a
+  re-picked file must match all three. A mismatch keeps the member on the file
+  step with the mismatch named and Discard & start over still available; it
+  never analyses a different PDF into the old job.
 - **The job read names its uploader**: `uploaderId` is the row's `userId`,
   the only account fact on the wire, so a collaborator's Review can rebuild
   the staging key (`staging/{uploaderId}/{catalogueId}/{jobId}/…`) for the
@@ -381,7 +386,7 @@ total`) so a 150-work confirm streams live progress to the polling UI and
        every _selected_ row must satisfy `artworkSchema`), `skippedFields`
        notice if the PDF carried disabled fields, dropped-candidate count if
        `> 300`, scanned-page notice if any pages had no embedded photos, and
-       **Retry failed pages** if any chunk failed.
+       **Try failed pages again** if any chunk failed.
      - Toolbar: **Add row**, **View source PDF** (opens local object URL modal/tab,
        or prompts a hidden `.pdf` file input to re-attach the local file after a
        refresh), and a toggle/drawer for the **Unassigned photos tray** with a
