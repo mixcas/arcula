@@ -37,11 +37,44 @@ set -a
 . "$ENV_FILE"
 set +a
 
-# The readiness probes for the two services the stack does not reach through
-# compose. One definition each, so the external mode and the local starters
-# cannot ask different questions about the same service.
-S3_PROBE='curl -s --noproxy "*" -o /dev/null --max-time 2 -w "%{http_code}" http://127.0.0.1:9000/ | grep -q 200'
+# Readiness has two stages. The HTTP-root check is the fast pre-check: it
+# proves the S3 gateway answers, not that it can store an object. The probe
+# below is the readiness verdict — a put, read-back and delete through the
+# API's own client (apps/api/src/storage.ts), so a gateway with no writable
+# volume, a stale advertised address or a lost s3.leader lock fails here
+# rather than as a wall of timeouts in the suites.
+#
+# Both stages ask the same endpoint: S3_ENDPOINT is the application's own
+# value, and the default keeps the root check usable before the environment
+# is read.
+S3_ENDPOINT=${S3_ENDPOINT:-http://127.0.0.1:9000}
+S3_PROBE="curl -s --noproxy \"*\" -o /dev/null --max-time 2 -w \"%{http_code}\" \"${S3_ENDPOINT%/}/\" | grep -q 200"
 MAILPIT_PROBE="node \"$ROOT/scripts/port-open.js\" 1025"
+
+# The same failure block the probe prints, for a check that fails before
+# object I/O can be attempted. Keeping it in the probe script means the
+# endpoint, bucket, log and restart recipe have one home.
+fail_storage() {
+  STACK_S3_LOG="$STACK_STATE/logs/seaweedfs.log" \
+    bun "$ROOT/scripts/storage-probe.ts" --report "$1"
+}
+
+# Wait for the S3 gateway's HTTP root without claiming storage is ready: the
+# object-I/O probe is the only thing that may print that word.
+wait_s3_http() {
+  if wait_until "$S3_PROBE" "$1"; then
+    return 0
+  fi
+  fail_storage "no HTTP answer at ${S3_ENDPOINT%/}/ after ${1}s"
+}
+
+# The object-I/O verdict, and the only success line that says ready. Bun is
+# already required by the repository; the API's storage module reads the same
+# sourced environment this script exported above.
+probe_storage() {
+  STACK_S3_LOG="$STACK_STATE/logs/seaweedfs.log" \
+    bun "$ROOT/scripts/storage-probe.ts"
+}
 
 # SeaweedFS starts with no buckets and the suites write objects, so the S3
 # service is not usable until one exists. The name and endpoint are the
@@ -55,7 +88,7 @@ ensure_bucket() {
     200) echo "s3: created bucket $bucket" ;;
     409) echo "s3: bucket $bucket already exists" ;;
     *)
-      echo "s3: could not ensure bucket $bucket at $endpoint" >&2
+      fail_storage "could not ensure bucket $bucket at $endpoint"
       return 1
       ;;
   esac
@@ -69,7 +102,7 @@ if [ "${ARCULA_STACK_EXTERNAL:-}" = "1" ]; then
   for s in $WANT; do
     case "$s" in
       postgres) wait_ready "node \"$ROOT/scripts/port-open.js\" 5432" 60 postgres ;;
-      s3) wait_ready "$S3_PROBE" 60 "s3 (SeaweedFS)"; ensure_bucket ;;
+      s3) wait_s3_http 60; ensure_bucket; probe_storage ;;
       mailpit) wait_ready "$MAILPIT_PROBE" 60 mailpit ;;
     esac
   done
@@ -89,32 +122,33 @@ ensure_postgres() {
 
 ensure_s3() {
   # Unauthenticated SeaweedFS answers the S3 ListAllMyBuckets request at
-  # the service root — 200 means the S3 API is up.
+  # the service root — 200 means the S3 API is up. It is only the pre-check;
+  # `probe_storage` below asks whether an object can pass through.
   if sh -c "$S3_PROBE" 2>/dev/null; then
     echo "s3 (SeaweedFS): already up (9000)"
-    ensure_bucket
-    return 0
+  else
+    WEED_BIN=$(command -v weed) || {
+      echo "seaweedfs: not installed — run: brew install seaweedfs" >&2
+      return 1
+    }
+    echo "s3 (SeaweedFS): starting (native binary)..."
+    mkdir -p "$STACK_STATE/seaweedfs" "$STACK_STATE/logs"
+    # Everything is pinned to loopback: `-ip` is the address the master
+    # advertises for the volume server, so a DHCP change cannot leave the S3
+    # gateway dialling the machine's previous LAN address (the old failure:
+    # GetObject answers 500 InternalError until the stack is restarted).
+    # -volume.port: 8080 is often already taken on a dev machine, so the
+    # volume server binds 8090 — only the S3 API on 9000 is used here.
+    nohup "$WEED_BIN" server -dir="$STACK_STATE/seaweedfs" -s3 \
+      -ip 127.0.0.1 -ip.bind 127.0.0.1 \
+      -s3.ip.bind 127.0.0.1 -s3.port 9000 \
+      -volume.port 8090 \
+      >"$STACK_STATE/logs/seaweedfs.log" 2>&1 &
+    echo $! >"$STACK_STATE/seaweedfs.pid"
+    wait_s3_http 30
   fi
-  WEED_BIN=$(command -v weed) || {
-    echo "seaweedfs: not installed — run: brew install seaweedfs" >&2
-    return 1
-  }
-  echo "s3 (SeaweedFS): starting (native binary)..."
-  mkdir -p "$STACK_STATE/seaweedfs" "$STACK_STATE/logs"
-  # Everything is pinned to loopback: `-ip` is the address the master
-  # advertises for the volume server, so a DHCP change cannot leave the S3
-  # gateway dialling the machine's previous LAN address (the old failure:
-  # GetObject answers 500 InternalError until the stack is restarted).
-  # -volume.port: 8080 is often already taken on a dev machine, so the
-  # volume server binds 8090 — only the S3 API on 9000 is used here.
-  nohup "$WEED_BIN" server -dir="$STACK_STATE/seaweedfs" -s3 \
-    -ip 127.0.0.1 -ip.bind 127.0.0.1 \
-    -s3.ip.bind 127.0.0.1 -s3.port 9000 \
-    -volume.port 8090 \
-    >"$STACK_STATE/logs/seaweedfs.log" 2>&1 &
-  echo $! >"$STACK_STATE/seaweedfs.pid"
-  wait_ready "$S3_PROBE" 30 "s3 (SeaweedFS)"
   ensure_bucket
+  probe_storage
 }
 
 ensure_mailpit() {
