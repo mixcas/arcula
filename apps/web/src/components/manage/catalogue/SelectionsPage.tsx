@@ -15,7 +15,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Badge,
-  Box,
   Button,
   Group,
   Loader,
@@ -37,6 +36,7 @@ import {
   type Catalogue,
   type SelectionPageRow,
 } from "@arcula/shared";
+import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
 import { catalogueService } from "@/services/catalogueService";
 import { selectionService } from "@/services/selectionService";
 import { ApiRequestError } from "@/services/api";
@@ -459,8 +459,26 @@ const SelectionsPage: React.FC = () => {
         </Alert>
       ) : null}
 
-      <Stack gap="md">
-        {selections.length > 0 ? (
+      {selections.length === 0 ? (
+        <EmptyListPanel>
+          <Stack align="center" gap="sm">
+            <Text size="h3">No selections yet</Text>
+            <Text c="dimmed" maw={520} ta="center">
+              A selection is a curated subset of this catalogue&rsquo;s artworks
+              with its own address. Start one, then add artworks in the order
+              you want them shown.
+            </Text>
+            <Button
+              onClick={openCreate}
+              mt="sm"
+              leftSection={<IconLibraryPlus size={16} />}
+            >
+              Create your first selection
+            </Button>
+          </Stack>
+        </EmptyListPanel>
+      ) : (
+        <Stack gap="md">
           <Text size="sm" c="dimmed">
             {selections.length === 1
               ? "1 selection"
@@ -469,43 +487,22 @@ const SelectionsPage: React.FC = () => {
               ? ` — ${selectedIds.length} selected`
               : null}
           </Text>
-        ) : null}
 
-        <DataTable<SelectionPageRow>
-          idAccessor="id"
-          records={selections}
-          columns={columns}
-          selectedRecords={selectedRecords}
-          onSelectedRecordsChange={(selected) =>
-            setSelectedIds(selected.map((selection) => selection.id))
-          }
-          withTableBorder
-          highlightOnHover
-          striped={false}
-          minHeight={200}
-          emptyState={
-            // A Box, not a Text: the empty state is a Stack of copy and a
-            // control, and a <div> inside a <p> is not markup.
-            <Box p="xl" ta="center">
-              <Stack align="center" gap="sm">
-                <Text size="h3">No selections yet</Text>
-                <Text c="dimmed" maw={520} ta="center">
-                  A selection is a curated subset of this catalogue&rsquo;s
-                  artworks with its own address. Start one, then add artworks in
-                  the order you want them shown.
-                </Text>
-                <Button
-                  onClick={openCreate}
-                  mt="sm"
-                  leftSection={<IconLibraryPlus size={16} />}
-                >
-                  Create your first selection
-                </Button>
-              </Stack>
-            </Box>
-          }
-        />
-      </Stack>
+          <DataTable<SelectionPageRow>
+            idAccessor="id"
+            records={selections}
+            columns={columns}
+            selectedRecords={selectedRecords}
+            onSelectedRecordsChange={(selected) =>
+              setSelectedIds(selected.map((selection) => selection.id))
+            }
+            withTableBorder
+            highlightOnHover
+            striped={false}
+            minHeight={200}
+          />
+        </Stack>
+      )}
 
       <Modal
         opened={createOpen}
