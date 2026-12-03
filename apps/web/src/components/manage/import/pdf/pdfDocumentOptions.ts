@@ -17,8 +17,8 @@ export interface PdfDocumentOptions {
    * Both decoders off, deliberately. The research measured that a browser's
    * default `OffscreenCanvas`/`ImageDecoder` proxies can silently yield zero
    * image pixels (no throw), while Node does not reproduce it — so the flags
-   * are pinned rather than left to the browser. This slice reads text only;
-   * when candidate photos arrive they depend on these same readable buffers.
+   * are pinned rather than left to the browser. The candidate photo read
+   * depends on these same readable buffers.
    */
   isOffscreenCanvasSupported: boolean;
   isImageDecoderSupported: boolean;

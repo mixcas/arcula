@@ -1,5 +1,9 @@
 /** The messages exchanged between the PDF import page and its module worker. */
 
+import type { PdfCandidate } from "@arcula/shared";
+import type { PdfCandidateUpload } from "./pdfPages";
+import type { PdfPageLines } from "./transcript";
+
 export interface PdfExtractRequest {
   type: "extract";
   /** The file's bytes, transferred — the source PDF never leaves the tab. */
@@ -9,8 +13,26 @@ export interface PdfExtractRequest {
 export type PdfExtractResponse =
   /** Sent as soon as the document parses, before any page is read. */
   | { type: "pageCount"; pageCount: number }
-  | { type: "progress"; page: number; pageCount: number }
-  | { type: "done"; transcript: string; pageCount: number }
+  | {
+      type: "progress";
+      page: number;
+      pageCount: number;
+      /** Distinct candidate photos found so far. */
+      candidates: number;
+    }
+  | {
+      type: "done";
+      transcript: string;
+      /** Positioned text, which only the deterministic linker reads. */
+      pageText: PdfPageLines[];
+      /** Candidate metadata, exactly the analyze/presign shape. */
+      candidates: PdfCandidate[];
+      /** Each candidate's encoded original and `square_sm` thumbnail. */
+      uploads: PdfCandidateUpload[];
+      droppedCandidateCount: number;
+      scannedPages: number[];
+      pageCount: number;
+    }
   | { type: "refused"; code: "too-many-pages"; pageCount: number }
   | { type: "error"; message: string };
 
