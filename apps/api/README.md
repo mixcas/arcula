@@ -108,7 +108,7 @@ caption beside it. No tool sees the access token, and no tool takes a Hono
 authorization question.
 
 The media tools attach a photo to an existing Artwork by reference:
-`start_photo_upload` reserves a presigned `PUT` with a 300-second lifetime,
+`start_photo_upload` reserves a presigned `PUT` with the shared 600-second lifetime,
 `complete_photo_upload` validates the stored object, generates its Variants and
 appends it last, and `add_photo_from_url` fetches one direct public `https:`
 image through the guarded path and runs the same pipeline. `get_artwork_photo`
@@ -364,7 +364,7 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   shape and whether a non-image is admissible.
 - `media/remoteImagePolicy.ts` — the pure SSRF policy for the URL attach:
   `https:` only, the address classes both families refuse, the redirect and
-  content-type rules and the 10 MiB cap. It takes no socket and no config; the
+  content-type rules and the 25 MiB cap. It takes no socket and no config; the
   fetch injects the resolver so the local HTTPS fixture can use loopback.
 - `artworkMedia.ts` — the staged-media cores the routes and the agent's photo
   tools share: reservation (presign), process and discard as functions of a

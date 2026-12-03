@@ -7,7 +7,7 @@ access (MCP)" is the as-built record. Known deltas: the CSV route is
 named under [Tests](#tests); the Artwork fields registry (ADR-0013) later
 made Availability a per-Catalogue choice, superseding the old Collection rule;
 and the photo tools and vision read arrived later under
-[ADR-0018](../adr/0018-agents-attach-photos-by-reference-and-read-them-back.md)
+[ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)
 and the agent photo spec (#401), so the tool surface is now thirteen. The
 decision and its rejected alternatives are
 [ADR-0014](../adr/0014-agents-reach-arcula-through-a-hosted-mcp-server.md); this
@@ -71,7 +71,7 @@ revoking a Connection is immediate even though access tokens are JWTs.
 ## The tool inventory
 
 Thirteen tools. The first release shipped nine; the four photo tools arrived
-with [ADR-0018](../adr/0018-agents-attach-photos-by-reference-and-read-them-back.md).
+with [ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md).
 Names are the contract; descriptions are prompt text and are reviewed like UI
 copy.
 
@@ -264,7 +264,7 @@ diff does not show.
 ## What is not in the first release
 
 - **No media tools in the first release.** Superseded by
-  [ADR-0018](../adr/0018-agents-attach-photos-by-reference-and-read-them-back.md)
+  [ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)
   and the agent photo spec (#401): photos now attach by reservation or URL and
   one reads back as an image. The first release's reasoning stood — a client
   that can neither `PUT` nor host a URL still uses the app.
@@ -282,7 +282,7 @@ images, reviewed on a screen, with extracted images named by page so the
 deterministic case needs no model at all. A browser-mediated upload page for a
 local file on a client that can neither upload nor host a URL (the reservation
 and URL roads are in
-[ADR-0018](../adr/0018-agents-attach-photos-by-reference-and-read-them-back.md)).
+[ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)).
 Facets over Catalogues, artists and other resources. A kind-aware tool surface,
 which needs `catalogueSurface.ts` moved from `apps/web` to `packages/shared`
 first. A local stdio server, which would be a thin shell over this same tool

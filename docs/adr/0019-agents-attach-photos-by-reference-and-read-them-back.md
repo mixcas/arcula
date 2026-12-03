@@ -22,7 +22,7 @@ image under the same verdict as the work.
 
 **The bytes never ride a tool call.** The synchronous Lambda's invocation
 payload is capped at 6 MB ([ADR-0012](0012-media-uploads-go-direct-to-storage.md)),
-and a 10 MB photo is roughly 13 MB once base64 inflates it. An argument or a
+and a 25 MiB photo is roughly 33 MB once base64 inflates it. An argument or a
 result carrying image bytes is therefore not merely expensive: it cannot work
 at the cap the product documents. The app already solved the same problem by
 putting storage between the client and the API, and the agent surface reuses
@@ -32,7 +32,8 @@ that road. A tool call carries an id, a declaration or a URL — never pixels.
 `start_photo_upload` reserves one photo entry against an existing **Artwork**:
 it checks membership, the work not being Deleted and the ten-photo cap, admits
 a declared content type and size, mints the entry id server-side and answers a
-presigned `PUT` target with a 300-second lifetime. Only `content-type` is
+presigned `PUT` target with the shared ten-minute (600-second) lifetime. Only
+`content-type` is
 signed, so the agent has one header to send. The agent `PUT`s the bytes
 straight to storage, then calls `complete_photo_upload`, which lists the
 caller's staged original, judges the **stored** type and length rather than the
@@ -78,12 +79,22 @@ non-global ranges are refused. The connection is pinned to the validated
 address, with the URL's hostname kept for TLS, so a second resolution cannot
 slip past the verdict. At most three redirects are followed, each one
 re-resolved and re-classified; `Location` is never followed blindly. The body
-is streamed under the 10 MiB photo cap, the whole operation has a ten-second
-deadline, and the pipeline refuses a decoded image above 50 MP on every path.
-The accepted content type is the photo allowlist, and the image must decode.
-The policy module is pure and takes the resolver as an injected function, so
-the local HTTPS fixture can be served from loopback while production's verdict
-stays the real one.
+is streamed under the shared 25 MiB photo cap, the whole operation has a
+ten-second deadline, and the pipeline refuses a decoded image above 50 MP on
+every path. The accepted content type is the photo allowlist, and the image must
+decode. The policy module is pure and takes the resolver as an injected
+function, so the local HTTPS fixture can be served from loopback while
+production's verdict stays the real one.
+
+**The 50 MP ceiling is this record's, not ADR-0018's.**
+[ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md) declined
+an explicit megapixel ceiling for its 25 MiB change, relying on Sharp's default
+decode limit. The agent media work needs a smaller, named bound: a 25 MiB file
+can decode far past what a synchronous function should allocate, and an agent
+can point the URL road at a file it did not choose. The pipeline therefore
+refuses a decoded image above 50 MP on every path — web upload, completion and
+the URL fetch — as a `validation` refusal naming the file. That supersedes
+ADR-0018's deferred alternative; its byte ceiling and ten-minute target stand.
 
 **Nothing else moves.** There is no remove, reorder or discard tool in this
 release, so the agent's media surface stays non-destructive; discard remains
@@ -96,7 +107,7 @@ is not stored.
 
 ## Considered Options
 
-- **Inline base64 image arguments.** Rejected. A 10 MB photo is roughly 13 MB
+- **Inline base64 image arguments.** Rejected. A 25 MiB photo is roughly 33 MB
   base64, over the synchronous Lambda's 6 MB payload before any JSON envelope;
   a tool that refuses the photo size the product documents is not a tool. The
   direct-to-storage and URL roads both keep the bytes outside the invocation.

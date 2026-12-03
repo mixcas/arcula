@@ -33,7 +33,11 @@ import {
   STAGED_PUT_SIGNED_HEADERS,
 } from "@arcula/shared";
 import { MAX_IMAGE_PIXELS } from "../src/media/pipeline";
-import { listObjects, putObject } from "../src/storage";
+import {
+  listObjects,
+  PRESIGNED_PUT_TTL_SECONDS,
+  putObject,
+} from "../src/storage";
 import { API, freshUser, json } from "./helpers/api";
 import {
   discardEntry,
@@ -114,8 +118,17 @@ describe("POST …/photos/stage", () => {
     expect(originalKeyOf(target.url)).toBe(
       stagingOriginalKey(owner.userId, cid, aid, "photo1", "jpg"),
     );
-    // The expiry is an instant in the future, not the lifetime.
-    expect(new Date(target.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    // The stated expiry is the URL's own lifetime, not a second number: read
+    // `X-Amz-Expires` off the signed URL and hold the answer to it. A route
+    // that hardcoded a different lifetime would disagree with the URL here;
+    // the tolerance is only what this request itself took.
+    const lifetimeMs = PRESIGNED_PUT_TTL_SECONDS * 1000;
+    const urlLifetimeMs =
+      Number(new URL(target.uploadUrl).searchParams.get("X-Amz-Expires")) *
+      1000;
+    const remainingMs = new Date(target.expiresAt).getTime() - Date.now();
+    expect(Math.abs(remainingMs - urlLifetimeMs)).toBeLessThanOrEqual(5_000);
+    expect(remainingMs).toBeLessThanOrEqual(lifetimeMs);
 
     // The signed set is the contract the bucket's CORS rule must allow: a
     // header the URL signs but the preflight refuses fails the browser's PUT

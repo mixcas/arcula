@@ -23,7 +23,7 @@ reproduce them. Tool arguments are JSON, so "the agent uploads the photo from
 the PDF" is not expensive, it is impossible — at any size. Any design that asks
 an agent to move pixels has misunderstood what it is. What this rules out is
 bytes as a tool argument, not a photo attached by reference;
-[ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md) is how
+[ADR-0019](0019-agents-attach-photos-by-reference-and-read-them-back.md) is how
 a photo later reaches a work.
 
 **The protocol decides less than it looks.** MCP is a tool-descriptor format and
@@ -71,7 +71,7 @@ import works — whose descriptions carry the rules a person would otherwise hav
 to be told (the Kind is fixed at creation; a Catalogue records a chosen set of
 Artwork fields; the free tier owns ten Catalogues). Their names use Catalogue
 and Artwork, never the deprecated `collection`. The photo tools joined them
-later; [ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md)
+later; [ADR-0019](0019-agents-attach-photos-by-reference-and-read-them-back.md)
 records that decision.
 
 **The tool layer calls the modules, never the routes.** `authorize.ts`,
@@ -134,7 +134,7 @@ listed, revocable connection, and a session token nothing names.
   keeps: the file is parsed where it is, and Arcula receives works.
 - **Media tools in the first release.** Deferred in the first release;
   superseded by
-  [ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md),
+  [ADR-0019](0019-agents-attach-photos-by-reference-and-read-them-back.md),
   where the URL road covers clients that cannot `PUT` and the reservation covers
   those that can. The historical reasoning stands: media tools can only complete
   on a client that can make an outbound `PUT` to the presigned URL, so on Claude

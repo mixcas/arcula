@@ -206,11 +206,12 @@ export const copyObject = (
  * every access log. Signed headers stay in the request, and the client sends
  * them verbatim because `headers` below is the whole signed set.
  *
- * Five minutes is long enough for a phone photograph on a slow connection
- * and short enough that a leaked URL is worth little. It is the one number
- * behind the URL's `X-Amz-Expires`.
+ * Ten minutes gives a 25 MiB photograph room to finish on a slow or
+ * mobile uplink; the target still authorises one `PUT` on one staged
+ * object. It is the one number behind the URL's `X-Amz-Expires` and the
+ * presign answer's stated expiry.
  */
-export const PRESIGNED_PUT_TTL_SECONDS = 300;
+export const PRESIGNED_PUT_TTL_SECONDS = 600;
 
 export type PresignedPut = {
   url: string;
