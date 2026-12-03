@@ -286,6 +286,24 @@ DELETE /api/v1/catalogues/:catalogueId/import/pdf/:jobId              member —
   every `:jobId` route additionally requires `job.userId === callerId` and
   `job.collectionId === catalogueId` (returning `not-found` otherwise so one
   collaborator cannot probe another's staged import).
+- **One unfinished job per member**: `GET …/import/pdf/active` and the
+  `POST …/import/pdf` guard ask the same question through one query — same
+  uploader, same Catalogue, `status NOT IN ('imported','failed','discarded')`
+  and `expiresAt > now` — and answer that job or `null`. An expired row is
+  left terminal-but-expired rather than lazily rewritten: `GET …/:jobId` still
+  answers it so the browser can explain why Resume is unavailable, and
+  `DELETE …/:jobId` clears it.
+- **The job read names its uploader**: `uploaderId` is the row's `userId`,
+  the only account fact on the wire, so a collaborator's Review can rebuild
+  the staging key (`staging/{uploaderId}/{catalogueId}/{jobId}/…`) for the
+  candidate thumbnails.
+- **Discard is a status, not a row delete**: `DELETE …/:jobId` sets
+  `status = 'discarded'` and then sweeps the job's own prefix, answering
+  `204`. Keeping the row is what makes discard-and-recreate cost a daily
+  analysis slot and lets the seven-day expiry retire it. A job that is
+  `imported`, or `confirming` because a worker owns it, is refused with a
+  conflict; every other state, including an expired one, may be discarded.
+  The sweep is idempotent, so a retried DELETE is safe.
 - **Worker dispatch**: `apps/api/src/lambda.ts` inspects the incoming event
   before `gatewayHeaders`: an internal payload `{ type: "pdf-import", action:
 "analyze" | "confirm", jobId }` dispatches directly to the worker. In

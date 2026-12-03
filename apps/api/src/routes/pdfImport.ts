@@ -28,9 +28,11 @@ import {
 } from "@arcula/shared";
 import { requireMemberCatalogue } from "../authorize";
 import { param, parseBody } from "../http";
+import { discardPdfImport } from "../pdfImport/discard";
 import { dispatchPdfImport } from "../pdfImport/dispatch";
 import {
   createPdfImport,
+  findActivePdfImport,
   memberPdfImportFor,
   startPdfImportAnalysis,
   startPdfImportConfirm,
@@ -84,6 +86,19 @@ pdfImportRoutes.post(
   },
 );
 
+// GET …/import/pdf/active — the caller's unfinished job, or `null`. It is
+// registered BEFORE the `:jobId` read: Hono matches in registration order, and
+// "active" is a job id shape the poll route would otherwise swallow.
+pdfImportRoutes.get(
+  "/catalogues/:catalogueId/import/pdf/active",
+  requireSession,
+  async (c) => {
+    const catalogue = await requireMemberCatalogue(c, param(c, "catalogueId"));
+    const job = await findActivePdfImport(c.get("user").id, catalogue.id);
+    return c.json(job === null ? null : serializePdfImport(job));
+  },
+);
+
 // GET …/import/pdf/{jobId} — the poll the review and import steps drive.
 pdfImportRoutes.get(
   "/catalogues/:catalogueId/import/pdf/:jobId",
@@ -95,6 +110,23 @@ pdfImportRoutes.get(
       param(c, "jobId"),
     );
     return c.json(serializePdfImport(job));
+  },
+);
+
+// DELETE …/import/pdf/{jobId} — discard the job and sweep its staged prefix.
+// The row survives as `discarded`: the daily quota and the seven-day expiry
+// still count it. 204, like the Selection delete: the job is terminal and
+// `GET …/active` is the next read the browser makes.
+pdfImportRoutes.delete(
+  "/catalogues/:catalogueId/import/pdf/:jobId",
+  requireSession,
+  async (c) => {
+    await discardPdfImport(
+      c.get("user").id,
+      param(c, "catalogueId"),
+      param(c, "jobId"),
+    );
+    return c.body(null, 204);
   },
 );
 

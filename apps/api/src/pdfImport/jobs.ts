@@ -76,6 +76,39 @@ export const assertPdfImportNotExpired = (
 };
 
 /**
+ * The caller's one unfinished job in this Catalogue, or `null`.
+ *
+ * This is the single definition of "active": `POST …/import/pdf` refuses a
+ * second job from it and `GET …/active` answers from it, so the Resume prompt
+ * and the one-at-a-time guard cannot drift. A job is unfinished while it is
+ * neither terminal (`imported`, `failed`, `discarded`) nor past its seven-day
+ * clock.
+ *
+ * An expired row is deliberately left as it is — terminal-but-expired, not
+ * lazily rewritten to `discarded`: the job read still answers the row, so the
+ * browser can explain why Resume is unavailable, and DELETE can still clear it
+ * (the uploader may discard an expired job).
+ */
+export async function findActivePdfImport(
+  userId: string,
+  catalogueId: string,
+  now: Date = new Date(),
+): Promise<PdfImportRow | null> {
+  const [job] = await db
+    .select()
+    .from(pdfImportsTable)
+    .where(
+      and(
+        eq(pdfImportsTable.userId, userId),
+        eq(pdfImportsTable.catalogueId, catalogueId),
+        notInArray(pdfImportsTable.status, ["imported", "failed", "discarded"]),
+        gt(pdfImportsTable.expiresAt, now),
+      ),
+    );
+  return job ?? null;
+}
+
+/**
  * POST `…/import/pdf`. The id is minted here; the browser stages candidates
  * under it after this answer. The seven-day expiry is written once, at
  * create, and never extended.
@@ -88,18 +121,7 @@ export async function createPdfImport(
 ): Promise<PdfImportRow> {
   const catalogue = await memberCatalogueFor(userId, catalogueId);
 
-  const [active] = await db
-    .select({ id: pdfImportsTable.id })
-    .from(pdfImportsTable)
-    .where(
-      and(
-        eq(pdfImportsTable.userId, userId),
-        eq(pdfImportsTable.catalogueId, catalogue.id),
-        notInArray(pdfImportsTable.status, ["imported", "failed", "discarded"]),
-        gt(pdfImportsTable.expiresAt, now),
-      ),
-    );
-  if (active) {
+  if ((await findActivePdfImport(userId, catalogue.id, now)) !== null) {
     throw new ApiError(
       "conflict",
       "An import is already in progress for this catalogue. Resume or discard it first.",
@@ -127,7 +149,7 @@ export async function createPdfImport(
   return await readJobOrThrow(id);
 }
 
-async function readJobOrThrow(jobId: string): Promise<PdfImportRow> {
+export async function readJobOrThrow(jobId: string): Promise<PdfImportRow> {
   const [job] = await db
     .select()
     .from(pdfImportsTable)
