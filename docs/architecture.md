@@ -346,8 +346,8 @@ photo assignment state: an entry id on at most one row, ten per row, array
 order as display order, with the confirm gate's duplicate and cap facts.
 `photos/` is the review surface — the Photos column (primary thumbnail and
 count), the manage list (reorder, remove, move to another row) and the derived
-unassigned tray with its page filter, where a scan waits as `Page N scan` until
-the member moves it in by hand. `pageRanges.ts` is the review's page copy
+unassigned tray showing every unassigned photo and scan, where a scan waits as
+`Page N scan` until the member moves it in by hand. `pageRanges.ts` is the review's page copy
 (consecutive pages compressed into ranges), and `PdfReviewStep.tsx` also owns
 the scanned-page notice and the failed-range banner whose retry re-runs only
 the unread chunks. `PdfActiveJobBanner.tsx` is the bare route's Resume /

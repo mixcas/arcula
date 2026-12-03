@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button, Group, Progress, Text } from "@mantine/core";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
 import {
+  IconAlertTriangle,
   IconFileTypePdf,
   IconPhotoPlus,
   IconPlus,
@@ -49,8 +50,6 @@ interface PdfReviewStepProps {
   scans: PdfScanRender[];
   /** Every assignable photo: candidates plus scans, by entry id. */
   photosById: Map<string, PdfReviewPhoto>;
-  /** The document's page count, for the tray's page filter. */
-  pageCount: number;
   /**
    * Move one photo onto a row (or within it, at an index). The answer is
    * synchronous so the table can name a refusal before the next render.
@@ -118,7 +117,6 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   failedPageRanges,
   scans,
   photosById,
-  pageCount,
   onMovePhoto,
   onRemovePhoto,
   onReorderPhoto,
@@ -178,6 +176,15 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
           row.rowId,
           `Row ${index + 1}: ${row.values.title.trim() || "Untitled"}`,
         ]),
+      ),
+    [rows],
+  );
+  // The move menu names the work, not its table position: "Move to Study in
+  // Red" reads as an action, while "Move to Row 1: …" is table plumbing.
+  const moveLabels = useMemo(
+    () =>
+      new Map(
+        rows.map((row) => [row.rowId, row.values.title.trim() || "Untitled"]),
       ),
     [rows],
   );
@@ -399,8 +406,15 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
             Add row
           </Button>
           <Button
-            variant="default"
-            leftSection={<IconPhotoPlus size={16} />}
+            variant={tray.length > 0 ? "filled" : "default"}
+            color={tray.length > 0 ? "orange" : undefined}
+            leftSection={
+              tray.length > 0 ? (
+                <IconAlertTriangle size={16} />
+              ) : (
+                <IconPhotoPlus size={16} />
+              )
+            }
             onClick={() => setTrayOpen(true)}
           >
             Unassigned photos{tray.length > 0 ? ` (${tray.length})` : ""}
@@ -474,8 +488,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         opened={trayOpen}
         onClose={() => setTrayOpen(false)}
         photos={tray}
-        pageCount={pageCount}
-        rowLabels={rowLabels}
+        rowLabels={moveLabels}
         onMoveToRow={movePhoto}
       />
 

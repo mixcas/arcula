@@ -46,7 +46,7 @@ invents images. Overlapping rows merge on normalised `title + artistName` (kept
 separate and flagged when ambiguous). Candidate photos are anchored to rows
 deterministically from `sourcePages`, title/artist text coordinates and
 caption-to-image proximity on multi-work pages: only unambiguous matches are
-auto-assigned, and every remaining candidate lands in a page-filtered tray for
+auto-assigned, and every remaining candidate lands in an unassigned-photos tray for
 the member to move, reorder or ignore.
 
 **Candidates stage under the job id, and Sharp waits for Confirm.** Every

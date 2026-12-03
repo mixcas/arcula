@@ -337,7 +337,8 @@ const PdfImportPage: React.FC = () => {
         } else if (loaded.status === "uploading") {
           // The source PDF was never stored, so an uploading job can only
           // continue by re-picking the same file. Stay on step one with the
-          // resume banner; `goToRead` continues this job instead of creating.
+          // resume banner; choosing the same file continues this job instead
+          // of creating a second one.
           stepRef.current = 0;
           setActive(0);
         } else if (loaded.status === "discarded") {
@@ -589,9 +590,15 @@ const PdfImportPage: React.FC = () => {
     setFile(chosen);
     setFileError(null);
     // A resumed uploading job is the job this file continues. Dropping it here
-    // would make Next create a second job, which the API refuses; every other
-    // status belongs to the previous file and is cleared.
+    // would make the read create a second job, which the API refuses; every
+    // other status belongs to the previous file and is cleared.
     const resumeJob = job?.status === "uploading" ? job : null;
+    if (resumeJob !== null && jobExpired(resumeJob)) {
+      setFileError(
+        "This import has expired. Discard it and start over to import this PDF.",
+      );
+      return;
+    }
     setJob(resumeJob);
     setRows([]);
     setSelectedRowIds(new Set());
@@ -608,18 +615,10 @@ const PdfImportPage: React.FC = () => {
     stepRef.current = 0;
     setActive(0);
     setHighestStepVisited(0);
-  };
-
-  const goToRead = () => {
-    if (file === null) return;
-    if (job !== null && jobExpired(job)) {
-      setFileError(
-        "This import has expired. Discard it and start over to import this PDF.",
-      );
-      return;
-    }
+    // One file at a time: choosing a PDF starts the read immediately, with no
+    // second "Next" confirmation between the dropzone and extraction.
     advance(1);
-    void runRead(file, job?.status === "uploading" ? job : null);
+    void runRead(chosen, resumeJob);
   };
 
   const goBackToFile = () => {
@@ -972,15 +971,12 @@ const PdfImportPage: React.FC = () => {
             onFile={handleFile}
             onReject={setFileError}
           />
-          <Group justify="space-between" mt="xl">
+          <Group justify="flex-start" mt="xl">
             <Button
               variant="outline"
               onClick={() => void navigate(`/manage/catalogue/${param ?? ""}`)}
             >
               Cancel
-            </Button>
-            <Button onClick={goToRead} disabled={file === null}>
-              Next
             </Button>
           </Group>
         </Stepper.Step>
@@ -1015,7 +1011,6 @@ const PdfImportPage: React.FC = () => {
             failedPageRanges={job?.result?.failedPageRanges ?? []}
             scans={job?.scans ?? []}
             photosById={photosById}
-            pageCount={job?.pageCount ?? 1}
             onMovePhoto={handleMovePhoto}
             onRemovePhoto={handleRemovePhoto}
             onReorderPhoto={handleReorderPhoto}

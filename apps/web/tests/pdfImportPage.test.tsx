@@ -382,10 +382,6 @@ const chooseFile = async (file: File) => {
   await userEvent.upload(fileInput(), file);
 };
 
-const next = async () => {
-  await userEvent.click(screen.getByRole("button", { name: "Next" }));
-};
-
 const cell = (rowId: string, field: string): HTMLElement => {
   const element = document.querySelector<HTMLElement>(
     `[data-row-id="${rowId}"][data-field="${field}"]`,
@@ -430,7 +426,6 @@ const readToReview = async (
   renderPage();
   await screen.findByText(/Being imported into/i);
   await chooseFile(pdfFile);
-  await next();
 };
 
 /** Open a job the address already names, skipping the upload pipeline. */
@@ -519,6 +514,26 @@ describe("step one: the source PDF", () => {
     expect(link).toHaveAttribute("rel", "noreferrer");
   });
 
+  it("starts reading as soon as a PDF is chosen", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+    createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+    analyzeJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
+      }),
+    );
+    extractPdf.mockResolvedValue(extraction());
+
+    await chooseFile(pdfFile);
+
+    await waitFor(() => expect(extractPdf).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole("button", { name: "Next" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("refuses a file over 350 MB before anything is read", async () => {
     renderPage();
     await screen.findByText(/Being imported into/i);
@@ -534,7 +549,9 @@ describe("step one: the source PDF", () => {
     expect(await screen.findByText(/larger than 350 MB/i)).toBeInTheDocument();
     expect(extractPdf).not.toHaveBeenCalled();
     expect(createJob).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Next" }),
+    ).not.toBeInTheDocument();
   });
 
   it("refuses a file that is not a PDF", async () => {
@@ -559,7 +576,6 @@ describe("step one: the source PDF", () => {
     );
 
     await chooseFile(pdfFile);
-    await next();
 
     expect(
       await screen.findByText(/This PDF has 151 pages/i),
@@ -594,7 +610,6 @@ describe("the read step", () => {
     );
 
     await chooseFile(pdfFile);
-    await next();
 
     expect(
       await screen.findByText(/Reading page 1 of 4 · 2 candidate photos…/),
@@ -738,7 +753,7 @@ describe("scanned pages", () => {
         name: "Move Page 4 scan to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Row 1: Study in Red");
+    await chooseMenuItem("Move to Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-scan1")).toBeInTheDocument();
@@ -1101,7 +1116,7 @@ describe("the review photos", () => {
         name: "Move Photo c1 to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Row 1: Study in Red");
+    await chooseMenuItem("Move to Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-c1")).toBeInTheDocument();
@@ -1204,7 +1219,7 @@ describe("the review photos", () => {
         name: "Move Photo extra to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Row 1: Study in Red");
+    await chooseMenuItem("Move to Study in Red");
 
     expect(
       await screen.findByText(/already has 10 photos/),
@@ -1216,65 +1231,6 @@ describe("the review photos", () => {
     expect(
       screen.getByRole("button", { name: "Confirm 1 artwork" }),
     ).toBeEnabled();
-  });
-
-  it("filters the tray by page", async () => {
-    await renderJob(
-      readyPhotoJob(
-        [photoRow("row-0", [])],
-        [candidate("c1", 1), candidate("c2", 2)],
-      ),
-    );
-
-    const tray = await openTray();
-    expect(within(tray).getByTestId("tray-photo-c1")).toBeInTheDocument();
-    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
-
-    const select = within(tray).getByRole("combobox", { name: /Page/ });
-    await userEvent.click(select);
-    await waitFor(() =>
-      expect(select).toHaveAttribute("aria-expanded", "true"),
-    );
-    const pageTwo = screen
-      .queryAllByRole("option", { hidden: true })
-      .find((option) => option.textContent === "Page 2");
-    expect(pageTwo).toBeDefined();
-    await userEvent.click(pageTwo!);
-
-    expect(within(tray).queryByTestId("tray-photo-c1")).not.toBeInTheDocument();
-    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
-  });
-
-  it("filters the tray by a page range", async () => {
-    await renderJob(
-      readyPhotoJob(
-        [photoRow("row-0", [])],
-        [candidate("c1", 1), candidate("c2", 2), candidate("c3", 3)],
-      ),
-    );
-
-    const tray = await openTray();
-    const select = within(tray).getByRole("combobox", { name: /Page/ });
-    await userEvent.click(select);
-    await waitFor(() =>
-      expect(select).toHaveAttribute("aria-expanded", "true"),
-    );
-    const rangeOption = screen
-      .queryAllByRole("option", { hidden: true })
-      .find((option) => option.textContent === "Page range");
-    expect(rangeOption).toBeDefined();
-    await userEvent.click(rangeOption!);
-
-    const from = within(tray).getByRole("textbox", { name: "From page" });
-    const to = within(tray).getByRole("textbox", { name: "To page" });
-    await userEvent.clear(from);
-    await userEvent.type(from, "2");
-    await userEvent.clear(to);
-    await userEvent.type(to, "3");
-
-    expect(within(tray).queryByTestId("tray-photo-c1")).not.toBeInTheDocument();
-    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
-    expect(within(tray).getByTestId("tray-photo-c3")).toBeInTheDocument();
   });
 
   it("blocks Confirm when one photo is on two selected artworks", async () => {
@@ -1499,7 +1455,6 @@ describe("resuming an unfinished import", () => {
     renderPage();
     await screen.findByText(/Being imported into/i);
     await chooseFile(pdfFile);
-    await next();
 
     expect(
       await screen.findByText(/You have an unfinished import/),
@@ -1674,7 +1629,7 @@ describe("reloading a review", () => {
         name: "Move Photo c1 to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Row 1: Study in Blue");
+    await chooseMenuItem("Move to Study in Blue");
 
     await waitFor(() =>
       expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.photos).toEqual([
@@ -1818,7 +1773,6 @@ describe("resuming an uploading job", () => {
     expect(await screen.findByText(/Continue this import/)).toBeInTheDocument();
 
     await chooseFile(pdfFile);
-    await next();
 
     expect(await screen.findByTestId("photos-cell-row-0")).toBeInTheDocument();
     expect(createJob).not.toHaveBeenCalled();
@@ -1845,7 +1799,6 @@ describe("resuming an uploading job", () => {
     await screen.findByText(/Continue this import/);
 
     await chooseFile(pdfFile);
-    await next();
 
     expect(
       await screen.findByText(/but the import was started with 4/),
@@ -1873,7 +1826,6 @@ describe("resuming an uploading job", () => {
     await screen.findByText(/Continue this import/);
 
     await chooseFile(other);
-    await next();
 
     expect(
       await screen.findByText(
@@ -1898,7 +1850,6 @@ describe("resuming an uploading job", () => {
     await screen.findByText(/Continue this import/);
 
     await chooseFile(other);
-    await next();
 
     expect(
       await screen.findByText(

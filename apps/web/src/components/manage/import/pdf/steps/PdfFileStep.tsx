@@ -53,7 +53,8 @@ const PdfFileStep: React.FC<PdfFileStepProps> = ({
           <Text size="sm" c="dimmed" inline mt={7}>
             Up to {MAX_PDF_IMPORT_PAGES} pages and{" "}
             {MAX_PDF_IMPORT_BYTES / (1024 * 1024)} MB. The file is read in this
-            tab — the PDF itself is never uploaded.
+            tab — the PDF itself is never uploaded. Reading starts as soon as
+            you choose a file.
           </Text>
         </div>
       </Group>

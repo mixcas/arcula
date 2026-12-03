@@ -62,7 +62,7 @@ as **Published** works.
 5. As a member importing a born-digital PDF, I want embedded photographs
    extracted automatically (ignoring tiny icons and repeated logos) and linked
    to the matching artwork rows when unambiguous, with the remaining photos
-   organised in a page-filtered tray, so that clean catalogues need minimal
+   organised in an unassigned-photos tray, so that clean catalogues need minimal
    manual matching and crowded grids never guess wrong silently.
 6. As a member importing a PDF with scanned or photographed pages, I want the
    text on those pages read into artwork rows while never having a full-page
@@ -374,9 +374,11 @@ total`) so a 150-work confirm streams live progress to the polling UI and
     and **Import from PDF** to the existing `⋮` (`Catalogue actions`) menu above
     a `Menu.Divider` before `Settings` and `Deleted`.
 - **Stepper stages** (`PdfImportPage.tsx`):
-  1. **Select PDF** — `.pdf` Dropzone (`maxSize={MAX_PDF_IMPORT_BYTES}`), inline
-     OpenRouter/OpenAI privacy notice + policy link, and an automatic Resume /
-     Discard banner if `GET …/import/pdf/active` returns an unfinished job.
+  1. **Select PDF** — `.pdf` Dropzone (`maxSize={MAX_PDF_IMPORT_BYTES}`), one
+     file at a time, inline OpenRouter/OpenAI privacy notice + policy link, and
+     an automatic Resume / Discard banner if `GET …/import/pdf/active` returns
+     an unfinished job. Choosing a file starts the read immediately; there is
+     no separate Next confirmation.
   2. **Read document** — two-phase progress: browser extraction (`Reading page
 18 of 73 · 24 candidate photos`) followed by server chunk analysis
      (`Reading details: pages 40–59 of 73`). Navigating away or refreshing
@@ -389,9 +391,10 @@ total`) so a 150-work confirm streams live progress to the polling UI and
        **Try failed pages again** if any chunk failed.
      - Toolbar: **Add row**, **View source PDF** (opens local object URL modal/tab,
        or prompts a hidden `.pdf` file input to re-attach the local file after a
-       refresh), and a toggle/drawer for the **Unassigned photos tray** with a
-       page-number filter (`All pages`, `Pages with unassigned`, or specific
-       page range).
+       refresh), and a toggle/drawer for the **Unassigned photos tray**. The
+       tray shows every unassigned candidate and scan with its page (no page
+       filter), and its button is filled orange with an alert icon whenever it
+       is non-empty, so a missed photo is not easy to overlook.
      - Paginated `DataTable` (`25` / `50` per page) reusing `EditableCell`,
        `attachIssues` and `isRowImportable`, plus a **Photos** column showing
        assigned thumbnails (badge for count, drag reorder within a row's photo
