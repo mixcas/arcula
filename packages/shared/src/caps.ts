@@ -92,16 +92,14 @@ export const MAX_ARTWORK_DOCUMENTS = 10;
 /**
  * Per-file size cap for a document: the shared ceiling, not a second number.
  *
- * Defined from `MAX_IMAGE_BYTES` so the two populations cannot drift: a
- * document differs from a photo by admitting PDF as well, never by allowing a
- * larger file. `@alias` tells knip the deliberate alias is not a duplicate.
+ * The same binding as `MAX_IMAGE_BYTES`, exported under the document name so
+ * the two populations cannot drift: a document differs from a photo by
+ * admitting PDF as well, never by allowing a larger file.
  *
  * The API enforces the same ceiling, so a file may hit it exactly rather than
  * be rejected a byte under.
- *
- * @alias MAX_IMAGE_BYTES
  */
-export const MAX_DOCUMENT_BYTES = MAX_IMAGE_BYTES;
+export { MAX_IMAGE_BYTES as MAX_DOCUMENT_BYTES };
 
 /**
  * The types the form accepts, for the Dropzone `accept` map.
@@ -142,7 +140,7 @@ const DECLARED_UPLOAD_RULES: Record<
   { accepted: Record<string, string[]>; cap: number }
 > = {
   photo: { accepted: ACCEPTED_IMAGE_TYPES, cap: MAX_IMAGE_BYTES },
-  document: { accepted: ACCEPTED_DOCUMENT_TYPES, cap: MAX_DOCUMENT_BYTES },
+  document: { accepted: ACCEPTED_DOCUMENT_TYPES, cap: MAX_IMAGE_BYTES },
 };
 
 /**
