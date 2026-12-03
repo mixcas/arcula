@@ -1181,7 +1181,7 @@ again the batch is not sunk — the existing rows stay in Review with the unread
 ranges still named. A retry spends no second analysis from the daily quota.
 
 The footer always shows **Confirm N artworks**, disabled while a selected row is
-invalid. A red **Fix N rows…** action to its left pages to and focuses the next
+invalid. A red **Fix N rows to continue** action to its left pages to and focuses the next
 invalid cell, so a failing row on a later page is reachable in one click, and it
 is absent once every selected row is valid.
 

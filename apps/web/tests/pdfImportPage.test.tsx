@@ -898,7 +898,7 @@ describe("the review step", () => {
     });
     expect(confirm).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: /Fix 1 row/ }),
+      screen.getByRole("button", { name: /Fix 1 row to continue/ }),
     ).toBeInTheDocument();
 
     await editCell("row-1", "artistName", "Alfredo Ramos");
@@ -916,7 +916,7 @@ describe("the review step", () => {
       await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: /Fix 1 row/ }),
+      screen.getByRole("button", { name: /Fix 1 row to continue/ }),
     ).toBeInTheDocument();
 
     // Header checkbox first, then one per rendered row.
@@ -943,7 +943,7 @@ describe("the review step", () => {
       await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: /Fix 1 row/ }),
+      screen.getByRole("button", { name: /Fix 1 row to continue/ }),
     ).toBeInTheDocument();
 
     const titleCells = Array.from(
@@ -980,7 +980,9 @@ describe("the review step", () => {
     expect(
       await screen.findByRole("button", { name: "Confirm 26 artworks" }),
     ).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: /Fix 1 row/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Fix 1 row to continue/ }),
+    );
 
     await waitFor(() => {
       const input = document.querySelector<HTMLElement>(

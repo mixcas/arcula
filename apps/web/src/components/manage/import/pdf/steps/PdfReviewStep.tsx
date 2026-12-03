@@ -564,7 +564,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
               leftSection={<IconAlertTriangle size={16} />}
               onClick={jumpToInvalid}
             >
-              Fix {blockedCount} row{blockedCount === 1 ? "" : "s"}…
+              Fix {blockedCount} row{blockedCount === 1 ? "" : "s"} to continue
             </Button>
           ) : null}
           <Button onClick={onConfirm} disabled={confirmDisabled || expired}>
