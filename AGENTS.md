@@ -12,8 +12,8 @@ The code is six directories: `apps/web`, `apps/api`, `packages/shared`,
 
 ```bash
 bun run dev
-bun run check   # the gate before a PR
-bun run test
+bun run check   # static gate: types, lint, docs and dead code
+bun run test    # all suites; must pass before a PR
 bun run build
 ```
 
@@ -33,8 +33,8 @@ can resolve `aws-cdk-lib`.
   it, PR into it, squash-merge. A release is a PR from `dev` into `main`, merged
   as a merge commit, never squashed; a hotfix branches from `main` and is
   back-merged.
-- **The check is an obligation.** `bun run check` passes before and after any
-  change, and before a PR.
+- **Both commands are obligations.** `bun run check` passes before and after any
+  change, and `bun run test` before a PR.
 - **Never commit a secret.** Per-environment values live in
   `infra/cdk/.env.<env>` (gitignored) and in the GitHub Environments.
 - **Never use `pull_request_target`.** A PR workflow uses plain
