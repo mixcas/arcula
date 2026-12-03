@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PdfScanRender } from "@arcula/shared";
 import { analyzeChunks, buildChunkPlan } from "../src/pdfImport/analyze";
-import { adaptRows } from "../src/pdfImport/adapt";
+import { adaptRows, type PdfCatalogue } from "../src/pdfImport/adapt";
 import { excludeExistingWorks, mergeChunkRows } from "../src/pdfImport/merge";
 import {
   createOpenRouter,
@@ -318,7 +318,7 @@ describe("the Catalogue adaptation", () => {
   });
 
   it("prefills a blank artistName on a Portfolio and keeps an attribution", () => {
-    const catalogue = {
+    const catalogue: PdfCatalogue = {
       kind: "portfolio",
       name: "Ana Ruiz",
       artworkFields: null,

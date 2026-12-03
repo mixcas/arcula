@@ -15,11 +15,10 @@ import { PDF_IMPORT_FIELDS } from "./prompt";
 import type { ChunkRows } from "./analyze";
 
 /**
- * The identity a work is deduplicated on: a real title (never blank or
- * "Untitled") and its normalised artist. `null` means the row cannot be
- * proven the same work as anything, so a retry keeps it.
+ * The identity a retried page range is deduplicated on. Blank and "Untitled"
+ * are not identities, so they return `null` and the row is always kept.
  */
-const identityKey = (row: WorkIdentity): string | null => {
+const identityUnlessUntitled = (row: WorkIdentity): string | null => {
   const title = normalisePdfText(row.title);
   if (title === "" || title === "untitled") return null;
   return `${title}|${normalisePdfText(row.artistName)}`;
@@ -40,7 +39,7 @@ export function excludeExistingWorks<T extends WorkIdentity>(
 ): T[] {
   const pagesByKey = new Map<string, Set<number>>();
   for (const row of existing) {
-    const key = identityKey(row);
+    const key = identityUnlessUntitled(row);
     if (key === null) continue;
     const pages = pagesByKey.get(key) ?? new Set<number>();
     for (const page of row.sourcePages ?? []) pages.add(page);
@@ -48,7 +47,7 @@ export function excludeExistingWorks<T extends WorkIdentity>(
   }
 
   return retried.filter((row) => {
-    const key = identityKey(row);
+    const key = identityUnlessUntitled(row);
     if (key === null) return true;
     const pages = pagesByKey.get(key);
     if (pages === undefined) return true;
@@ -75,8 +74,13 @@ export const normalisePdfText = (value: string | undefined): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** The pair the boundary merge compares. Artist may be blank (a Portfolio). */
-const mergeKey = (row: PdfModelArtwork): string =>
+/**
+ * The pair the boundary merge compares. Unlike the retry identity, a blank
+ * title is just blank here — `isMergeable` has already excluded it, so no row
+ * reaching this key is treated as "Untitled". Artist may be blank (a
+ * Portfolio).
+ */
+const titleArtistKey = (row: PdfModelArtwork): string =>
   `${normalisePdfText(row.title)}|${normalisePdfText(row.artistName)}`;
 
 const isUntitled = (row: PdfModelArtwork): boolean =>
@@ -140,16 +144,18 @@ export function mergeChunkRows(chunks: readonly ChunkRows[]): MergedArtwork[] {
     );
 
     const keys = new Set([
-      ...leftAtBoundary.map(mergeKey),
-      ...rightAtBoundary.map(mergeKey),
+      ...leftAtBoundary.map(titleArtistKey),
+      ...rightAtBoundary.map(titleArtistKey),
     ]);
 
     const consumed = new Set<number>();
     for (const key of keys) {
-      const leftGroup = leftAtBoundary.filter((row) => mergeKey(row) === key);
+      const leftGroup = leftAtBoundary.filter(
+        (row) => titleArtistKey(row) === key,
+      );
       const rightGroup = rightAtBoundary
         .map((row, rightIndex) => ({ row, rightIndex }))
-        .filter(({ row }) => mergeKey(row) === key);
+        .filter(({ row }) => titleArtistKey(row) === key);
       if (leftGroup.length === 0 || rightGroup.length === 0) continue;
 
       if (leftGroup.length === 1 && rightGroup.length === 1) {

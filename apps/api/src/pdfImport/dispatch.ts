@@ -10,6 +10,7 @@
 // so both this path and the Lambda's internal event take the same fake.
 
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
+import { lambdaFunctionName, lambdaRegion } from "../env";
 import {
   runPdfImportJob,
   type PdfImportEvent,
@@ -22,9 +23,9 @@ export async function dispatchPdfImport(
   event: PdfImportEvent,
   deps?: PdfImportWorkerDeps,
 ): Promise<void> {
-  const functionName = process.env.AWS_LAMBDA_FUNCTION_NAME;
-  if (functionName) {
-    const client = new LambdaClient({ region: process.env.AWS_REGION });
+  const functionName = lambdaFunctionName;
+  if (functionName !== "") {
+    const client = new LambdaClient({ region: lambdaRegion });
     await client.send(
       new InvokeCommand({
         FunctionName: functionName,

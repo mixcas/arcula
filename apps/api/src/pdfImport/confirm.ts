@@ -26,14 +26,18 @@ import {
   artworks as artworksTable,
   pdfImports as pdfImportsTable,
 } from "@arcula/db";
-import { IMPORTED_WORK_STATUS, UPDATABLE_TEXT_FIELDS } from "@arcula/shared";
+import { IMPORTED_WORK_STATUS } from "@arcula/shared";
+import {
+  artworkInsertValues,
+  assertEntriesFree,
+  upsertVariantRows,
+} from "../artworkRows";
 import { loadCatalogue } from "../authorize";
 import { db } from "../db";
 import { safeTx } from "../http";
 import { mediaNamespaceOf, stagedJobPrefix } from "../media/keys";
 import { promoteEntry } from "../media/promote";
 import { deleteObject, listObjects } from "../storage";
-import { assertEntriesFree, upsertVariantRows } from "../routes/artworkSave";
 import { pdfConfirmPayloadSchema, type PdfImportRow } from "./jobs";
 
 const progressOf = (
@@ -77,7 +81,6 @@ export async function confirmPdfImport(
     await markFailed(job, "The target catalogue no longer exists", now);
     return;
   }
-  const owner = catalogue.userId;
   const namespaceId = mediaNamespaceOf(catalogue);
 
   const ids = rows.map((row) => row.artworkId);
@@ -112,23 +115,12 @@ export async function confirmPdfImport(
     if (!existing.has(row.artworkId)) {
       try {
         await safeTx(async (tx) => {
-          const values = row.values;
-          const insert: typeof artworksTable.$inferInsert = {
-            id: row.artworkId,
-            // The mirror of the catalogue's owner (ADR-0004).
-            userId: owner,
-            catalogueId: job.catalogueId,
-            title: values.title,
-            artistName: values.artistName,
-            status: IMPORTED_WORK_STATUS,
-            availability: values.availability ?? null,
-            deletedAt: null,
-            createdAt: now,
-            updatedAt: now,
-          };
-          for (const field of UPDATABLE_TEXT_FIELDS) {
-            insert[field] = values[field] ?? null;
-          }
+          const insert = artworkInsertValues({
+            catalogue,
+            artworkId: row.artworkId,
+            values: { ...row.values, status: IMPORTED_WORK_STATUS },
+            now,
+          });
           await tx
             .insert(artworksTable)
             .values(insert)

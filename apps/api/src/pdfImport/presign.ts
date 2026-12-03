@@ -14,11 +14,11 @@
 import {
   STAGED_NAME_METADATA_KEY,
   checkDeclaredUpload,
-  type DeclaredUploadVerdict,
   type PdfImportPresignPayload,
   type PdfImportPresignResponse,
 } from "@arcula/shared";
 import { ApiError } from "../errors";
+import { declaredUploadRefusal } from "../media/declaredUpload";
 import {
   extensionFor,
   mediaUrl,
@@ -28,25 +28,6 @@ import {
 import { encodeStagedName } from "../media/stagedName";
 import { PRESIGNED_PUT_TTL_SECONDS, presignPut } from "../storage";
 import { assertPdfImportNotExpired, memberPdfImportFor } from "./jobs";
-
-const refusal = (verdict: DeclaredUploadVerdict): ApiError => {
-  switch (verdict) {
-    case "unsupported-type":
-      return new ApiError("validation", "The file type is not accepted", {
-        fields: { file: "unsupported type" },
-      });
-    case "too-large":
-      return new ApiError("validation", "The file is too large", {
-        fields: { file: "too large" },
-      });
-    case "invalid-size":
-      return new ApiError("validation", "The file size is not valid", {
-        fields: { file: "invalid size" },
-      });
-    case "allowed":
-      throw new Error("A refused upload cannot be allowed");
-  }
-};
 
 /**
  * POST `…/import/pdf/:jobId/presign`.
@@ -82,12 +63,12 @@ export async function presignPdfImportUploads(
   const answer: PdfImportPresignResponse = [];
   for (const entry of payload.entries) {
     const verdict = checkDeclaredUpload("photo", entry.contentType, entry.size);
-    if (verdict !== "allowed") throw refusal(verdict);
+    if (verdict !== "allowed") throw declaredUploadRefusal(verdict);
 
     // The allowlist admitted the type; this map is the one place a type
     // becomes an extension, so there is never a guessed suffix.
     const ext = extensionFor(entry.contentType);
-    if (ext === null) throw refusal("unsupported-type");
+    if (ext === null) throw declaredUploadRefusal("unsupported-type");
     if (entry.variant !== undefined && entry.contentType !== "image/webp") {
       throw new ApiError(
         "validation",
