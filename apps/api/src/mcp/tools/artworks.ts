@@ -385,7 +385,9 @@ export const artworkTools = [
       "works; a non-member is refused. Use search_artworks to read a " +
       "Catalogue's works. Photos are not part of this call: create the work " +
       "first, then attach one with start_photo_upload and " +
-      "complete_photo_upload. Documents are uploaded in the app, not here.",
+      "complete_photo_upload, or with add_photo_from_url when the image is " +
+      "already at a public https: address. Documents are uploaded in the app, " +
+      "not here.",
     inputSchema: createArtworkInput,
     write: true,
     call: async ({ catalogueId, ...fields }, userId) => {
