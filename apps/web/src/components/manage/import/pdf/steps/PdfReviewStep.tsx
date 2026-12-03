@@ -212,9 +212,8 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
       accessor: "photos",
       title: "Photos",
       sortable: false,
-      // Three 36px thumbnails and their gaps fit in 150; the count/Manage row
-      // sits below and the +N badge shares the strip's spare width. The old
-      // 200 left a visible gutter in every row.
+      // Three 32px thumbnails, their 2px gaps and the +N badge fit in 150; the
+      // count/Manage row sits below. The old 200 left a visible gutter.
       width: 150,
       render: (row) => (
         <PhotoCell

@@ -71,7 +71,7 @@ const PhotoCell: React.FC<PhotoCellProps> = ({
       }}
       onDrop={drop}
     >
-      <Group gap={4} wrap="nowrap" align="center">
+      <Group gap={2} wrap="nowrap" align="center">
         {shown.length === 0 ? (
           <Text size="xs" c="dimmed">
             No photos
@@ -108,10 +108,15 @@ const PhotoCell: React.FC<PhotoCellProps> = ({
             <CandidateThumbnail
               src={photoOf(entryId)?.preview ?? null}
               name={photoOf(entryId)?.name ?? "Candidate photo"}
-              size={36}
+              size={32}
             />
           </Box>
         ))}
+        {photos.length > STRIP_LIMIT ? (
+          <Badge size="xs" variant="light" color="gray">
+            +{photos.length - STRIP_LIMIT}
+          </Badge>
+        ) : null}
       </Group>
       <Group gap="xs" align="center" wrap="nowrap">
         <Badge
