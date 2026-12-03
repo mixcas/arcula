@@ -299,8 +299,9 @@ export const readPdfDocument = async (
     const stripped = stripRunningHeaders(textPages.map(groupLines));
     const ranked = rankCandidates([...state.byHash.values()]);
     const { kept, droppedCandidateCount } = capCandidates(ranked);
-    // The cap's losers are not encoded; dropping the map releases their pixels
-    // before the encoding pass holds the kept ones.
+    // The cap's losers are not encoded; dropping the ranked list and the map
+    // releases their pixels before the encoding pass holds the kept ones.
+    ranked.length = 0;
     state.byHash.clear();
 
     const mint = options.mint ?? mintId;
