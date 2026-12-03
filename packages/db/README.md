@@ -1,6 +1,6 @@
 # @arcula/db
 
-The Drizzle schema for the Árcula backend: twenty-six tables, including the two
+The Drizzle schema for the Árcula backend: twenty-seven tables, including the two
 sharing tables from
 [ADR-0004](../../docs/adr/0004-collections-are-shared-by-membership.md), the
 two password tables from
@@ -18,15 +18,16 @@ Four **Better Auth core tables** — `user`, `session`, `account`, `verification
 `oauthClientResource`, `oauthRefreshToken`, `oauthAccessToken`, `oauthConsent`,
 `oauthClientAssertion` — hand-authored against `getAuthTables()` because
 `@better-auth/cli` is deprecated with no 1.7.x release; a test in `apps/api`
-asserts every model and field the plugin declares exists here. Fourteen
+asserts every model and field the plugin declares exists here. Fifteen
 **domain tables**: `collections`, `collection_collaborators`,
 `collection_invitations`, `collection_access_grants`,
 `collection_unlock_attempts`, `account_write_windows`, `selections`,
 `selection_works`, `selection_access_grants`, `selection_unlock_attempts`,
-`artworks`, `artwork_photos`, `artwork_photo_variants`, `artwork_documents`. The
-sharing tables are in the schema, and the feature code reads them on every
-access question and writes them through the invitation, removal, leaving and
-transfer routes. The two password tables and `collections.passwordHash` are read and
+`artworks`, `artwork_photos`, `artwork_photo_variants`, `artwork_documents`,
+`pdf_imports`. The sharing tables are in the schema, and the feature code reads
+them on every access question and writes them through the invitation, removal,
+leaving and transfer routes. The two password tables and
+`collections.passwordHash` are read and
 written by the password routes — and `collection_unlock_attempts` by the unlock
 route alone, which is the throttle's whole surface. `account_write_windows` is
 the MCP write limiter's counter, claimed by `agentLimiter.ts`: a rolling
@@ -42,6 +43,16 @@ visibility defaulting to private, optional password hash, deletion stamp,
 timestamps); `selection_works` is its ordered membership; the grant and unlock
 tables are its own pair rather than a polymorphic subject on the Catalogue's
 (ADR-0015).
+
+`pdf_imports` is a **PDF import** job (ADR-0017): the uploader, the target
+Catalogue, the original filename and page count, the lifecycle status, the
+per-chunk and candidate JSON payloads, the merged result, the saved confirm
+payload and live progress, a terminal error, timestamps, the seven-day expiry
+matching staging's lifecycle, and the imported stamp. `0015_pdf_imports` shipped
+alone, ahead of the routes and worker that will read it, on the same rule. Two
+indexes back its only two questions: the member's active job in a Catalogue
+(`(userId, collectionId, status)`) and the 20-per-UTC-day analysis count
+(`(userId, createdAt)`).
 
 The Drizzle entity is **`catalogues`** and every sharing table is exported under
 its Catalogue name (`catalogueCollaborators`, `catalogueInvitations`,
@@ -98,7 +109,9 @@ exist`. `0012_account_write_windows` repeats that append for the one table that
   indexes. `0014_selections` repeats it once more for the four Selection tables
   — the entity, its ordered membership, its grants and its unlock counter — a
   purely additive release whose generated half is the four `CREATE TABLE`s, the
-  primary keys, the unique grant hash and the two indexes. `0009_catalogue_kind`
+  primary keys, the unique grant hash and the two indexes. `0015_pdf_imports`
+  repeats it for the one PDF import job table, whose generated half is the
+  `CREATE TABLE`, its two CHECKs and its two indexes. `0009_catalogue_kind`
   and `0010_artwork_availability` are the other
   contrast: both are pure `generate` output. `kind` is `NOT NULL` with a constant
   default, so the existing rows are already right and no backfill is owed;
@@ -111,8 +124,9 @@ exist`. `0012_account_write_windows` repeats that append for the one table that
   nullable → backfill → `NOT NULL` order, timestamptz, the defaults, the write
   limiter's `(userId, bucket, windowStart)` key, the Selection membership key,
   the unique grant hash and the unlock counter's
-  `(ip, selectionId, windowStart)` key, and the
-  lock-down: RLS on all twenty-six tables plus the guarded revoke and the
+  `(ip, selectionId, windowStart)` key, the PDF import job's status and
+  page-count checks with its active-job and daily-analysis indexes, and the
+  lock-down: RLS on all twenty-seven tables plus the guarded revoke and the
   absence of `FORCE ROW LEVEL SECURITY`).
 
 Decisions the schema encodes: timestamptz everywhere a timestamp is stored;
@@ -197,4 +211,5 @@ sourcing the root `.env` if `migrate`/`studio` need `DATABASE_URL`). Change
 appended with a comment saying what it reads, the
 add-nullable → backfill → set-not-null sequence above, and the guarded grant
 revoke in `0006_enable_rls`, repeated by `0012_account_write_windows`,
-`0013_agent_access` and `0014_selections` for the tables that followed.
+`0013_agent_access`, `0014_selections` and `0015_pdf_imports` for the tables
+that followed.
