@@ -322,13 +322,18 @@ not-found for a refused Selection or an uncurated work, and the skin's
 lazy four-stage stepper (select a PDF, read it, review, import) at
 `/manage/catalogue/{cid}/import/pdf[/{jobId}]`, and `steps/` are its four
 panels. `pdfExtract.worker.ts` is the dedicated module worker, and only it
-dynamically imports `pdfjs-dist`; `transcript.ts` is the pure positioned-text
-fold (baseline order, `|` column gaps, running-header strip, `--- page N ---`
-markers) that the worker's thin pdf.js adapter feeds. `pdfRowModel.ts` attaches
-live validation with the CSV pipeline's own `validateImportRow` while keeping a
-row's `sourcePages` and non-blocking `possibleDuplicate`, and
-`services/pdfImportService.ts` owns create/read/analyze/confirm — the source PDF
-itself never crosses the wire.
+dynamically imports `pdfjs-dist`; `pdfPages.ts` is the page loop that reads
+positioned text and painted images together, `transcript.ts` is the pure
+positioned-text fold (top-edge order, `|` column gaps, running-header strip,
+`--- page N ---` markers, a box per line), `pdfPainting.ts` walks the operator
+list for image placements through the transformation matrix, and
+`candidates.ts` is the pure candidate fold (the 160 px floor, content-hash
+dedupe with every occurrence page, the 85% full-page flag, the 300 cap and the
+JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pdfRowModel.ts`
+attaches live validation with the CSV pipeline's own `validateImportRow` while
+keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and
+`services/pdfImportService.ts` owns create/presign/stage/read/analyze/confirm —
+the source PDF itself never crosses the wire.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather

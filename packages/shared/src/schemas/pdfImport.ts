@@ -77,7 +77,8 @@ export type PdfChunk = z.infer<typeof pdfChunkSchema>;
  * never here — they are staged under the job id — so this is what review and
  * the confirm payload can address by `entryId`.
  *
- * `bounds` is the placement box in PDF page space, which the linker uses;
+ * `bounds` is the placement box in viewport space (origin top-left, y growing
+ * down), the same space as the page text, which is what the linker compares;
  * `width`/`height` are the decoded pixel dimensions, which the `< 160 px`
  * filter already judged. A `fullPage` candidate stays in the tray and is
  * never auto-assigned.
@@ -113,10 +114,10 @@ export const pdfCandidateSchema = z
 export type PdfCandidate = z.infer<typeof pdfCandidateSchema>;
 
 /**
- * One line of positioned text on a page, in PDF page space. The linker needs
- * the box, not the words alone: a caption's position is what relates it to a
- * candidate, and the page's own width/height turn those boxes into a
- * layout the proximity rule can compare across pages.
+ * One line of positioned text on a page, in viewport space (origin top-left,
+ * y growing down). The linker needs the box, not the words alone: a caption's
+ * position is what relates it to a candidate, which records its own placement
+ * box in the same space.
  */
 export const pdfPageLineSchema = z
   .object({

@@ -1115,8 +1115,17 @@ alone ahead of the feature that reads it (#393).
 The source PDF never leaves the browser
 ([ADR-0017](docs/adr/0017-pdf-import-extracts-in-the-browser-and-analyzes-in-the-background.md)).
 A member creates a job under a Catalogue, and the browser sends only the
-extracted transcript and candidate metadata; the pixels, when that slice
-lands, are staged under the job id. The row is the durable state every step
+extracted transcript, positioned page text and candidate metadata; the pixels
+are staged under the job id. The browser drops anything narrower than **160 px**
+on either side, hashes the rest by dimensions and RGBA so one photo repeated
+across pages is one candidate with every occurrence page, flags an image
+covering **85%** of a text page as full-page, and treats such an image on a page
+with no text as a scan rather than a candidate. At most **300** survive, ranked
+by pixel area with images repeated on three or more pages (logos) last, and the
+count left out is kept for Review's warning. A kept candidate is encoded as
+JPEG q95 when opaque, or WebP q95 with a PNG fallback when transparent, stepped
+down to a 4500 then 3000 px long edge if it exceeds **10 MB**, with a 400 × 400
+`square_sm` WebP thumbnail beside it. The row is the durable state every step
 resumes from: `uploading` → `analyzing` → `ready` → `confirming` →
 `imported`, with `failed` and `discarded` terminal. The seven-day expiry is
 written once at create.
