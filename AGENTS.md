@@ -17,6 +17,10 @@ bun run test
 bun run build
 ```
 
+Ticket worktrees: `sh scripts/worktree-new.sh <branch>` — it installs both
+workspaces and mints a free port. A raw `git worktree add` leaves the checkout
+without dependencies and colliding on `:8000`.
+
 `infra/cdk` is deliberately not a workspace member: run
 `cd infra/cdk && bun install` once after a fresh checkout, before `bun run check`
 can resolve `aws-cdk-lib`.
@@ -89,7 +93,9 @@ is [ADR-0004](docs/adr/0004-collections-are-shared-by-membership.md) and
   [Hono](https://hono.dev/llms.txt) first and follow only their links; never
   paste upstream documentation into the chat.
 - **Skills.** Load an installed skill with the Skill tool when the task matches
-  its description.
+  its description. They are pulled with `npx skills`, so an edit under
+  `.agents/skills/` is overwritten by the next update; repo guidance lives in
+  `docs/`.
 - **Vocabulary and decisions** are recorded in [GLOSSARY.md](GLOSSARY.md) and
   [docs/adr/](docs/adr/); issues are in GitHub, via `gh` — see
   [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).

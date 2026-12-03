@@ -58,6 +58,12 @@ Keep the directory outside the repository. It is working material, not a
 record: a worktree must not carry it, and it is not the place a decision ends
 up (that is an ADR, `DESIGN.md` or `docs/`).
 
+**The integration PR closes the spec as well as its tickets.** GitHub's closing
+keywords are the only thing that closes an issue, so the PR body carries
+`Closes #<spec>` beside `Closes #<ticket>` for each ticket. A plain reference
+("Implements #<spec>") leaves the spec open after the release, and nothing else
+will close it.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.

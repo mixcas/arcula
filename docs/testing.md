@@ -235,6 +235,8 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   test, so a sibling worktree must not assume the schema it expected. A fresh
   worktree also has no `node_modules`: `worktree-new.sh` runs both installs
   (the workspace's, then `infra/cdk`'s), which is what `bun run check` needs.
+  Stop a worktree's API before removing the worktree: `sh scripts/stack-down.sh
+api` finds it by port.
 - **SeaweedFS must advertise an address that still exists.**
   `scripts/stack-up.sh` pins it to loopback, so a DHCP change cannot break a
   stack that script started; a `weed server` started before the pin, or by hand,
