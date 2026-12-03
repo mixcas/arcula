@@ -36,7 +36,13 @@ import {
 } from "@/components/manage/import/pdf/pdfExtractClient";
 import type { PdfScanUpload } from "@/components/manage/import/pdf/scanRender";
 import { catalogueService } from "@/services/catalogueService";
+import { ApiRequestError } from "@/services/api";
 import { pdfImportService } from "@/services/pdfImportService";
+import {
+  readReviewState,
+  reviewStateKey,
+  writeReviewState,
+} from "@/components/manage/import/pdf/pdfReviewState";
 
 /**
  * The PDF import page end to end, against stubbed seams.
@@ -59,6 +65,7 @@ vi.mock("@/services/catalogueService", () => ({
 
 vi.mock("@/services/pdfImportService", () => ({
   pdfImportService: {
+    active: vi.fn(),
     create: vi.fn(),
     get: vi.fn(),
     presignCandidates: vi.fn(),
@@ -67,6 +74,7 @@ vi.mock("@/services/pdfImportService", () => ({
     analyze: vi.fn(),
     retry: vi.fn(),
     confirm: vi.fn(),
+    discard: vi.fn(),
   },
 }));
 
@@ -98,6 +106,7 @@ vi.spyOn(console, "error").mockImplementation(() => undefined);
 
 /* eslint-disable @typescript-eslint/unbound-method */
 const getCatalogue = vi.mocked(catalogueService.getCatalogue);
+const activeJob = vi.mocked(pdfImportService.active);
 const createJob = vi.mocked(pdfImportService.create);
 const getJob = vi.mocked(pdfImportService.get);
 const stageCandidates = vi.mocked(pdfImportService.stageCandidates);
@@ -105,6 +114,7 @@ const stageScans = vi.mocked(pdfImportService.stageScans);
 const analyzeJob = vi.mocked(pdfImportService.analyze);
 const retryJob = vi.mocked(pdfImportService.retry);
 const confirmJob = vi.mocked(pdfImportService.confirm);
+const discardJob = vi.mocked(pdfImportService.discard);
 const extractPdf = vi.mocked(extractPdfModule);
 /* eslint-enable @typescript-eslint/unbound-method */
 
@@ -135,7 +145,7 @@ const job = (overrides: Partial<PdfImportRead> = {}): PdfImportRead => ({
   scans: [],
   createdAt: stamp,
   updatedAt: stamp,
-  expiresAt: { seconds: 90, nanoseconds: 0 },
+  expiresAt: { seconds: 4_000_000_000, nanoseconds: 0 },
   ...overrides,
 });
 
@@ -463,10 +473,13 @@ const chooseMenuItem = async (name: string): Promise<void> => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   getCatalogue.mockResolvedValue(CATALOGUE);
+  activeJob.mockResolvedValue(null);
   getJob.mockResolvedValue(readyJob());
   stageCandidates.mockResolvedValue([]);
   stageScans.mockResolvedValue([]);
+  discardJob.mockResolvedValue(undefined);
 });
 
 afterEach(cleanup);
@@ -1314,5 +1327,376 @@ describe("the import step", () => {
 
     expect(await screen.findByText("1 artwork imported")).toBeInTheDocument();
     expect(screen.getByText(/Skipped fields: Condition/)).toBeInTheDocument();
+  });
+});
+
+describe("resuming an unfinished import", () => {
+  it("names the active file and status, and Resume opens its job", async () => {
+    const unfinished = readyJob();
+    activeJob.mockResolvedValue(unfinished);
+    getJob.mockResolvedValue(unfinished);
+
+    renderPage();
+
+    expect(
+      await screen.findByText(/You have an unfinished import/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("archive.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/ready to review/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    // The canonical address is slug-and-id, and the normal job load takes over.
+    expect(await screen.findByTestId("photos-cell-row-0")).toBeInTheDocument();
+    expect(screen.getByTestId("location").textContent).toBe(
+      `/manage/catalogue/casa-${CATALOGUE_ID}/import/pdf/${JOB_ID}`,
+    );
+    expect(getJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID);
+  });
+
+  it("discards after confirmation, deletes the job and clears the draft", async () => {
+    const unfinished = readyJob();
+    activeJob.mockResolvedValue(unfinished);
+    writeReviewState(CATALOGUE_ID, JOB_ID, [validRow]);
+
+    renderPage();
+    await screen.findByText(/You have an unfinished import/);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /Discard & start over/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /Discard this import/,
+    });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Discard import" }),
+    );
+
+    await waitFor(() =>
+      expect(discardJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID),
+    );
+    expect(
+      screen.queryByText(/You have an unfinished import/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Drag a PDF here or click to select/),
+    ).toBeInTheDocument();
+    expect(
+      localStorage.getItem(reviewStateKey(CATALOGUE_ID, JOB_ID)),
+    ).toBeNull();
+  });
+
+  it("turns a create conflict into the active banner instead of an error", async () => {
+    const unfinished = readyJob();
+    // The first load sees nothing; the create's 409 then finds the job.
+    activeJob.mockResolvedValueOnce(null).mockResolvedValue(unfinished);
+    createJob.mockRejectedValue(
+      new ApiRequestError(
+        409,
+        "conflict",
+        "An import is already in progress for this catalogue.",
+      ),
+    );
+    extractPdf.mockResolvedValue(extraction());
+
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+    await chooseFile(pdfFile);
+    await next();
+
+    expect(
+      await screen.findByText(/You have an unfinished import/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("archive.pdf")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/The import could not be started/i),
+    ).not.toBeInTheDocument();
+    // Nothing was created, staged or analysed.
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(stageCandidates).not.toHaveBeenCalled();
+    expect(analyzeJob).not.toHaveBeenCalled();
+  });
+});
+
+describe("reloading a review", () => {
+  const c1 = candidate("c1");
+  const c2 = candidate("c2");
+
+  it("restores edited values, a reordered assignment and an added row", async () => {
+    const savedAdded = {
+      rowId: "added-row",
+      values: pdfArtworkReviewValuesSchema.parse({
+        title: "Added by hand",
+        artistName: "Marta Cas",
+      }),
+      photos: [],
+    };
+    writeReviewState(CATALOGUE_ID, JOB_ID, [
+      photoRow("row-0", ["c2", "c1"], {
+        title: "Study in Red (1985)",
+        artistName: "Alfredo Ramos",
+      }),
+      savedAdded,
+    ]);
+    getJob.mockResolvedValue(
+      readyPhotoJob([photoRow("row-0", ["c1"])], [c1, c2]),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByTestId("photos-cell-row-0");
+
+    // The saved row's edited value wins over the server's.
+    expect(
+      within(cell("row-0", "title")).getByText("Study in Red (1985)"),
+    ).toBeInTheDocument();
+    // Its move and reorder survive, with c2 now primary.
+    const rowCell = screen.getByTestId("photos-cell-row-0");
+    expect(within(rowCell).getByTestId("photo-c2")).toHaveAttribute(
+      "data-primary",
+      "true",
+    );
+    expect(within(rowCell).getByTestId("photo-count-row-0")).toHaveTextContent(
+      "2 of 10",
+    );
+    // The member's added row is not in the server's result but is restored.
+    expect(screen.getByTestId("photos-cell-added-row")).toBeInTheDocument();
+    expect(
+      within(cell("added-row", "title")).getByText("Added by hand"),
+    ).toBeInTheDocument();
+  });
+
+  it("appends a row the retry added after the saved set was written", async () => {
+    writeReviewState(CATALOGUE_ID, JOB_ID, [
+      photoRow("row-0", ["c1"], {
+        title: "Study in Red",
+        artistName: "Alfredo Ramos",
+      }),
+    ]);
+    const retried = reviewRow("row-retry", {
+      title: "Blue Nude",
+      artistName: "Marta Cas",
+    });
+    getJob.mockResolvedValue(
+      readyPhotoJob(
+        [
+          photoRow("row-0", ["c1"], {
+            title: "Study in Red",
+            artistName: "Alfredo Ramos",
+          }),
+          retried,
+        ],
+        [c1],
+      ),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByTestId("photos-cell-row-0");
+
+    expect(screen.getByTestId("photos-cell-row-retry")).toBeInTheDocument();
+    expect(screen.getByText("Blue Nude")).toBeInTheDocument();
+  });
+
+  it("drops a saved photo id the job's catalog no longer has", async () => {
+    writeReviewState(CATALOGUE_ID, JOB_ID, [
+      photoRow("row-0", ["stale", "c1"], {
+        title: "Study in Red",
+        artistName: "Alfredo Ramos",
+      }),
+    ]);
+    getJob.mockResolvedValue(readyPhotoJob([photoRow("row-0", [])], [c1]));
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByTestId("photos-cell-row-0");
+
+    const rowCell = screen.getByTestId("photos-cell-row-0");
+    expect(
+      within(rowCell).queryByTestId("photo-stale"),
+    ).not.toBeInTheDocument();
+    expect(within(rowCell).getByTestId("photo-c1")).toBeInTheDocument();
+    expect(within(rowCell).getByTestId("photo-count-row-0")).toHaveTextContent(
+      "1 of 10",
+    );
+    await waitFor(() =>
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.photos).toEqual([
+        "c1",
+      ]),
+    );
+  });
+
+  it("saves an edit and a photo move back into the job's draft", async () => {
+    getJob.mockResolvedValue(readyPhotoJob([photoRow("row-0", [])], [c1]));
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByTestId("photos-cell-row-0");
+
+    await editCell("row-0", "title", "Study in Blue");
+
+    await waitFor(() =>
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.values.title).toBe(
+        "Study in Blue",
+      ),
+    );
+
+    const tray = await openTray();
+    await userEvent.click(
+      within(tray).getByRole("button", {
+        name: "Move Photo c1 to an artwork",
+      }),
+    );
+    await chooseMenuItem("Move to Row 1: Study in Blue");
+
+    await waitFor(() =>
+      expect(readReviewState(CATALOGUE_ID, JOB_ID)?.[0]?.photos).toEqual([
+        "c1",
+      ]),
+    );
+  });
+});
+
+describe("expiry and terminal phases", () => {
+  it("disables Confirm and Retry, explains the expiry and still offers Discard", async () => {
+    const expiredAt = { seconds: 1, nanoseconds: 0 };
+    getJob.mockResolvedValue(
+      job({
+        status: "ready",
+        expiresAt: expiredAt,
+        chunks: [
+          { index: 0, fromPage: 1, toPage: 4, status: "succeeded" },
+          { index: 1, fromPage: 5, toPage: 5, status: "failed" },
+        ],
+        result: result([validRow], {
+          failedPageRanges: [{ fromPage: 5, toPage: 5 }],
+        }),
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByText("This import has expired"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Retry failed pages" }),
+    ).toBeDisabled();
+
+    // The way out is still available, and it is the same confirmed discard.
+    await userEvent.click(
+      screen.getByRole("button", { name: /Discard & start over/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /Discard this import/,
+    });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Discard import" }),
+    );
+    await waitFor(() =>
+      expect(discardJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID),
+    );
+    expect(
+      await screen.findByText(/Drag a PDF here or click to select/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("location").textContent).toBe(
+      `/manage/catalogue/casa-${CATALOGUE_ID}/import/pdf`,
+    );
+  });
+
+  it("clears the saved draft once the job is imported", async () => {
+    writeReviewState(CATALOGUE_ID, JOB_ID, [validRow]);
+    getJob.mockResolvedValue(
+      importedJob({ completed: 1, total: 1, inserted: 1, rejected: 0 }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(await screen.findByText("1 artwork imported")).toBeInTheDocument();
+    expect(
+      localStorage.getItem(reviewStateKey(CATALOGUE_ID, JOB_ID)),
+    ).toBeNull();
+  });
+
+  it("renders a failed confirm in the import step, not the read step", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "failed",
+        error: "The works could not be written.",
+        result: result([validRow]),
+        confirmProgress: {
+          completed: 1,
+          total: 1,
+          inserted: 0,
+          rejected: 1,
+        },
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(await screen.findByText("Import failed")).toBeInTheDocument();
+    expect(
+      screen.getByText("The works could not be written."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/This PDF could not be read/),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("resuming an uploading job", () => {
+  it("continues the existing job when the re-picked PDF has the same page count", async () => {
+    const uploading = job({ status: "uploading", chunks: [] });
+    getJob.mockReset();
+    getJob.mockResolvedValueOnce(uploading).mockResolvedValue(readyJob());
+    extractPdf.mockResolvedValue(extraction({ pageCount: 4 }));
+    analyzeJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    expect(await screen.findByText(/Continue this import/)).toBeInTheDocument();
+
+    await chooseFile(pdfFile);
+    await next();
+
+    expect(await screen.findByTestId("photos-cell-row-0")).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(stageCandidates).toHaveBeenCalledWith(
+      CATALOGUE_ID,
+      JOB_ID,
+      expect.any(Array),
+    );
+    expect(analyzeJob).toHaveBeenCalledWith(
+      CATALOGUE_ID,
+      JOB_ID,
+      expect.objectContaining({ transcript: EXTRACTED_TRANSCRIPT }),
+    );
+  });
+
+  it("refuses a PDF with a different page count and starts no second job", async () => {
+    getJob.mockReset();
+    getJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+    extractPdf.mockResolvedValue(extraction({ pageCount: 3 }));
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByText(/Continue this import/);
+
+    await chooseFile(pdfFile);
+    await next();
+
+    expect(
+      await screen.findByText(/but the import was started with 4/),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(stageCandidates).not.toHaveBeenCalled();
+    expect(analyzeJob).not.toHaveBeenCalled();
+    // The job is still there to discard or re-pick the same file.
+    expect(
+      screen.getByRole("button", { name: /Discard & start over/ }),
+    ).toBeInTheDocument();
   });
 });

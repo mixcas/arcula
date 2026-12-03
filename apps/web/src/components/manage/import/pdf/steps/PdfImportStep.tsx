@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Alert, Button, Card, Group, Progress, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import {
@@ -30,6 +36,11 @@ interface PdfImportStepProps {
   initialJob: PdfImportRead;
   /** Told about the confirming job so a remount resumes instead of re-posting. */
   onStarted?: (job: PdfImportRead) => void;
+  /**
+   * Called once the job reaches `imported`. The page clears the browser's
+   * saved review draft here — after the server has the works, never before.
+   */
+  onImported?: () => void;
   /** Fields the PDF carried that this Catalogue does not record. */
   skippedFields: string[];
 }
@@ -55,6 +66,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
   catalogueSlugParam,
   initialJob,
   onStarted,
+  onImported,
   skippedFields,
 }) => {
   const [job, setJob] = useState<PdfImportRead | null>(initialJob);
@@ -65,6 +77,17 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
 
   // Set the moment the POST starts; survives StrictMode's setup/cleanup/setup.
   const startedRef = useRef(false);
+  // The browser's review draft is cleared once, on the first `imported` read.
+  const importedRef = useRef(false);
+
+  const notifyImported = useCallback(
+    (current: PdfImportRead): void => {
+      if (current.status !== "imported" || importedRef.current) return;
+      importedRef.current = true;
+      onImported?.();
+    },
+    [onImported],
+  );
 
   const selected = useMemo(
     () =>
@@ -95,6 +118,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
         }
         setJob(current);
         if (current.confirmProgress) setProgress(current.confirmProgress);
+        notifyImported(current);
         if (current.status === "imported" || current.status === "failed") {
           return;
         }
@@ -121,6 +145,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
             rejected: 0,
           },
         );
+        notifyImported(initialJob);
         return;
       }
       if (initialJob.status === "confirming") {
@@ -139,6 +164,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
         );
         setJob(started);
         onStarted?.(started);
+        notifyImported(started);
         setProgress(
           started.confirmProgress ?? {
             completed: 0,
@@ -162,7 +188,7 @@ const PdfImportStep: React.FC<PdfImportStepProps> = ({
 
     void run();
     // Deliberately no teardown: see the comment above.
-  }, [catalogueId, jobId, selected, initialJob, onStarted]);
+  }, [catalogueId, jobId, selected, initialJob, onStarted, notifyImported]);
 
   const viewCatalogue = (
     <Group justify="center" mt="xl">

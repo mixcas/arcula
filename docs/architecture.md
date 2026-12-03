@@ -345,9 +345,16 @@ unassigned tray with its page filter, where a scan waits as `Page N scan` until
 the member moves it in by hand. `pageRanges.ts` is the review's page copy
 (consecutive pages compressed into ranges), and `PdfReviewStep.tsx` also owns
 the scanned-page notice and the failed-range banner whose retry re-runs only
-the unread chunks. `services/pdfImportService.ts` owns
-create/presign/stage/scan-stage/read/analyze/retry/confirm — the source PDF
-itself never crosses the wire.
+the unread chunks. `PdfActiveJobBanner.tsx` is the bare route's Resume /
+Discard prompt (a create conflict resolves to the same job), `jobPhase.ts` is
+the expiry and status fold, and `pdfReviewState.ts` keeps the member's edits,
+moves, reorders and added rows in a job-scoped `localStorage` draft: the server
+stores the linker's rows, but reassignment is client state, so a reload merges
+the draft over the job read, appends a row a retry added, and drops a photo id
+the candidate/scan catalog no longer holds. Discard clears the draft, and so
+does an `imported` answer. `services/pdfImportService.ts` owns
+create/active/presign/stage/scan-stage/read/analyze/retry/confirm/discard — the
+source PDF itself never crosses the wire.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather
