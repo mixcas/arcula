@@ -14,49 +14,39 @@ import {
   ACCEPTED_DOCUMENT_TYPES,
   ACCEPTED_IMAGE_TYPES,
   checkDeclaredUpload,
-  MAX_DOCUMENT_BYTES,
   MAX_IMAGE_BYTES,
 } from "../src/caps";
 
 const WELL_UNDER_CAP = 1024;
 
+// 25 MiB, the ceiling the product advertises. A literal rather than
+// `MAX_IMAGE_BYTES` on purpose: a boundary derived from the constant would
+// pass whatever the constant became, including a silent return to 10 MiB,
+// while this pins the number the form tells the member.
+const SHARED_CAP = 26_214_400;
+
 describe("the size cap", () => {
-  it("admits a photo exactly at the 10 MiB cap and refuses one byte more", () => {
-    expect(checkDeclaredUpload("photo", "image/jpeg", MAX_IMAGE_BYTES)).toBe(
+  it("admits a photo at exactly the shared 25 MiB ceiling and refuses the next byte", () => {
+    expect(checkDeclaredUpload("photo", "image/jpeg", SHARED_CAP)).toBe(
       "allowed",
     );
-    expect(
-      checkDeclaredUpload("photo", "image/jpeg", MAX_IMAGE_BYTES + 1),
-    ).toBe("too-large");
-  });
-
-  it("admits a document exactly at the 25 MiB cap and refuses one byte more", () => {
-    // The larger of the two caps, and the one the old transport never reached:
-    // a document at the cap must be admitted by this guard, not just the
-    // photo's number.
-    expect(
-      checkDeclaredUpload("document", "application/pdf", MAX_DOCUMENT_BYTES),
-    ).toBe("allowed");
-    expect(
-      checkDeclaredUpload(
-        "document",
-        "application/pdf",
-        MAX_DOCUMENT_BYTES + 1,
-      ),
-    ).toBe("too-large");
-  });
-
-  it("judges each population by its own cap, not the other's", () => {
-    // A byte count between the two caps is legal for a document and illegal
-    // for a photo. One shared ceiling would pass one of these and fail the
-    // other.
-    const between = MAX_IMAGE_BYTES + 1;
-    expect(checkDeclaredUpload("photo", "image/png", between)).toBe(
+    expect(checkDeclaredUpload("photo", "image/jpeg", SHARED_CAP + 1)).toBe(
       "too-large",
     );
-    expect(checkDeclaredUpload("document", "image/png", between)).toBe(
-      "allowed",
-    );
+  });
+
+  it("admits a document at the same ceiling, whether a PDF or an image", () => {
+    // Both populations share one ceiling; the population changes the accepted
+    // types, not the size. The image case proves a document that is an image
+    // is judged by the shared ceiling rather than by a second size rule.
+    for (const contentType of ["application/pdf", "image/png"]) {
+      expect(checkDeclaredUpload("document", contentType, SHARED_CAP)).toBe(
+        "allowed",
+      );
+      expect(checkDeclaredUpload("document", contentType, SHARED_CAP + 1)).toBe(
+        "too-large",
+      );
+    }
   });
 
   it("refuses a size that is not a positive whole number of bytes", () => {

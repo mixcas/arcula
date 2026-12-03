@@ -10,12 +10,7 @@
 // so there is no client-side list here to keep in step.
 
 import { describe, expect, it } from "vitest";
-import {
-  ACCEPTED_DOCUMENT_TYPES,
-  checkDeclaredUpload,
-  MAX_DOCUMENT_BYTES,
-  MAX_IMAGE_BYTES,
-} from "@arcula/shared";
+import { ACCEPTED_DOCUMENT_TYPES, checkDeclaredUpload } from "@arcula/shared";
 import {
   documentImageUrl,
   documentsChanged,
@@ -101,17 +96,6 @@ describe("the accepted types", () => {
     expect(isDocumentImageType("image/png")).toBe(true);
     expect(isDocumentImageType("image/webp")).toBe(true);
     expect(isDocumentImageType("application/pdf")).toBe(false);
-  });
-});
-
-describe("the size caps", () => {
-  it("allows a larger document than a photo", () => {
-    // A scanned catalogue raisonné is a normal attachment and is routinely
-    // larger than a photograph, so the document ceiling is deliberately higher.
-    // "Deliberately" only means something if it is pinned: a refactor that
-    // equalises the two would silently start rejecting attachments the form
-    // advertised as fine.
-    expect(MAX_DOCUMENT_BYTES).toBeGreaterThan(MAX_IMAGE_BYTES);
   });
 });
 

@@ -153,3 +153,13 @@ migration rules are not triggered.
 - **Not built here.** Resumable or multipart-to-storage uploads, client-side
   resizing or re-encoding, a CDN in front of media, and any change to the media
   proxy's read authorization. The caps stay where they are.
+
+**Amended by [ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md):**
+both populations now share one 25 MiB (26,214,400-byte) per-file ceiling —
+`MAX_DOCUMENT_BYTES` is `MAX_IMAGE_BYTES` — and the presigned target lives
+600 s, not 300 s. So the caps did not stay where they were: the photo ceiling
+rose to meet the document's. Every "10 MB", "25 MB" and "300 s" above records
+the state this decision was made in. The direct-to-storage transport, the split
+declaration/object validation, the smallest-scope signed `PUT`, the CORS rule
+and the staging lifecycle rule are unchanged, and Sharp's default input-pixel
+limit is still the decode backstop.
