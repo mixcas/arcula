@@ -547,6 +547,7 @@ export function serializePdfImport(row: PdfImportRow): PdfImportRead {
   const document: PdfImportRead = {
     id: row.id,
     catalogueId: row.catalogueId,
+    uploaderId: row.userId,
     fileName: row.fileName,
     pageCount: row.pageCount,
     status: pdfImportStatusOf(row.status),

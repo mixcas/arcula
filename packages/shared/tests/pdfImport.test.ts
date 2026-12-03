@@ -253,6 +253,7 @@ describe("pdfImportReadSchema", () => {
     const parsed = pdfImportReadSchema.parse({
       id: "job0000001",
       catalogueId: "cat0000001",
+      uploaderId: "acc0000001",
       fileName: "catalogue.pdf",
       pageCount: 2,
       status: "ready",
@@ -262,9 +263,29 @@ describe("pdfImportReadSchema", () => {
       updatedAt: { seconds: 2, nanoseconds: 0 },
       expiresAt: { seconds: 3, nanoseconds: 0 },
     });
+    // The uploader is the one account fact on the wire, and it is required:
+    // the browser rebuilds a staged candidate's key from it.
+    expect(parsed.uploaderId).toBe("acc0000001");
     expect(parsed.result).toBeUndefined();
     expect(parsed.confirmProgress).toBeUndefined();
     expect(parsed.importedAt).toBeUndefined();
+  });
+
+  it("refuses a job document without an uploader", () => {
+    expect(
+      pdfImportReadSchema.safeParse({
+        id: "job0000001",
+        catalogueId: "cat0000001",
+        fileName: "catalogue.pdf",
+        pageCount: 2,
+        status: "uploading",
+        chunks: [],
+        candidates: [],
+        createdAt: { seconds: 1, nanoseconds: 0 },
+        updatedAt: { seconds: 2, nanoseconds: 0 },
+        expiresAt: { seconds: 3, nanoseconds: 0 },
+      }).success,
+    ).toBe(false);
   });
 });
 

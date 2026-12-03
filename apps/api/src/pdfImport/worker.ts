@@ -9,7 +9,7 @@
 // The model transport is injected; the default is the env-configured real
 // one. Nothing here reads `process.env` directly (`env.ts` is the reader).
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { pdfImports as pdfImportsTable } from "@arcula/db";
 import {
   IMPORTED_WORK_STATUS,
@@ -67,11 +67,21 @@ export const isPdfImportEvent = (event: unknown): event is PdfImportEvent => {
   );
 };
 
+/**
+ * Stamp the job failed while it is still analysing. The `status` predicate is
+ * what makes discarding an in-flight analysis safe: the member may discard an
+ * `analyzing` job, and a worker finishing afterwards must not resurrect it.
+ */
 const markFailed = async (jobId: string, message: string): Promise<void> => {
   await db
     .update(pdfImportsTable)
     .set({ status: "failed", error: message, updatedAt: new Date() })
-    .where(eq(pdfImportsTable.id, jobId));
+    .where(
+      and(
+        eq(pdfImportsTable.id, jobId),
+        eq(pdfImportsTable.status, "analyzing"),
+      ),
+    );
 };
 
 const analyzePdfImportJob = async (
@@ -148,7 +158,12 @@ const analyzePdfImportJob = async (
           "No page range could be read from this PDF",
         updatedAt: new Date(),
       })
-      .where(eq(pdfImportsTable.id, jobId));
+      .where(
+        and(
+          eq(pdfImportsTable.id, jobId),
+          eq(pdfImportsTable.status, "analyzing"),
+        ),
+      );
     return;
   }
 
@@ -188,7 +203,12 @@ const analyzePdfImportJob = async (
       error: null,
       updatedAt: new Date(),
     })
-    .where(eq(pdfImportsTable.id, jobId));
+    .where(
+      and(
+        eq(pdfImportsTable.id, jobId),
+        eq(pdfImportsTable.status, "analyzing"),
+      ),
+    );
 };
 
 /**
