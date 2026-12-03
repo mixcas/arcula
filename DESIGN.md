@@ -1104,10 +1104,11 @@ per [A schema change ships alone](AGENTS.md#migrations-are-forward-only). No
 release has shipped either separately: a single dev→main release carrying a
 migration together with the code that reads it would deploy the Lambda before
 it migrates, which is exactly what the rule forbids, so the release that
-carries the migrations must still precede the MCP code's. The twenty-six tables
-above are the result: the limiter's counter, the four Selection tables, and the
-eight agent tables the provider and JWT plugin write, hand-authored against
-`getAuthTables()`.
+carries the migrations must still precede the MCP code's. The twenty-seven
+tables above are the result: the limiter's counter, the four Selection tables,
+the eight agent tables the provider and JWT plugin write, hand-authored against
+`getAuthTables()`, and the PDF import job table, whose own migration ships
+alone ahead of the feature that reads it (#393).
 
 ## The frontend
 

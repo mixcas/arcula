@@ -316,11 +316,15 @@ columns it skipped.
 `catalogueInvitations`, `catalogueAccessGrants`, `catalogueUnlockAttempts`,
 `accountWriteWindows`, `selections`, `selectionWorks`, `selectionAccessGrants`,
 `selectionUnlockAttempts`, `artworks`, `artworkPhotos`, `artworkPhotoVariants`,
-`artworkDocuments`, plus the eight agent-access tables `jwks`, `oauthClient`,
-`oauthResource`, `oauthClientResource`, `oauthRefreshToken`, `oauthAccessToken`,
-`oauthConsent`, `oauthClientAssertion`) and the `schema` object the adapter
-consumes. All four Selection tables are read and written by the Selection
-feature: `0014_selections` shipped alone, ahead of the code that uses them.
+`artworkDocuments`, `pdfImports`, plus the eight agent-access tables `jwks`,
+`oauthClient`, `oauthResource`, `oauthClientResource`, `oauthRefreshToken`,
+`oauthAccessToken`, `oauthConsent`, `oauthClientAssertion`) and the `schema`
+object the adapter consumes. All four Selection tables are read and written by
+the Selection feature: `0014_selections` shipped alone, ahead of the code that
+uses them. `pdfImports` is a **PDF import** job — its uploader, target
+Catalogue, lifecycle status, chunk and candidate payloads, merged result,
+confirm payload and progress, expiry and imported stamp — and `0015_pdf_imports`
+shipped alone, ahead of the routes and worker that will read it.
 The Drizzle entity is `catalogues` and the relation property is `catalogueId`,
 but the physical Postgres tables keep their `collections` / `collection_*` names and the
 physical column stays `"collectionId"` — a storage rename is a non-additive
