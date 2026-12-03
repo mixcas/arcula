@@ -40,10 +40,33 @@ import { declaredUploadRefusal } from "./media/declaredUpload";
 import { deleteObject } from "./storage";
 
 /** A Deleted work keeps its rows but takes no new media: restore it first. */
-function assertLive(artwork: { deletedAt: Date | null }): void {
+export function assertLiveArtwork(artwork: { deletedAt: Date | null }): void {
   if (artwork.deletedAt !== null) {
     throw new ApiError("not-found", "The artwork does not exist");
   }
+}
+
+/**
+ * The ten-photo cap, asked before anything is staged or written.
+ *
+ * The append asks it again after the retry rule: a retry of the tenth photo is
+ * a no-op, not an eleventh. The reservation, the completion and the URL road
+ * also ask it before their work so a call that cannot attach spends no upload,
+ * no decode and no outbound fetch.
+ */
+function assertPhotoRoom(count: number): void {
+  if (count >= MAX_ARTWORK_PHOTOS) {
+    throw tooMany("photos", MAX_ARTWORK_PHOTOS);
+  }
+}
+
+/** The same cap, counted from the work's rows. */
+export async function assertPhotoCapacity(artworkId: string): Promise<void> {
+  const current = await db
+    .select({ id: artworkPhotosTable.id })
+    .from(artworkPhotosTable)
+    .where(eq(artworkPhotosTable.artworkId, artworkId));
+  assertPhotoRoom(current.length);
 }
 
 /** Where an entry id already lives: on this work, on another, or nowhere. */
@@ -103,7 +126,7 @@ export async function appendPhotoFor(
     catalogueId,
     artworkId,
   );
-  assertLive(artwork);
+  assertLiveArtwork(artwork);
 
   // Retry first: the staged object was deleted after the first completion, so
   // anything read from staging now would answer not-found for a photo that is
@@ -118,9 +141,7 @@ export async function appendPhotoFor(
   }
 
   const current = await currentPhotos(artworkId);
-  if (current.length >= MAX_ARTWORK_PHOTOS) {
-    throw tooMany("photos", MAX_ARTWORK_PHOTOS);
-  }
+  assertPhotoRoom(current.length);
   // The whole table, not only this work: an id attached elsewhere must never
   // become a second row whose conflict branch leaves the first work's photo
   // in place.
@@ -174,20 +195,14 @@ export async function reservePhotoFor(
     catalogueId,
     artworkId,
   );
-  assertLive(artwork);
+  assertLiveArtwork(artwork);
 
   const verdict = checkDeclaredUpload("photo", contentType, size);
   if (verdict !== "allowed") {
     throw declaredUploadRefusal(verdict);
   }
 
-  const current = await db
-    .select({ id: artworkPhotosTable.id })
-    .from(artworkPhotosTable)
-    .where(eq(artworkPhotosTable.artworkId, artworkId));
-  if (current.length >= MAX_ARTWORK_PHOTOS) {
-    throw tooMany("photos", MAX_ARTWORK_PHOTOS);
-  }
+  await assertPhotoCapacity(artworkId);
 
   const entryId = mintId();
   // Staging discards any earlier objects under this entry before presigning;
@@ -225,7 +240,7 @@ export async function completePhotoFor(
     catalogueId,
     artworkId,
   );
-  assertLive(artwork);
+  assertLiveArtwork(artwork);
 
   const placement = await placementFor(entryId, artworkId);
   if (placement === "same") {
@@ -235,13 +250,7 @@ export async function completePhotoFor(
     throw entryTaken(entryId);
   }
 
-  const current = await db
-    .select({ id: artworkPhotosTable.id })
-    .from(artworkPhotosTable)
-    .where(eq(artworkPhotosTable.artworkId, artworkId));
-  if (current.length >= MAX_ARTWORK_PHOTOS) {
-    throw tooMany("photos", MAX_ARTWORK_PHOTOS);
-  }
+  await assertPhotoCapacity(artworkId);
 
   const processed = await processMediaFor(
     userId,

@@ -1,21 +1,23 @@
-// The media tools: reserve one photo and complete it.
+// The media tools: reserve one photo, complete it, or attach one already at a
+// public URL.
 //
 // The bytes never ride a tool call — a Lambda's invocation payload is smaller
-// than a phone photo once base64 inflates it — so the pair mirrors the app's
-// direct-to-storage hop. `start_photo_upload` answers a presigned PUT and the
-// exact headers to send; `complete_photo_upload` validates the stored object
-// and appends it through the same cores the routes use.
+// than a phone photo once base64 inflates it — so the reservation pair mirrors
+// the app's direct-to-storage hop, and the URL road fetches server-side rather
+// than taking an inline argument.
 //
-// Both tools call `photoAppend.ts`, which owns the membership verdict, the
-// ten-photo cap, the global entry-id rule and the sequence writer. A tool here
-// maps arguments and prompt text only.
+// The tools call `photoAppend.ts` and `remoteImage.ts`, which own the membership
+// verdict, the ten-photo cap, the global entry-id rule, the guarded fetch and
+// the sequence writer. A tool here maps arguments and prompt text only.
 //
-// `add_photo_from_url` and `get_artwork_photo` join this group in later
-// tickets; the reservation is unmetered, completion spends one write.
+// The reservation is unmetered; completion and the URL attach each spend one
+// write. `get_artwork_photo` lives with the artwork read tools because it is a
+// read.
 
 import { z } from "zod";
 import { MINTED_ID_RE } from "@arcula/shared";
 import { completePhotoFor, reservePhotoFor } from "../../photoAppend";
+import { addPhotoFromUrlFor } from "../../remoteImage";
 import { defineTool } from "../tool";
 
 const startPhotoUploadInput = z.object({
@@ -32,6 +34,15 @@ const completePhotoUploadInput = z.object({
   artworkId: z.string().min(1),
   entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id"),
   /** The name the work should show; defaults to the staged name (or "untitled"). */
+  name: z.string().optional(),
+});
+
+const addPhotoFromUrlInput = z.object({
+  catalogueId: z.string().min(1),
+  artworkId: z.string().min(1),
+  /** Exactly one public https: address; the core owns the verdict and words. */
+  url: z.string().min(1),
+  /** The name the work should show; defaults to the URL's last path segment. */
   name: z.string().optional(),
 });
 
@@ -70,5 +81,27 @@ export const mediaTools = [
     write: true,
     call: async ({ catalogueId, artworkId, entryId, name }, userId) =>
       completePhotoFor(userId, catalogueId, artworkId, entryId, name),
+  }),
+
+  defineTool({
+    name: "add_photo_from_url",
+    description:
+      "Attach one photo that is already at a public `https:` address to an " +
+      "existing Artwork and answer the work as it now reads. The URL must name " +
+      "a direct JPEG, PNG or WebP image — an HTML page or a preview image is " +
+      "refused, never scraped. The API fetches it through a guarded path: the " +
+      "host must resolve to a public address (loopback, private, link-local, " +
+      "multicast and unspecified addresses are refused), it follows at most " +
+      "three `https:` redirects and re-checks each one, and it stops at the " +
+      "photo byte cap, the 50 MP decode ceiling and a ten-second timeout. The " +
+      "image then runs the same pipeline and append as `complete_photo_upload`: " +
+      "Variants are generated and the photo is added last, so existing order " +
+      "is unchanged. The display `name` defaults to the URL's last path " +
+      'segment, or "untitled". A Deleted work answers `not-found`. Spends one ' +
+      "write.",
+    inputSchema: addPhotoFromUrlInput,
+    write: true,
+    call: async ({ catalogueId, artworkId, url, name }, userId) =>
+      addPhotoFromUrlFor(userId, catalogueId, artworkId, url, name),
   }),
 ];
