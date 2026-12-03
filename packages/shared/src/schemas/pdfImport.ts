@@ -395,10 +395,14 @@ export type PdfImportCreatePayload = z.infer<typeof pdfImportCreateSchema>;
  * and the page images never do (the images are presigned PUTs). The server
  * owns the 20-page windowing, so a client cannot choose a different chunk
  * shape.
+ *
+ * The transcript may be empty when the document carried no text at all: a
+ * fully scanned PDF is read from its page renders, so requiring a transcript
+ * would refuse the one input those pages are.
  */
 export const pdfImportAnalyzeSchema = z
   .object({
-    transcript: z.string().min(1, "The transcript is required"),
+    transcript: z.string(),
     candidates: z
       .array(pdfCandidateSchema)
       .max(
@@ -430,6 +434,15 @@ export const pdfImportAnalyzeSchema = z
   })
   .strict()
   .superRefine((payload, ctx) => {
+    // A fully scanned document has no transcript, but only because its page
+    // renders are the input; with neither, the request has nothing to read.
+    if (payload.transcript === "" && payload.scannedPageRenders.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "The transcript is required",
+        path: ["transcript"],
+      });
+    }
     // A candidate and a scan sharing an entry id would let a page render
     // overwrite (or be promoted as) a real photo. The id is the key segment,
     // so the two populations must be disjoint.
