@@ -428,7 +428,7 @@ uploaded bytes actually are.
    carries just the entry id — and it is signed and deliberately unhoistable
    into the query string, where a filename would join the token in every access
    log. The URL is a bearer token scoped to one method, one key and
-   `PRESIGNED_PUT_TTL_SECONDS` (300 s): it is never logged, and session replay
+   `PRESIGNED_PUT_TTL_SECONDS` (600 s): it is never logged, and session replay
    redacts both the presign call and the bucket `PUT`
    ([ADR-0011](docs/adr/0011-session-replay-is-redacted-at-the-client.md)). The
    bucket's CORS rule allows `PUT` from the app's origin with exactly those two
