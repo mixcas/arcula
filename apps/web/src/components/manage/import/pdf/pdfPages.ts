@@ -281,19 +281,25 @@ export const readPdfDocument = async (
     const stripped = stripRunningHeaders(textPages.map(groupLines));
     const ranked = rankCandidates([...state.byHash.values()]);
     const { kept, droppedCandidateCount } = capCandidates(ranked);
+    // The cap's losers are not encoded; dropping the map releases their pixels
+    // before the encoding pass holds the kept ones.
+    state.byHash.clear();
 
     const mint = options.mint ?? mintId;
     const candidates: PdfCandidate[] = [];
     const uploads: PdfCandidateUpload[] = [];
-    // An encode no size could bring under the byte cap is one more candidate
-    // left out; Review's count says how many, whatever the reason.
+    // An encode no size could bring under the byte cap — or a canvas that
+    // failed — is one more candidate left out; Review's count says how many,
+    // whatever the reason.
     let dropped = droppedCandidateCount;
 
     for (const [index, keptCandidate] of kept.entries()) {
-      const encoded = await encodeCandidate(
-        keptCandidate.image,
-        options.encoder,
-      );
+      let encoded: Awaited<ReturnType<typeof encodeCandidate>>;
+      try {
+        encoded = await encodeCandidate(keptCandidate.image, options.encoder);
+      } catch {
+        encoded = null;
+      }
       if (encoded === null) {
         dropped += 1;
         continue;
