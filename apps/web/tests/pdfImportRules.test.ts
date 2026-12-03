@@ -46,14 +46,12 @@ describe("the PDF import's upfront refusals", () => {
 });
 
 describe("the extractor's pdf.js options", () => {
-  it("disables both silent-failure decoders and runs on our one worker", () => {
+  it("disables both silent-failure decoders", () => {
     const options = pdfDocumentOptions(new ArrayBuffer(8));
 
     // The research measured a browser proxy returning zero images with no
     // throw; Node does not reproduce it, so these flags can only be pinned.
     expect(options.isOffscreenCanvasSupported).toBe(false);
     expect(options.isImageDecoderSupported).toBe(false);
-    // pdf.js runs on the module worker's own event loop, not a nested worker.
-    expect(options.disableWorker).toBe(true);
   });
 });

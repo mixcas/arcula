@@ -115,6 +115,11 @@ describe("the PDF importer's bundle shape", () => {
 
     expect(worker).toContain('await import("pdfjs-dist")');
     expect(worker).not.toMatch(/from\s+["']pdfjs-dist["']/);
+    // pdf.js v6 has no `disableWorker`; the message handler runs on this
+    // worker's own event loop rather than a nested worker with a workerSrc.
+    expect(worker).toMatch(/pdfjs-dist\/build\/pdf\.worker\.mjs/);
+    expect(worker).toContain("pdfjsWorker");
+    expect(worker).not.toContain("GlobalWorkerOptions.workerSrc");
     // The page-side client creates the worker and never loads the parser.
     expect(client).toContain("new Worker(");
     expect(client).toContain(

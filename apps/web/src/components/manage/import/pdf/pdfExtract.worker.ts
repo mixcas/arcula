@@ -35,6 +35,14 @@ const post = (message: PdfExtractResponse): void => {
 
 const readDocument = async (bytes: ArrayBuffer): Promise<void> => {
   const pdfjs = await import("pdfjs-dist");
+  // pdf.js v6 has no `disableWorker` option. Installing its message handler on
+  // this worker's own event loop is what keeps the parse to one worker: the
+  // library then uses the fake-worker path instead of spawning a nested one.
+  const { WorkerMessageHandler } =
+    await import("pdfjs-dist/build/pdf.worker.mjs");
+  (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = {
+    WorkerMessageHandler,
+  };
   const outcome = await readPdfDocument(pdfjs, bytes, {
     encoder: browserCandidateEncoder,
     renderScan: renderScanPage,

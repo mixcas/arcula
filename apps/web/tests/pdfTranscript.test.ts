@@ -46,7 +46,6 @@ const readFixture = async (): Promise<PdfPageText[]> => {
   const data = new Uint8Array(readFileSync(FIXTURE));
   const task = pdfjs.getDocument({
     data,
-    disableWorker: true,
     isOffscreenCanvasSupported: false,
     isImageDecoderSupported: false,
   });

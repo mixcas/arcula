@@ -7,13 +7,6 @@
 export interface PdfDocumentOptions {
   data: ArrayBuffer;
   /**
-   * Run pdf.js on this dedicated Web Worker's event loop instead of spawning
-   * pdf.js's own nested worker. One worker by construction: the 350 MB parse
-   * still never touches the main thread, and the bundle has no second worker
-   * entry to keep in step.
-   */
-  disableWorker: boolean;
-  /**
    * Both decoders off, deliberately. The research measured that a browser's
    * default `OffscreenCanvas`/`ImageDecoder` proxies can silently yield zero
    * image pixels (no throw), while Node does not reproduce it — so the flags
@@ -24,9 +17,15 @@ export interface PdfDocumentOptions {
   isImageDecoderSupported: boolean;
 }
 
+/**
+ * pdf.js v6 has no `disableWorker` option: `PDFWorker` either spawns a nested
+ * worker or runs the message handler already installed on this worker's event
+ * loop (`globalThis.pdfjsWorker`). `pdfExtract.worker.ts` installs that handler
+ * before calling this, so the parse still stays off the main thread with no
+ * second worker to keep in step.
+ */
 export const pdfDocumentOptions = (data: ArrayBuffer): PdfDocumentOptions => ({
   data,
-  disableWorker: true,
   isOffscreenCanvasSupported: false,
   isImageDecoderSupported: false,
 });
