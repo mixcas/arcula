@@ -23,6 +23,7 @@ import {
   pdfImportReadSchema,
   pdfImportStatusSchema,
   pdfModelOutputSchema,
+  pdfScanRenderSchema,
 } from "../src";
 
 const candidate = {
@@ -248,6 +249,80 @@ describe("the chunk and job statuses", () => {
   });
 });
 
+describe("pdfScanRenderSchema — a textless page's staged image", () => {
+  const scan = {
+    entryId: "scan000001",
+    page: 1,
+    key: "staging/user/cat/job/scan000001.jpg",
+    width: 1600,
+    height: 1200,
+  };
+
+  it("accepts a minted id, a page in range and the staged key", () => {
+    expect(pdfScanRenderSchema.parse(scan)).toEqual(scan);
+  });
+
+  it("refuses a missing key, a bad id and a page past the ceiling", () => {
+    expect(pdfScanRenderSchema.safeParse({ ...scan, key: "" }).success).toBe(
+      false,
+    );
+    expect(
+      pdfScanRenderSchema.safeParse({ ...scan, entryId: "has-hyphen" }).success,
+    ).toBe(false);
+    expect(
+      pdfScanRenderSchema.safeParse({
+        ...scan,
+        page: MAX_PDF_IMPORT_PAGES + 1,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("pdfImportAnalyzeSchema — scanned page renders", () => {
+  const scan = (page: number) => ({
+    entryId: `scan${String(page).padStart(6, "0")}`,
+    page,
+    key: `staging/user/cat/job/scan${String(page).padStart(6, "0")}.jpg`,
+    width: 1600,
+    height: 1200,
+  });
+
+  it("defaults the scanned renders to an empty list", () => {
+    expect(
+      pdfImportAnalyzeSchema.parse({ transcript: "--- page 1 ---\nA work" })
+        .scannedPageRenders,
+    ).toEqual([]);
+  });
+
+  it("admits one render per page and refuses a page past the ceiling", () => {
+    const atCap = Array.from({ length: MAX_PDF_IMPORT_PAGES }, (_, index) =>
+      scan(index + 1),
+    );
+    expect(
+      pdfImportAnalyzeSchema.safeParse({
+        transcript: "--- page 1 ---\nA work",
+        scannedPageRenders: atCap,
+      }).success,
+    ).toBe(true);
+    expect(
+      pdfImportAnalyzeSchema.safeParse({
+        transcript: "--- page 1 ---\nA work",
+        scannedPageRenders: [...atCap, scan(MAX_PDF_IMPORT_PAGES + 1)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses a scan that reuses a candidate's entry id", () => {
+    expect(
+      pdfImportAnalyzeSchema.safeParse({
+        transcript: "--- page 1 ---\nA work",
+        candidates: [candidate],
+        scannedPageRenders: [{ ...scan(1), entryId: candidate.entryId }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("pdfImportReadSchema", () => {
   it("parses a job document with absent optional facts as absent keys", () => {
     const parsed = pdfImportReadSchema.parse({
@@ -265,6 +340,35 @@ describe("pdfImportReadSchema", () => {
     expect(parsed.result).toBeUndefined();
     expect(parsed.confirmProgress).toBeUndefined();
     expect(parsed.importedAt).toBeUndefined();
+    expect(parsed.scans).toEqual([]);
+  });
+
+  it("keeps scanned renders out of the candidate list", () => {
+    const parsed = pdfImportReadSchema.parse({
+      id: "job0000001",
+      catalogueId: "cat0000001",
+      fileName: "catalogue.pdf",
+      pageCount: 2,
+      status: "ready",
+      chunks: [{ index: 0, fromPage: 1, toPage: 2, status: "succeeded" }],
+      candidates: [candidate],
+      scans: [
+        {
+          entryId: "scan000001",
+          page: 2,
+          key: "staging/user/cat/job/scan000001.jpg",
+          width: 1600,
+          height: 1200,
+        },
+      ],
+      createdAt: { seconds: 1, nanoseconds: 0 },
+      updatedAt: { seconds: 2, nanoseconds: 0 },
+      expiresAt: { seconds: 3, nanoseconds: 0 },
+    });
+    expect(parsed.candidates.map((entry) => entry.entryId)).toEqual([
+      candidate.entryId,
+    ]);
+    expect(parsed.scans.map((scan) => scan.entryId)).toEqual(["scan000001"]);
   });
 });
 

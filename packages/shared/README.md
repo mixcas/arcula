@@ -26,8 +26,8 @@ name, never a subpath:
   `catalogueUnlockSchema` for the unlock route's guess — `connection` (the
   consent request, the consent result and the account's Connections read),
   `invitation` (create, summary, preview), `document`, `media`, `pdfImport`
-  (the job read and status, the chunk and candidate metadata, the fixed
-  fourteen-field model output and the confirm payload), `user`.
+  (the job read and status, the chunk, candidate and scanned-page metadata,
+  the fixed fourteen-field model output and the confirm payload), `user`.
 - `caps.ts` — the per-file size caps and the accepted-type maps, including
   the PDF import's 350 MB / 150-page / 300-candidate / 20-analyses ceilings.
 - `brand.ts` — `PRODUCT_NAME`, the product's name as a person reads it
