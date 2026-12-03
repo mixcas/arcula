@@ -239,13 +239,29 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   (the workspace's, then `infra/cdk`'s), which is what `bun run check` needs.
   Stop a worktree's API before removing the worktree: `sh scripts/stack-down.sh
 api` finds it by port.
-- **SeaweedFS must advertise an address that still exists.**
-  `scripts/stack-up.sh` pins it to loopback, so a DHCP change cannot break a
-  stack that script started; a `weed server` started before the pin, or by hand,
-  advertises the address the machine had at the time, and its own replication
-  then dials a host that may no longer exist. Storage tests answer `500` or time
-  out with nothing pointing at the cause. Restart it: `pkill -f "weed server"`,
-  then `sh scripts/stack-up.sh s3`.
+- **SeaweedFS readiness proves a write.** `scripts/stack-up.sh` keeps the
+  S3-root check only as a fast pre-check, then puts a scratch object under
+  `_readiness/` through `apps/api/src/storage.ts` — the API's own endpoint,
+  bucket, credentials, region and path-style settings — reads the bytes back,
+  compares them and deletes the key. The key is unique to one run and is
+  deleted after a successful or failed write or read; a delete that itself
+  fails is also a readiness failure, because the scratch object may remain. A
+  gateway that answers `GET /` but cannot serve object I/O
+  (no writable volume, an advertised address that no longer exists, or a lost
+  `s3.leader` lock) exits the script non-zero before a suite starts, instead of
+  the first API run reporting a wall of storage timeouts. The failure names the
+  endpoint and bucket, prints the tail of `$STACK_STATE/logs/seaweedfs.log`
+  when the checkout has one, and ends with the restart recipe below; the
+  external CI stack, which has no such log, points at its compose service
+  instead. The probe cannot prevent the gateway losing its leader lock
+  mid-suite, which is out of scope.
+- **A stale advertised address is one cause, not the only one.**
+  `scripts/stack-up.sh` pins SeaweedFS to loopback, so a DHCP change cannot
+  break a stack that script started; a `weed server` started before the pin, or
+  by hand, advertises the address the machine had at the time, and its own
+  replication then dials a host that may no longer exist. Storage tests answer
+  `500` or time out with nothing pointing at the cause. Restart it:
+  `pkill -f "weed server"`, then `sh scripts/stack-up.sh s3`.
 - **The remote-image fixture generates its own certificate.** The suite's
   `beforeAll` runs the system `openssl` once to write a self-signed certificate
   to a temp directory. The fixture trusts it only by passing it as `ca` to the
