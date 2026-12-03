@@ -452,19 +452,25 @@ const openPhotoManager = async (rowId: string): Promise<HTMLElement> => {
 };
 
 /**
- * Mantine menus render in a portal; the modal's focus trap marks anything
- * outside it hidden, so the items are searched including hidden nodes and
- * matched by their visible text.
+ * The move target is a searchable Select. Its dropdown renders in a portal and
+ * the modal's focus trap marks it hidden, so the option is searched including
+ * hidden nodes and matched by its visible title.
  */
-const chooseMenuItem = async (name: string): Promise<void> => {
-  const item = await waitFor(() => {
-    const found = screen
-      .queryAllByRole("menuitem", { hidden: true })
-      .find((entry) => entry.textContent === name);
-    if (found === undefined) throw new Error(`No menu item "${name}"`);
-    return found;
+const chooseMoveTarget = async (
+  scope: HTMLElement,
+  photoName: string,
+  title: string,
+): Promise<void> => {
+  const select = within(scope).getByRole("combobox", {
+    name: `Move ${photoName} to an artwork`,
   });
-  await userEvent.click(item);
+  await userEvent.click(select);
+  await userEvent.type(select, title);
+  const option = await screen.findByRole("option", {
+    name: title,
+    hidden: true,
+  });
+  await userEvent.click(option);
 };
 
 beforeEach(() => {
@@ -747,12 +753,7 @@ describe("scanned pages", () => {
       )}`,
     );
 
-    await userEvent.click(
-      within(tray).getByRole("button", {
-        name: "Move Page 4 scan to an artwork",
-      }),
-    );
-    await chooseMenuItem("Study in Red");
+    await chooseMoveTarget(tray, "Page 4 scan", "Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-scan1")).toBeInTheDocument();
@@ -1133,12 +1134,7 @@ describe("the review photos", () => {
     await renderJob(readyPhotoJob([photoRow("row-0", [])], [c1]));
 
     const tray = await openTray();
-    await userEvent.click(
-      within(tray).getByRole("button", {
-        name: "Move Photo c1 to an artwork",
-      }),
-    );
-    await chooseMenuItem("Study in Red");
+    await chooseMoveTarget(tray, "Photo c1", "Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-c1")).toBeInTheDocument();
@@ -1167,12 +1163,7 @@ describe("the review photos", () => {
     );
 
     const manager = await openPhotoManager("row-0");
-    await userEvent.click(
-      within(manager).getByRole("button", {
-        name: "Move Photo c1 to another artwork",
-      }),
-    );
-    await chooseMenuItem("Move to Blue Nude");
+    await chooseMoveTarget(manager, "Photo c1", "Blue Nude");
 
     expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
       "0 of 10",
@@ -1236,12 +1227,7 @@ describe("the review photos", () => {
     );
 
     const tray = await openTray();
-    await userEvent.click(
-      within(tray).getByRole("button", {
-        name: "Move Photo extra to an artwork",
-      }),
-    );
-    await chooseMenuItem("Study in Red");
+    await chooseMoveTarget(tray, "Photo extra", "Study in Red");
 
     expect(
       await screen.findByText(/already has 10 photos/),
@@ -1693,12 +1679,7 @@ describe("reloading a review", () => {
     );
 
     const tray = await openTray();
-    await userEvent.click(
-      within(tray).getByRole("button", {
-        name: "Move Photo c1 to an artwork",
-      }),
-    );
-    await chooseMenuItem("Study in Blue");
+    await chooseMoveTarget(tray, "Photo c1", "Study in Blue");
 
     await waitFor(() =>
       expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.photos).toEqual([

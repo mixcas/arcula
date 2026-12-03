@@ -4,21 +4,16 @@ import {
   Badge,
   Divider,
   Group,
-  Menu,
   Modal,
   Stack,
   Text,
   Tooltip,
 } from "@mantine/core";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconArrowsExchange,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconTrash } from "@tabler/icons-react";
 import { MAX_ARTWORK_PHOTOS } from "@arcula/shared";
 import type { PdfReviewPhoto } from "../pdfRowModel";
 import CandidateThumbnail from "./CandidateThumbnail";
+import MovePhotoSelect from "./MovePhotoSelect";
 
 interface PhotoManagerModalProps {
   opened: boolean;
@@ -56,10 +51,6 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
     row === null
       ? "this artwork"
       : (rowLabels.get(row.rowId) ?? "this artwork");
-  const otherRows = [...rowLabels.entries()].filter(
-    ([rowId]) => rowId !== row?.rowId,
-  );
-
   return (
     <Modal
       opened={opened}
@@ -135,32 +126,12 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
                         <IconArrowDown size={16} />
                       </ActionIcon>
                     </Tooltip>
-                    <Menu position="bottom-end" withinPortal>
-                      <Menu.Target>
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label={`Move ${name} to another artwork`}
-                        >
-                          <IconArrowsExchange size={16} />
-                        </ActionIcon>
-                      </Menu.Target>
-                      <Menu.Dropdown>
-                        {otherRows.length === 0 ? (
-                          <Menu.Item disabled>
-                            No other rows in this import
-                          </Menu.Item>
-                        ) : (
-                          otherRows.map(([rowId, label]) => (
-                            <Menu.Item
-                              key={rowId}
-                              onClick={() => onMoveToRow(entryId, rowId)}
-                            >
-                              Move to {label}
-                            </Menu.Item>
-                          ))
-                        )}
-                      </Menu.Dropdown>
-                    </Menu>
+                    <MovePhotoSelect
+                      photoName={name}
+                      rowLabels={rowLabels}
+                      currentRowId={row?.rowId}
+                      onMove={(rowId) => onMoveToRow(entryId, rowId)}
+                    />
                     <Tooltip label="Remove from this artwork">
                       <ActionIcon
                         variant="subtle"

@@ -1,22 +1,17 @@
 import React from "react";
 import {
   Badge,
-  Button,
   Divider,
   Group,
-  Menu,
   Modal,
   ScrollArea,
   Stack,
   Text,
 } from "@mantine/core";
-import {
-  IconArrowsExchange,
-  IconPhotoOff,
-  IconPhotoPlus,
-} from "@tabler/icons-react";
+import { IconPhotoOff } from "@tabler/icons-react";
 import type { PdfReviewPhoto } from "../pdfRowModel";
 import CandidateThumbnail from "./CandidateThumbnail";
+import MovePhotoSelect from "./MovePhotoSelect";
 
 interface CandidateTrayProps {
   opened: boolean;
@@ -46,8 +41,6 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
   rowLabels,
   onMoveToRow,
 }) => {
-  const rows = [...rowLabels.entries()];
-
   return (
     <Modal
       opened={opened}
@@ -107,35 +100,12 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
                         </Group>
                       </Stack>
                     </Group>
-                    <Menu position="bottom-end" withinPortal>
-                      <Menu.Target>
-                        <Button
-                          variant="default"
-                          size="compact-sm"
-                          leftSection={<IconArrowsExchange size={16} />}
-                          aria-label={`Move ${photo.name} to an artwork`}
-                        >
-                          Move
-                        </Button>
-                      </Menu.Target>
-                      <Menu.Dropdown>
-                        {rows.length === 0 ? (
-                          <Menu.Item disabled>
-                            Add a row before assigning photos
-                          </Menu.Item>
-                        ) : (
-                          rows.map(([rowId, label]) => (
-                            <Menu.Item
-                              key={rowId}
-                              leftSection={<IconPhotoPlus size={16} />}
-                              onClick={() => onMoveToRow(photo.entryId, rowId)}
-                            >
-                              {label}
-                            </Menu.Item>
-                          ))
-                        )}
-                      </Menu.Dropdown>
-                    </Menu>
+                    <MovePhotoSelect
+                      photoName={photo.name}
+                      rowLabels={rowLabels}
+                      onMove={(rowId) => onMoveToRow(photo.entryId, rowId)}
+                      emptyLabel="Add a row before assigning photos"
+                    />
                   </Group>
                 </React.Fragment>
               ))}
