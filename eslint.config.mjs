@@ -112,6 +112,31 @@ export default tseslint.config(
     },
   },
 
+  // Every bar in the web app goes through the shared Progress wrapper, which
+  // holds the drawn width at a 10% floor, a 100% cap and a finite-value guard.
+  // Mantine's own Progress draws nothing at 0, which reads like a stalled bar,
+  // so a direct import is banned everywhere in the web source but the wrapper.
+  {
+    name: "web/no-direct-mantine-progress",
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/components/Progress.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@mantine/core",
+              importNames: ["Progress"],
+              message:
+                'Import Progress from "@/components/Progress" instead of "@mantine/core": the wrapper keeps every bar at the 10% floor so a started job never draws an empty track.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Prettier LAST so it wins any rule conflict with @typescript-eslint stylistic.
   prettierRecommended,
 );
