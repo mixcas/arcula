@@ -1,0 +1,313 @@
+// The PDF import's shared contract, pure (tier 1).
+//
+// These are the caps and the request/read/model schemas the browser and the
+// API both compile against. The load-bearing boundaries are the page and
+// candidate ceilings (a job past either would read or store more than the
+// product promises), the model's strict field set (an invented key has to
+// fail so the worker's repair retry can correct it), the acquisition-date
+// format (the model contract is strict, unlike the CSV normaliser), and the
+// move-only photo rule (one staged candidate may not land on two works).
+
+import { describe, expect, it } from "vitest";
+import {
+  DAILY_PDF_IMPORT_ANALYSES,
+  MAX_PDF_IMPORT_BYTES,
+  MAX_PDF_IMPORT_CANDIDATES,
+  MAX_PDF_IMPORT_PAGES,
+  MIN_PDF_CANDIDATE_PX,
+  MAX_ARTWORK_PHOTOS,
+  pdfChunkSchema,
+  pdfImportAnalyzeSchema,
+  pdfImportConfirmSchema,
+  pdfImportCreateSchema,
+  pdfImportReadSchema,
+  pdfImportStatusSchema,
+  pdfModelOutputSchema,
+} from "../src";
+
+const candidate = {
+  entryId: "cand000001",
+  name: "plate.jpg",
+  page: 1,
+  bounds: { x: 10, y: 20, width: 300, height: 200 },
+  width: 1200,
+  height: 800,
+  fullPage: false,
+};
+
+describe("the PDF import caps", () => {
+  it("pins the product's five ceilings", () => {
+    // Literals, not re-derivations: these numbers are product decisions the
+    // browser and the API both quote, and a silent edit to one is a promise
+    // broken in two places at once.
+    expect(MAX_PDF_IMPORT_BYTES).toBe(350 * 1024 * 1024);
+    expect(MAX_PDF_IMPORT_PAGES).toBe(150);
+    expect(MAX_PDF_IMPORT_CANDIDATES).toBe(300);
+    expect(MIN_PDF_CANDIDATE_PX).toBe(160);
+    expect(DAILY_PDF_IMPORT_ANALYSES).toBe(20);
+  });
+});
+
+describe("pdfImportCreateSchema — POST …/import/pdf", () => {
+  it("admits the page ceiling exactly and refuses one page more", () => {
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: MAX_PDF_IMPORT_PAGES,
+      }).success,
+    ).toBe(true);
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: MAX_PDF_IMPORT_PAGES + 1,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses a zero-page PDF and a blank filename", () => {
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "   ",
+        pageCount: 1,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("admits the candidate ceiling exactly and refuses one more", () => {
+    const atCap = Array.from(
+      { length: MAX_PDF_IMPORT_CANDIDATES },
+      (_, index) => ({
+        ...candidate,
+        entryId: `cand${String(index).padStart(6, "0")}`,
+      }),
+    );
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: 1,
+        candidates: atCap,
+      }).success,
+    ).toBe(true);
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: 1,
+        candidates: [...atCap, { ...candidate, entryId: "oneTooMany" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("is strict: an unknown key is a validation error", () => {
+    expect(
+      pdfImportCreateSchema.safeParse({
+        fileName: "catalogue.pdf",
+        pageCount: 1,
+        sourcePdf: "never uploaded",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("pdfImportAnalyzeSchema — POST …/analyze", () => {
+  it("requires a transcript and caps the candidate list", () => {
+    expect(pdfImportAnalyzeSchema.safeParse({ transcript: "" }).success).toBe(
+      false,
+    );
+    expect(
+      pdfImportAnalyzeSchema.safeParse({
+        transcript: "--- page 1 ---\nA work",
+        candidates: Array.from(
+          { length: MAX_PDF_IMPORT_CANDIDATES + 1 },
+          (_, index) => ({
+            ...candidate,
+            entryId: `cand${String(index).padStart(6, "0")}`,
+          }),
+        ),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("pdfModelOutputSchema — the fixed extraction contract", () => {
+  it("accepts the fourteen fields plus sourcePages", () => {
+    expect(
+      pdfModelOutputSchema.parse({
+        artworks: [
+          {
+            artistName: "Ana Ruiz",
+            title: "Study in Red",
+            serie: "Rojo",
+            editions: "3/10",
+            condition: "Good, minor foxing",
+            dateOfCreation: "circa 1950",
+            medium: "Oil on canvas",
+            dimensions: "50 × 40 cm",
+            acquisitionDate: "2024-05-06",
+            acquisitionPrice: "€1,200",
+            currentValue: "€2,000",
+            placeOfOrigin: "Madrid",
+            provenance: "Private collection",
+            notes: "Signed lower right",
+            sourcePages: [1, 2],
+          },
+        ],
+      }).artworks,
+    ).toHaveLength(1);
+  });
+
+  it("admits an empty artwork: every key is optional", () => {
+    expect(
+      pdfModelOutputSchema.parse({ artworks: [{}] }).artworks,
+    ).toHaveLength(1);
+  });
+
+  it("refuses an invented key so the repair retry can correct it", () => {
+    expect(
+      pdfModelOutputSchema.safeParse({
+        artworks: [{ title: "Study", artistBio: "invented" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses null, blank and non-date acquisition values", () => {
+    for (const acquisitionDate of [
+      null,
+      "",
+      "2024",
+      "06/05/2024",
+      "2024-02-30",
+    ]) {
+      expect(
+        pdfModelOutputSchema.safeParse({
+          artworks: [{ title: "Study", acquisitionDate }],
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("accepts an omitted acquisitionDate and a valid ISO day", () => {
+    expect(
+      pdfModelOutputSchema.safeParse({ artworks: [{ title: "Study" }] })
+        .success,
+    ).toBe(true);
+    expect(
+      pdfModelOutputSchema.safeParse({
+        artworks: [{ title: "Study", acquisitionDate: "2024-05-06" }],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("refuses a source page below the 1-based floor", () => {
+    expect(
+      pdfModelOutputSchema.safeParse({
+        artworks: [{ title: "Study", sourcePages: [0] }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("the chunk and job statuses", () => {
+  it("names the three chunk states and refuses an unknown one", () => {
+    expect(
+      pdfChunkSchema.parse({
+        index: 0,
+        fromPage: 1,
+        toPage: 20,
+        status: "pending",
+      }).status,
+    ).toBe("pending");
+    expect(
+      pdfChunkSchema.safeParse({
+        index: 0,
+        fromPage: 1,
+        toPage: 20,
+        status: "running",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("names the seven lifecycle values and refuses an unknown one", () => {
+    for (const status of [
+      "uploading",
+      "analyzing",
+      "ready",
+      "confirming",
+      "imported",
+      "failed",
+      "discarded",
+    ]) {
+      expect(pdfImportStatusSchema.safeParse(status).success).toBe(true);
+    }
+    expect(pdfImportStatusSchema.safeParse("done").success).toBe(false);
+  });
+});
+
+describe("pdfImportReadSchema", () => {
+  it("parses a job document with absent optional facts as absent keys", () => {
+    const parsed = pdfImportReadSchema.parse({
+      id: "job0000001",
+      catalogueId: "cat0000001",
+      fileName: "catalogue.pdf",
+      pageCount: 2,
+      status: "ready",
+      chunks: [{ index: 0, fromPage: 1, toPage: 2, status: "succeeded" }],
+      candidates: [],
+      createdAt: { seconds: 1, nanoseconds: 0 },
+      updatedAt: { seconds: 2, nanoseconds: 0 },
+      expiresAt: { seconds: 3, nanoseconds: 0 },
+    });
+    expect(parsed.result).toBeUndefined();
+    expect(parsed.confirmProgress).toBeUndefined();
+    expect(parsed.importedAt).toBeUndefined();
+  });
+});
+
+describe("pdfImportConfirmSchema — POST …/confirm", () => {
+  const row = (rowId: string, entryIds: string[] = []) => ({
+    rowId,
+    title: "Study",
+    artistName: "Ana Ruiz",
+    photos: entryIds.map((entryId) => ({ entryId })),
+  });
+
+  it("validates each row against the same artwork schema as every save", () => {
+    expect(
+      pdfImportConfirmSchema.safeParse({ rows: [row("r1")] }).success,
+    ).toBe(true);
+    expect(
+      pdfImportConfirmSchema.safeParse({
+        rows: [{ ...row("r1"), title: "" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses the same staged photo on two rows", () => {
+    expect(
+      pdfImportConfirmSchema.safeParse({
+        rows: [row("r1", ["cand000001"]), row("r2", ["cand000001"])],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses more photos on one row than an artwork may hold", () => {
+    const tooMany = Array.from(
+      { length: MAX_ARTWORK_PHOTOS + 1 },
+      (_, index) => `cand${String(index).padStart(6, "0")}`,
+    );
+    expect(
+      pdfImportConfirmSchema.safeParse({
+        rows: [row("r1", tooMany)],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses an empty batch", () => {
+    expect(pdfImportConfirmSchema.safeParse({ rows: [] }).success).toBe(false);
+  });
+});
