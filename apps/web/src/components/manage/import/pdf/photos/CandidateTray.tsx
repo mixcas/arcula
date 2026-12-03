@@ -130,7 +130,7 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
                               leftSection={<IconPhotoPlus size={16} />}
                               onClick={() => onMoveToRow(photo.entryId, rowId)}
                             >
-                              Move to {label}
+                              {label}
                             </Menu.Item>
                           ))
                         )}

@@ -753,7 +753,7 @@ describe("scanned pages", () => {
         name: "Move Page 4 scan to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Study in Red");
+    await chooseMenuItem("Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-scan1")).toBeInTheDocument();
@@ -1116,7 +1116,7 @@ describe("the review photos", () => {
         name: "Move Photo c1 to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Study in Red");
+    await chooseMenuItem("Study in Red");
 
     const cell = screen.getByTestId("photos-cell-row-0");
     expect(within(cell).getByTestId("photo-c1")).toBeInTheDocument();
@@ -1219,7 +1219,7 @@ describe("the review photos", () => {
         name: "Move Photo extra to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Study in Red");
+    await chooseMenuItem("Study in Red");
 
     expect(
       await screen.findByText(/already has 10 photos/),
@@ -1629,7 +1629,7 @@ describe("reloading a review", () => {
         name: "Move Photo c1 to an artwork",
       }),
     );
-    await chooseMenuItem("Move to Study in Blue");
+    await chooseMenuItem("Study in Blue");
 
     await waitFor(() =>
       expect(readReviewState(CATALOGUE_ID, JOB_ID)?.rows[0]?.photos).toEqual([
