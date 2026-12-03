@@ -847,6 +847,44 @@ describe("the batch presign", () => {
 });
 
 describe("scanned pages", () => {
+  it("reads a fully scanned document with an empty transcript", async () => {
+    const owner = await freshUser("pdf-scan-no-text");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId, 1);
+    const scanEntry = `scan${uuid().slice(0, 10)}`;
+    const render = await makeJpeg(1600, 1200, { r: 90, g: 60, b: 30 });
+    const key = await stageRender(
+      owner,
+      catalogueId,
+      created.id,
+      scanEntry,
+      render,
+    );
+
+    modelResponses = [
+      modelRow({
+        title: "Only an image",
+        artistName: "Ana Ruiz",
+        sourcePages: [1],
+      }),
+    ];
+    const analyzed = await analyze(owner, catalogueId, created.id, {
+      transcript: "",
+      candidates: [],
+      scannedPages: [1],
+      scannedPageRenders: [
+        { entryId: scanEntry, page: 1, key, width: 1600, height: 1200 },
+      ],
+    });
+    expect(analyzed.status).toBe(202);
+
+    const ready = await waitForJob(owner, catalogueId, created.id, "ready");
+    expect(ready.result?.rows[0].values.title).toBe("Only an image");
+    expect(userImages(calls[0])).toEqual([
+      `data:image/jpeg;base64,${Buffer.from(render).toString("base64")}`,
+    ]);
+  });
+
   it("reads a textless page as vision input and never auto-assigns it", async () => {
     const owner = await freshUser("pdf-scan-vision");
     const catalogueId = await makeCatalogue(owner.userId);
