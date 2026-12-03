@@ -1,14 +1,7 @@
 import React from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Group,
-  Progress,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Card, Group, Stack, Text } from "@mantine/core";
 import type { PdfImportRead } from "@arcula/shared";
+import Progress from "@/components/Progress";
 
 export type PdfReadPhase =
   "extracting" | "creating" | "uploading" | "analyzing" | "error";

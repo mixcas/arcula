@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Button, Card, Group, Progress, Text } from "@mantine/core";
+import { Alert, Button, Card, Group, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import {
   IMPORT_FIELD_BY_KEY,
@@ -13,6 +13,7 @@ import {
   type PdfConfirmProgress,
   type PdfImportRead,
 } from "@arcula/shared";
+import Progress from "@/components/Progress";
 import { pdfImportService } from "@/services/pdfImportService";
 import {
   isPdfRowImportable,
