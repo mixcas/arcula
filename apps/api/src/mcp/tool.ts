@@ -30,6 +30,43 @@ export interface ToolDefinition<S extends z.ZodObject = z.ZodObject> {
 export type AnyToolDefinition = ToolDefinition;
 
 /**
+ * A tool's answer that carries image bytes, with a caption: the per-request
+ * transport turns it into an image content block and a text block beside it.
+ *
+ * It is the seam's own vocabulary, not MCP's: a tool returns bytes and a
+ * content type, the dispatcher and the tool schema stay image-agnostic, and
+ * only `server.ts` knows how the protocol spells an image. The bytes are
+ * base64 because that is the form a JSON result can carry — the transport
+ * would encode them anyway, but doing it here keeps the seam a plain value a
+ * test can assert.
+ */
+export interface ImageResult {
+  kind: "image";
+  /** The image bytes, base64-encoded. */
+  data: string;
+  /** The bytes' media type, e.g. `image/webp`. */
+  mimeType: string;
+  /** What the agent is looking at, so the picture is not context-free. */
+  caption: string;
+}
+
+/**
+ * Whether a tool's answer is an image. Checks the payload too, so an ordinary
+ * record that happens to carry `kind: "image"` at its top level cannot be
+ * mistaken for one.
+ */
+export const isImageResult = (value: unknown): value is ImageResult => {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<ImageResult>;
+  return (
+    candidate.kind === "image" &&
+    typeof candidate.data === "string" &&
+    typeof candidate.mimeType === "string" &&
+    typeof candidate.caption === "string"
+  );
+};
+
+/**
  * Declare a tool so its `call` sees the schema's own argument type.
  *
  * The one cast is here: a `ToolDefinition` whose arguments are narrower than

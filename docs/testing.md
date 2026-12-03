@@ -141,9 +141,11 @@ anchors, fenced code blocks, globs and placeholders, and unanchored shorthand �
 a bare name or a directory like `routes/` or `src/App.tsx` — so a stale path
 written without an anchor is still a review call.
 
-The `knip` config carries no `ignore` entries. It excludes two rules — `types`,
-because a component's prop type is API even when knip cannot tell it from a dead
-one, and `enumMembers`, which are read through their enum — and it keeps
+The `knip` config carries no `ignore` entries. Its one `ignoreBinaries` entry
+names the system `openssl` the local HTTPS fixture invokes: a binary allowlist,
+not a suppressed finding. It excludes two rules — `types`, because a
+component's prop type is API even when knip cannot tell it from a dead one, and
+`enumMembers`, which are read through their enum — and it keeps
 `scripts/lambda-smoke.mjs` out of the in-repo project because the file is
 analysed inside the staged Lambda package it is copied into. A suppression
 carries a written reason in the config and is not added silently.
@@ -244,3 +246,9 @@ api` finds it by port.
   then dials a host that may no longer exist. Storage tests answer `500` or time
   out with nothing pointing at the cause. Restart it: `pkill -f "weed server"`,
   then `sh scripts/stack-up.sh s3`.
+- **The remote-image fixture generates its own certificate.** The suite's
+  `beforeAll` runs the system `openssl` once to write a self-signed certificate
+  to a temp directory. The fixture trusts it only by passing it as `ca` to the
+  request — never by changing the process store — and injects the address
+  resolver so its loopback server can be served while the real verdict stays
+  the production one. Production never sees the injection.

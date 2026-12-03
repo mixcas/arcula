@@ -49,6 +49,12 @@ JPEG — is refused by the existing decode-failure path as the validation error
 the pixel backstop are independent: one bounds the transfer and the stored
 object, the other bounds what the decoder will allocate.
 
+**Amended by [ADR-0019](0019-agents-attach-photos-by-reference-and-read-them-back.md).**
+The agent photo work adds an explicit 50 MP decoded-pixel ceiling on every image
+path, with its own `validation` message. This record's rejection of an explicit
+megapixel ceiling applied to the 25 MiB change alone; the byte ceiling and the
+ten-minute target here stand.
+
 **Nothing else moves.** Variant geometry, encoder quality, the document image
 subset, the staging key algebra, promotion, the media proxy's read
 authorization and the staging lifecycle rule are untouched. There is no schema
@@ -66,11 +72,13 @@ revalidated or moved.
   minutes; multipart adds a part plan, one URL per part and bookkeeping to
   resume or abort, for a lane that already degrades to a fresh retry. It is the
   right answer when the caps grow, not before.
-- **An explicit megapixel ceiling in this change.** Rejected. It would add a
-  second policy and a second message beside the byte ceiling; Sharp's default
-  already refuses an over-large pixel count through the existing decode failure,
-  and the product reports that honestly. If the default proves to matter, a
-  follow-up can give it its own message.
+- **An explicit megapixel ceiling in this change.** Rejected for this change;
+  later added by
+  [ADR-0019](0019-agents-attach-photos-by-reference-and-read-them-back.md). It
+  would have added a second policy and a second message beside the byte
+  ceiling; Sharp's default already refuses an over-large pixel count through the
+  existing decode failure. The agent media work found the default too loose for
+  a bound a synchronous function should name.
 - **Keep unequal ceilings** — raise the photo cap partway, or raise the document
   cap above it again. Rejected. Two numbers can drift, and the product offers no
   reason a picture and a scan beside it should differ; the member experiences

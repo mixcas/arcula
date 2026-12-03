@@ -921,7 +921,11 @@ guard its claims; the guard proves the Connection (below) and passes
 `authInfo.extra.sub` to a per-request server. `dispatcher.ts` has no MCP type in
 its signature: it parses the arguments through the tool's Zod schema, calls the
 same module a route calls, and throws the app's `ApiError`, which the transport
-answers as an MCP error result whose text is `code: message`.
+answers as an MCP error result whose text is `code: message`. One success path
+is not JSON: a tool may return a neutral image result — bytes, a media type and
+a caption — and the per-request transport turns it into an image content block
+with the caption beside it; the dispatcher, the tool schema and the registry
+stay image-agnostic.
 
 ### The Connection
 
@@ -951,7 +955,7 @@ acted", one Revoke — while different clients are separate rows. Per-install
 listing and revocation would need an install identity the protocol does not
 supply here, so it is not implemented.
 
-### The nine tools
+### The thirteen tools
 
 The names are the contract; the descriptions are prompt text and are reviewed
 like UI copy. Every write asks the member verdict (the owner and every
@@ -959,17 +963,34 @@ Collaborator may write, exactly as in the app), and every read calls the module
 its route calls, so there is one authorization verdict and one place where "a
 visitor sees published works only" is true.
 
-| Tool               | Arguments                                                          | Answers                                                        |
-| ------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------- |
-| `list_catalogues`  | —                                                                  | the caller's owned and shared Catalogues, with their role      |
-| `get_catalogue`    | `catalogueId`                                                      | one Catalogue: Kind, visibility, role, works counted by status |
-| `create_catalogue` | `name`, `kind`, `description?`, `isPublic?`                        | the new Catalogue                                              |
-| `update_catalogue` | `catalogueId`, `name?`, `description?`, `isPublic?`                | the Catalogue as written                                       |
-| `search_artworks`  | `catalogueId`, `filters?`, `sort?`, `limit?`, `offset?`, `facets?` | a page of work summaries, the match count and any facets       |
-| `get_artwork`      | `catalogueId`, `artworkId`                                         | one work, the full record with photos, documents and Variants  |
-| `create_artwork`   | `catalogueId`, the Add form's fields                               | the new work                                                   |
-| `update_artwork`   | `catalogueId`, `artworkId`, the fields to change                   | the work as written                                            |
-| `import_artworks`  | `catalogueId`, `rows[]`, `status?` (default `draft`)               | `{ inserted, rejected }`                                       |
+| Tool                    | Arguments                                                          | Answers                                                                       |
+| ----------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `list_catalogues`       | —                                                                  | the caller's owned and shared Catalogues, with their role                     |
+| `get_catalogue`         | `catalogueId`                                                      | one Catalogue: Kind, visibility, role, works counted by status                |
+| `create_catalogue`      | `name`, `kind`, `description?`, `isPublic?`                        | the new Catalogue                                                             |
+| `update_catalogue`      | `catalogueId`, `name?`, `description?`, `isPublic?`                | the Catalogue as written                                                      |
+| `search_artworks`       | `catalogueId`, `filters?`, `sort?`, `limit?`, `offset?`, `facets?` | a page of work summaries, the match count and any facets                      |
+| `get_artwork`           | `catalogueId`, `artworkId`                                         | one work, the full record with photos, documents and Variants                 |
+| `create_artwork`        | `catalogueId`, the Add form's fields                               | the new work                                                                  |
+| `update_artwork`        | `catalogueId`, `artworkId`, the fields to change                   | the work as written                                                           |
+| `start_photo_upload`    | `catalogueId`, `artworkId`, `contentType`, `size`                  | a presigned `PUT` target, its entry id and its expiry                         |
+| `complete_photo_upload` | `catalogueId`, `artworkId`, `entryId`, `name?`                     | the work as it now reads, with the new photo appended last                    |
+| `add_photo_from_url`    | `catalogueId`, `artworkId`, `url`, `name?`                         | the work as it now reads, with the fetched photo appended last                |
+| `get_artwork_photo`     | `catalogueId`, `artworkId`, `entryId?`                             | one photo as an image content block with a caption, first by order by default |
+| `import_artworks`       | `catalogueId`, `rows[]`, `status?` (default `draft`)               | `{ inserted, rejected }`                                                      |
+
+The four photo tools attach by reference, never by value. `start_photo_upload`
+reserves one presigned `PUT` (the shared 600-second lifetime, only `content-type` signed), the
+agent writes the bytes straight to storage, and `complete_photo_upload`
+validates the stored object, generates its Variants and appends it last; a
+retry on the same work is a no-op and an entry id on another work is refused.
+`add_photo_from_url` takes one direct public `https:` JPEG, PNG or WebP and runs
+the same pipeline, refusing an HTML page, a private or non-`https:` address, a
+fourth redirect, more than 25 MiB, more than ten seconds or more than 50 MP.
+`get_artwork_photo` answers one Variant — `large`, then `medium`, then
+`square_lg`, never the original — under `get_artwork`'s verdict, so the consent
+screen's read label names photos and a Connection can now pull the pixels of a
+private work. There is no remove, reorder or discard tool in this release.
 
 `kind` is **required** on `create_catalogue`: a default is a coin flip the agent
 cannot see, and the Kind is fixed at creation — `update_catalogue` has no such
@@ -987,10 +1008,11 @@ descriptions carry the three rules the schemas cannot:
 - **The free tier owns ten Catalogues**, and a `limit-reached` refusal is
   terminal: it is relayed to the person, never retried.
 
-What is deliberately absent: no media tool (an agent can carry a decision but
-not a file), no delete, no ownership transfer, no invitation and no password.
-The agent reads the PDF or PowerPoint itself and sends rows; Árcula never sees
-the file.
+What is deliberately absent: no destructive or administrative tool — an agent
+cannot remove a photo, delete a Catalogue or an Artwork, transfer ownership,
+change a password or send an invitation. Photos attach by reference only: a
+call carries an id, a declaration or a URL, never image bytes. The agent reads
+the PDF or PowerPoint itself and sends rows; Árcula never sees the file.
 
 ### The search contract
 

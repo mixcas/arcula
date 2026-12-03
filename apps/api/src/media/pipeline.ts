@@ -11,6 +11,7 @@
 
 import sharp from "sharp";
 import type { ImageVariantKey } from "@arcula/shared";
+import { ApiError } from "../errors";
 import {
   IMAGE_VARIANTS,
   coverCrop,
@@ -30,7 +31,32 @@ const WEBP_QUALITY = 95;
 export const WEBP_TYPE = "image/webp";
 
 /**
- * The source's pixel dimensions after EXIF orientation.
+ * The most decoded pixels any one source may occupy: 50 MP.
+ *
+ * The byte cap bounds the file on disk, not what the decoder allocates: a
+ * highly compressible image can fit in well under 10 MB and still decode to
+ * hundreds of megabytes of raw pixels. This is the second, independent cap,
+ * checked before the raw decode so a pixel bomb is refused rather than
+ * allocated.
+ */
+export const MAX_IMAGE_PIXELS = 50_000_000;
+
+/** Whether a width × height decode would exceed the pixel ceiling. */
+export function exceedsPixelCeiling(width: number, height: number): boolean {
+  return width * height > MAX_IMAGE_PIXELS;
+}
+
+/** Refuse a decode above the ceiling as a validation failure on `file`. */
+function assertPixelCeiling(width: number, height: number): void {
+  if (!exceedsPixelCeiling(width, height)) return;
+  throw new ApiError("validation", "The image has too many pixels", {
+    fields: { file: "too many pixels" },
+  });
+}
+
+/**
+ * The source's display dimensions after EXIF orientation, with the pixel
+ * ceiling applied — the one place that shape is written.
  *
  * Phone photos carry a rotation tag rather than rotated pixels, and
  * without applying it a portrait scan uploads sideways and every
@@ -39,9 +65,11 @@ export const WEBP_TYPE = "image/webp";
  * what the camera actually saw.
  *
  * `metadata()` is enough here — no pixel work — and its `autoOrient`
- * field is Sharp's own answer to "what are the display dimensions".
+ * field is Sharp's own answer to "what are the display dimensions". The
+ * ceiling is checked before any raw decode so a pixel bomb is refused rather
+ * than allocated.
  */
-export async function sourceDimensions(
+async function displayDimensions(
   source: Uint8Array,
 ): Promise<{ width: number; height: number }> {
   const meta = await sharp(source).metadata();
@@ -52,7 +80,15 @@ export async function sourceDimensions(
   if (!width || !height) {
     throw new Error("The image could not be decoded.");
   }
+  assertPixelCeiling(width, height);
   return { width, height };
+}
+
+/** The source's pixel dimensions after EXIF orientation. */
+export async function sourceDimensions(
+  source: Uint8Array,
+): Promise<{ width: number; height: number }> {
+  return displayDimensions(source);
 }
 
 /** One decode, orientation applied: the raw pixels everything else encodes from. */
@@ -66,6 +102,11 @@ export interface OrientedSource {
 export async function orientSource(
   source: Uint8Array,
 ): Promise<OrientedSource> {
+  // Metadata first: the ceiling has to refuse a pixel bomb before the raw
+  // decode allocates its width × height × channels buffer, which is the
+  // exhaustion the cap exists to prevent.
+  await displayDimensions(source);
+
   const { data, info } = await sharp(source)
     // No argument: apply the EXIF orientation tag and strip it,
     // before any resize or crop.
