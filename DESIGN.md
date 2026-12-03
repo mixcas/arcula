@@ -1175,9 +1175,15 @@ colon-form ARN from the stack name rather than `grantInvoke(fn)`, which would
 form a CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
 (default `openai/gpt-5-nano`) reach the function through the deploy scripts.
 
-Scanned-page vision, targeted retry, the active/resume and discard routes, and
-the web review photo column and tray are the remaining slices of the same
-feature.
+Review shows the linker's assignments in a **Photos** column: up to ten in
+order, the first as primary, with drag or button reordering, removal back to
+the tray, and move-only reassignment between rows. Everything else waits in the
+unassigned tray filtered by page. No action copies or re-uploads an object —
+the confirm payload carries entry ids and the worker promotes the staged
+originals. One candidate on two rows, or a row over ten, blocks Confirm; a
+failed move past the cap is refused with a notice and changes nothing.
+Scanned-page vision, targeted retry, and the active/resume and discard routes
+are the remaining slices of the same feature.
 
 ## The frontend
 

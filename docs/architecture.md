@@ -331,9 +331,14 @@ list for image placements through the transformation matrix, and
 dedupe with every occurrence page, the 85% full-page flag, the 300 cap and the
 JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pdfRowModel.ts`
 attaches live validation with the CSV pipeline's own `validateImportRow` while
-keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and
-`services/pdfImportService.ts` owns create/presign/stage/read/analyze/confirm —
-the source PDF itself never crosses the wire.
+keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and owns the
+photo assignment state: an entry id on at most one row, ten per row, array
+order as display order, with the confirm gate's duplicate and cap facts.
+`photos/` is the review surface — the Photos column (primary thumbnail and
+count), the manage list (reorder, remove, move to another row) and the derived
+unassigned tray with its page filter. `services/pdfImportService.ts` owns
+create/presign/stage/read/analyze/confirm — the source PDF itself never crosses
+the wire.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather
