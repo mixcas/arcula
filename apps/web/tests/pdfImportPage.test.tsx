@@ -447,7 +447,7 @@ const openPhotoManager = async (rowId: string): Promise<HTMLElement> => {
     within(cell).getByRole("button", { name: /Manage photos/ }),
   );
   return await screen.findByRole("dialog", {
-    name: /Photos on Row/,
+    name: /Photos on/,
   });
 };
 
@@ -1070,6 +1070,16 @@ describe("the review photos", () => {
   const c1 = candidate("c1");
   const c2 = candidate("c2");
 
+  it("names the photo manager by the work, not the row", async () => {
+    const rows = [photoRow("row-0", ["c1"])];
+
+    await renderJob(readyPhotoJob(rows, [c1]));
+    const manager = await openPhotoManager("row-0");
+
+    expect(manager).toHaveAccessibleName("Photos on Study in Red");
+    expect(within(manager).queryByText(/Row \d/)).not.toBeInTheDocument();
+  });
+
   it("shows the primary photo from this session's staged preview", async () => {
     const rows = [photoRow("row-0", ["c1"])];
 
@@ -1151,7 +1161,7 @@ describe("the review photos", () => {
         name: "Move Photo c1 to another artwork",
       }),
     );
-    await chooseMenuItem("Move to Row 2: Blue Nude");
+    await chooseMenuItem("Move to Blue Nude");
 
     expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
       "0 of 10",

@@ -169,19 +169,10 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
     () => scans.map((scan) => scan.page).sort((left, right) => left - right),
     [scans],
   );
+  // A row is named by the work, never by its table position: "Move to Study
+  // in Red" reads as the artwork, while "Row 1" is table plumbing the member
+  // never sees anywhere else.
   const rowLabels = useMemo(
-    () =>
-      new Map(
-        rows.map((row, index) => [
-          row.rowId,
-          `Row ${index + 1}: ${row.values.title.trim() || "Untitled"}`,
-        ]),
-      ),
-    [rows],
-  );
-  // The move menu names the work, not its table position: "Move to Study in
-  // Red" reads as an action, while "Move to Row 1: …" is table plumbing.
-  const moveLabels = useMemo(
     () =>
       new Map(
         rows.map((row) => [row.rowId, row.values.title.trim() || "Untitled"]),
@@ -490,7 +481,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         opened={trayOpen}
         onClose={() => setTrayOpen(false)}
         photos={tray}
-        rowLabels={moveLabels}
+        rowLabels={rowLabels}
         onMoveToRow={movePhoto}
       />
 
