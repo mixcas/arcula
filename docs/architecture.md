@@ -138,8 +138,14 @@ offset }` and the facets counted over the filtered set. The verdict is
   `"Untitled"` pairs; `adapt.ts` strips the fields the Catalogue does not
   record into `skippedFields` and prefills a Portfolio's blank `artistName`;
   `quota.ts` counts the account's jobs created in the current UTC day;
-  `confirm.ts` replays the saved payload into Published works owned by the
-  Catalogue's owner, updating `confirmProgress` per row; `worker.ts` orchestrates
+  `presign.ts` signs one batch of candidate originals, `square_sm` review
+  thumbnails and scanned-page renders under the job's staging prefix;
+  `link.ts` is the pure deterministic linker (page sets, caption proximity and
+  the 1.5× margin, no candidate assigned twice); `confirm.ts` replays the saved
+  payload into Published works owned by the Catalogue's owner, promotes each
+  kept photo with Sharp into the six WebP variants, writes `artwork_photos` at
+  array order, sweeps the job prefix and stamps `importedAt`, updating
+  `confirmProgress` per row; `worker.ts` orchestrates
   both actions; `dispatch.ts` self-invokes the Lambda asynchronously in a
   deployment and runs the worker in-process in Bun dev; `openRouter.ts` is the
   one outbound transport, with `prompt.ts` and `transcript.ts` its pure input.
@@ -161,9 +167,9 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
   (the verified consent request, the account's Connections and Revoke), `me`,
-  `pdfImport` (create, read, analyze, confirm: the member job surface that
-  stores the transcript, claims the daily analysis quota and dispatches the
-  worker), `media` (the object proxy: the Catalogue's verdict, the Selection's photo
+  `pdfImport` (create, batch presign, read, analyze, confirm: the member job
+  surface that stores the transcript and positioned page text, claims the daily
+  analysis quota and dispatches the worker), `media` (the object proxy: the Catalogue's verdict, the Selection's photo
   scope, and documents members-only), `artworkMedia` (the presign and process routes: the
   browser PUTs the bytes straight to storage under the caller's own staging
   prefix, and process is the point the server validates them —
