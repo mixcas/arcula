@@ -32,6 +32,7 @@ import {
   MAX_IMAGE_BYTES,
   STAGED_PUT_SIGNED_HEADERS,
 } from "@arcula/shared";
+import { MAX_IMAGE_PIXELS } from "../src/media/pipeline";
 import { listObjects, putObject } from "../src/storage";
 import { API, freshUser, json } from "./helpers/api";
 import {
@@ -54,6 +55,25 @@ afterAll(async () => {
 // The two staged originals' keys, named the way the routes name them.
 const originalKeyOf = (url: string): string =>
   new URL(url, API).searchParams.get("key") ?? "";
+
+/** A uniform PNG: cheap to compress, so its byte count stays under the file
+ *  cap while its decoded pixel count is exactly what the test asks for. */
+async function makePng(
+  width: number,
+  height: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const { data } = await sharp({
+    create: {
+      width,
+      height,
+      channels: 3,
+      background: { r: 10, g: 20, b: 30 },
+    },
+  })
+    .png()
+    .toBuffer({ resolveWithObject: true });
+  return Uint8Array.from(data);
+}
 
 // ---------------------------------------------------------------------------
 // Stage: presign
@@ -613,6 +633,37 @@ describe("POST …/photos/process", () => {
     expect(
       (await json<{ error: { message: string } }>(res)).error.message,
     ).toContain("decoded");
+  });
+
+  it("refuses a decoded image above 50 MP as validation, not undecodable", async () => {
+    // 7200 × 7200 = 51.84 MP in well under the 10 MB file cap, because the
+    // pixels are uniform: the byte cap admits the file, the pixel ceiling
+    // must refuse the decode, and the route must not relabel that as a
+    // broken file.
+    const bomb = await makePng(7200, 7200);
+    expect(7200 * 7200).toBeGreaterThan(MAX_IMAGE_PIXELS);
+    expect(bomb.length).toBeLessThan(MAX_IMAGE_BYTES);
+    await stagePhoto(
+      owner.cookies,
+      cid,
+      aid,
+      "pbomb",
+      new File([bomb], "bomb.png", { type: "image/png" }),
+    );
+
+    const res = await processEntry(
+      owner.cookies,
+      cid,
+      aid,
+      "photos",
+      JSON.stringify({ entryId: "pbomb" }),
+    );
+    expect(res.status).toBe(400);
+    const body = await json<{
+      error: { code: string; fields?: object; message: string };
+    }>(res);
+    expect(body.error.code).toBe("validation");
+    expect(body.error.fields).toMatchObject({ file: "too many pixels" });
   });
 
   it("rejects a malformed body", async () => {
