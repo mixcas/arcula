@@ -113,9 +113,9 @@ export const primaryPhotoUrl = (
  * the browser choose a candidate it will then have to upscale.
  *
  * The `original` is deliberately not offered. It is the archival source and can
- * be ten megabytes, which a public slideshow should not be handing to every
- * visitor. `photoUrl` still falls back to it for `src` when a photo has no
- * variants at all — a safety net, not a display choice.
+ * be as large as `MAX_IMAGE_BYTES`, which a public slideshow should not be
+ * handing to every visitor. `photoUrl` still falls back to it for `src` when a
+ * photo has no variants at all — a safety net, not a display choice.
  */
 export const photoSrcSet = (
   photo: Pick<ArtworkPhoto, "variants"> | null,

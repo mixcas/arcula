@@ -4,9 +4,11 @@
 
 A Collector recording an Artwork could not attach a photograph taken on a
 phone. In production any upload over roughly 4.5 MB was refused with
-`413 {"message":"Request Entity Too Large"}`, while the product states it
-accepts 10 MB for an Artwork photo and 25 MB for an Artwork document. The
-`413` was not ours: the app's envelope is `{"error":{code,message}}` and its
+`413 {"message":"Request Entity Too Large"}`, while the product then stated it
+accepts 10 MB for an Artwork photo and 25 MB for an Artwork document — the
+figures this decision was made against; both populations now share one 25 MiB
+ceiling ([ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md)).
+The `413` was not ours: the app's envelope is `{"error":{code,message}}` and its
 own size guard answers a `400` validation error. The ceiling was the request
 path's — an HTTP API whose integration is a Lambda, whose synchronous
 invocation payload is capped at 6 MB, reached after the multipart body was
@@ -42,7 +44,9 @@ nothing — it can reach a failed process and an object the lifecycle sweep
 removes, and no further.
 
 **The URL is a bearer token with the smallest scope that works.** One method
-(`PUT`), one staged key, one lifetime: `PRESIGNED_PUT_TTL_SECONDS`, 300 s. The
+(`PUT`), one staged key, one lifetime: `PRESIGNED_PUT_TTL_SECONDS`, 300 s when
+this was written — now 600 s
+([ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md)). The
 key is the existing per-uploader staging key, so a member's URL can only write
 inside their own prefix. The URL is never logged and never put in an error
 message; session replay redacts both the presign call, whose response body
@@ -103,8 +107,10 @@ migration rules are not triggered.
   document cap would stay decorative.
 - **Multipart-upload to storage for the big files.** S3 multipart needs a part
   plan, one presigned URL per part and bookkeeping to resume or abort. Under a
-  25 MB ceiling a single presigned `PUT` is one URL and one request. Resumable
-  uploads are the right answer when the caps grow, not before.
+  25 MB ceiling a single presigned `PUT` is one URL and one request; that holds
+  at the shared 25 MiB ceiling
+  ([ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md)).
+  Resumable uploads are the right answer when the caps grow, not before.
 - **Stream the body through the Lambda.** The integration buffers the request
   and the payload cap applies before the handler runs; there is no streaming
   request body to hand Sharp. It would not remove the ceiling.
@@ -148,8 +154,20 @@ migration rules are not triggered.
   or missing signed header is refused. That asymmetry is recorded in the test
   headers rather than papered over.
 - **The caps become real.** A 6 MB phone photo and a 20 MB scanned document
-  now upload in production, which is what the 10 MB and 25 MB caps always
-  promised.
+  now upload in production, which is what the 10 MB and 25 MB caps then
+  promised — both are now the shared 25 MiB ceiling
+  ([ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md)).
 - **Not built here.** Resumable or multipart-to-storage uploads, client-side
   resizing or re-encoding, a CDN in front of media, and any change to the media
-  proxy's read authorization. The caps stay where they are.
+  proxy's read authorization. The caps then stayed where they were; the photo
+  ceiling has since risen to the shared 25 MiB
+  ([ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md)).
+
+**Amended by [ADR-0018](0018-one-upload-ceiling-covers-both-media-populations.md):**
+both populations now share one 25 MiB (26,214,400-byte) per-file ceiling —
+`MAX_DOCUMENT_BYTES` is `MAX_IMAGE_BYTES` — and the presigned target lives
+600 s, not 300 s. Every "10 MB" and "300 s" above records the state this
+decision was made in. The direct-to-storage transport, the split
+declaration/object validation, the smallest-scope signed `PUT`, the CORS rule
+and the staging lifecycle rule are unchanged, and Sharp's default input-pixel
+limit is still the decode backstop.
