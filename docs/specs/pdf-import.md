@@ -102,7 +102,7 @@ enforce identical numbers:
 | Max source PDF file size      | `350 * 1024 * 1024`  | Refused upfront in the browser before parsing; no partial work.              |
 | Max source PDF page count     | `150`                | Refused upfront once `pdf.numPages` is read; no uploads or job creation.     |
 | Min candidate photo dimension | `160 px` short side  | Silently skipped during extraction (rules, bullets, small icons).            |
-| Max candidate photo bytes     | `MAX_IMAGE_BYTES`    | Browser downscales/re-encodes if needed so each staged photo is `<= 10 MB`.  |
+| Max candidate photo bytes     | `MAX_IMAGE_BYTES`    | Browser downscales/re-encodes if needed so each staged photo is `<= 25 MB`.  |
 | Max candidate photos / import | `300`                | Largest/most-likely 300 kept; review banner states how many were skipped.    |
 | Max photos / artwork          | `MAX_ARTWORK_PHOTOS` | Existing 10-photo ceiling enforced in review and on confirm.                 |
 | Active jobs / `(user, cat)`   | `1`                  | Starting a second while one is active prompts Resume or Discard first.       |
@@ -185,7 +185,7 @@ For each page `1..numPages`:
      - **Opaque** (all alpha `255`): JPEG at quality `0.95`.
      - **Transparent** (any alpha `< 255`): WebP at quality `0.95` (PNG fallback
        if browser `canvas.toBlob("image/webp")` is unavailable).
-     - If the encoded blob exceeds `MAX_IMAGE_BYTES` (`10 MB`), step down
+     - If the encoded blob exceeds `MAX_IMAGE_BYTES` (`25 MB`), step down
        dimensions (cap long edge at `4500 px`, then `3000 px`) so the staged
        original passes `checkDeclaredUpload("photo", ...)`.
    - Also render a lightweight `square_sm` (`400x400` cover WebP) review

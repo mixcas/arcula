@@ -35,7 +35,7 @@ and never attaches it as an **Artwork document**. From each page it produces:
   content hashes deduplicated, full-page images flagged so they are never
   auto-assigned, capped at 300 candidates per import), encoded in the browser as
   JPEG at quality 95 (or WebP/PNG when alpha transparency is present) within
-  `MAX_IMAGE_BYTES` (10 MB), plus a small `square_sm` preview for the review
+  `MAX_IMAGE_BYTES` (25 MB), plus a small `square_sm` preview for the review
   screen.
 
 **Pixels come from the PDF, never from the model; review is the authority.** The

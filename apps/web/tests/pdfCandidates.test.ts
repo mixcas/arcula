@@ -276,7 +276,7 @@ describe("encoding", () => {
     ]);
   });
 
-  it("re-encodes at 4500 then 3000 while the blob exceeds 10 MiB", async () => {
+  it("re-encodes at 4500 then 3000 while the blob exceeds the shared cap", async () => {
     const encoder = fakeEncoder([MAX_IMAGE_BYTES + 1, MAX_IMAGE_BYTES + 1, 64]);
 
     const encoded = await encodeCandidate(image(6000, 3000, 3), encoder);
