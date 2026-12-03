@@ -28,7 +28,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/check
 
   service-suites:
@@ -45,7 +45,7 @@ jobs:
       # binaries and a compose project it does not own.
       ARCULA_STACK_EXTERNAL: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The same toolchain pins the composite action uses, repeated rather
       # than extracted: this job installs the workspaces itself, and the
       # action's other steps (check, service-free suites) do not belong here.
@@ -54,7 +54,7 @@ jobs:
         with:
           bun-version-file: .bun-version
       - name: Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Install the workspaces
