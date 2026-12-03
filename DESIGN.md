@@ -1132,9 +1132,9 @@ written once at create.
 
 `apps/api/src/pdfImport/` holds the cores, each taking a user id and no Hono
 type, and `apps/api/src/routes/pdfImport.ts` owns the routes this slice ships:
-create, batch presign, read, analyze and confirm. Every `:jobId` belongs to
-its uploader and its Catalogue; a mismatch answers the same not-found as a job
-that does not exist, so a collaborator cannot read another's staged import.
+create, batch presign, read, analyze, retry and confirm. Every `:jobId` belongs
+to its uploader and its Catalogue; a mismatch answers the same not-found as a
+job that does not exist, so a collaborator cannot read another's staged import.
 Analysis claims one of the account's **20 per UTC day** before it flips the
 row, then runs **20-page chunks with a one-page overlap** through OpenRouter
 (the fixed fourteen-field prompt, one repair retry, bounded 429/5xx backoff).
@@ -1143,6 +1143,16 @@ Adjacent chunks merge a work that shares the boundary page and a normalised
 The merged rows are stripped of the Catalogue's disabled **Artwork fields**
 into `skippedFields`, and a Portfolio's blank `artistName` takes the
 Portfolio's name.
+
+A page with no extractable text is not a candidate photo: the browser renders
+it, stages it beside the candidates under the job prefix, and sends its
+address (page, key, pixel size) with the analyze payload. The worker reads
+those renders through a reader confined to the job's own prefix and sends each
+to the model as an `image_url` base64 part anchored by `Page N (scanned
+image)`, in page order with the text-bearing pages. That is metadata reading
+only — the deterministic linker only ever sees `candidates`, so a scan can
+never auto-attach; Review keeps it in the tray as an assignable staged entry
+named `Page N scan`, up to the same ten-photo ceiling.
 
 The browser stages candidate photos under the job's own prefix
 (`staging/{user}/{catalogue}/{job}/`) through one batch presign request; each
@@ -1156,9 +1166,18 @@ candidate's mutual nearest caption within a **1.5×** margin. Every candidate
 moves to at most one row and the rest wait in the tray.
 
 A partial analysis still reaches Review (`ready` with `failedPageRanges`);
-only every chunk failing lands `failed`. Confirm validates every selected row
-against the same `artworkSchema` as a save, resolves each assigned candidate
-against the job's candidates, mints one artwork id per row into
+only every chunk failing lands `failed`. **Retry failed pages** re-runs exactly
+the failed chunks, keeping every other chunk's outcome. A work that returns on
+a boundary page with the same normalised `title + artistName` as an existing
+row is the same work: the existing row wins, so its stable `rowId` and the
+member's photo assignments survive, and only genuinely new works are adapted
+(disabled fields, Portfolio prefill) and appended. If every retried chunk fails
+again the batch is not sunk — the existing rows stay in Review with the unread
+ranges still named. A retry spends no second analysis from the daily quota.
+
+Confirm validates every selected row against the same `artworkSchema` as a
+save, resolves each assigned entry — a candidate or a scan — against the job's
+staged populations (a forged id is refused), mints one artwork id per row into
 `confirmPayload`, and dispatches a worker. The worker writes the works
 **Published** and owned by the Catalogue's owner (ADR-0004), and for each kept
 photo runs Sharp's six WebP variants from the staged original — never copying
@@ -1169,8 +1188,8 @@ prefix and stamps `importedAt`. The catalogue maintenance sweep spares any
 staged prefix whose parsed job segment names a live `pdf_imports` row, so an
 in-progress import is not emptied underneath the member.
 
-Analysis and confirmation both run off the request path by self-invoking the
-Lambda with `InvocationType: "Event"`; the stack's IAM statement builds a
+Analysis, retry and confirmation all run off the request path by self-invoking
+the Lambda with `InvocationType: "Event"`; the stack's IAM statement builds a
 colon-form ARN from the stack name rather than `grantInvoke(fn)`, which would
 form a CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
 (default `openai/gpt-5-nano`) reach the function through the deploy scripts.
@@ -1182,8 +1201,8 @@ unassigned tray filtered by page. No action copies or re-uploads an object —
 the confirm payload carries entry ids and the worker promotes the staged
 originals. One candidate on two rows, or a row over ten, blocks Confirm; a
 failed move past the cap is refused with a notice and changes nothing.
-Scanned-page vision, targeted retry, and the active/resume and discard routes
-are the remaining slices of the same feature.
+The active/resume and discard routes are the remaining slice of the same
+feature.
 
 ## The frontend
 

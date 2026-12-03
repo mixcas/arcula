@@ -145,10 +145,11 @@ offset }` and the facets counted over the filtered set. The verdict is
   payload into Published works owned by the Catalogue's owner, promotes each
   kept photo with Sharp into the six WebP variants, writes `artwork_photos` at
   array order, sweeps the job prefix and stamps `importedAt`, updating
-  `confirmProgress` per row; `worker.ts` orchestrates
-  both actions; `dispatch.ts` self-invokes the Lambda asynchronously in a
-  deployment and runs the worker in-process in Bun dev; `openRouter.ts` is the
-  one outbound transport, with `prompt.ts` and `transcript.ts` its pure input.
+  `confirmProgress` per row; `worker.ts` orchestrates the
+  analyze, confirm and retry actions; `dispatch.ts` self-invokes the Lambda
+  asynchronously in a deployment and runs the worker in-process in Bun dev;
+  `openRouter.ts` is the one outbound transport, with `prompt.ts` and
+  `transcript.ts` its pure input.
 - `invitations.ts` — the pure token algebra (`mintInvitationToken`,
   `hashInvitationToken`) and the two questions the routes ask
   of a row: `isInvitationUsable` (pending and not past `expiresAt`) and
@@ -167,10 +168,11 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
   (the verified consent request, the account's Connections and Revoke), `me`,
-  `pdfImport` (create, batch presign, read, analyze, confirm: the member job
-  surface that stores the transcript and positioned page text, claims the daily
-  analysis quota and dispatches the worker), `media` (the object proxy: the Catalogue's verdict, the Selection's photo
-  scope, and documents members-only), `artworkMedia` (the presign and process routes: the
+  `pdfImport` (create, batch presign, read, analyze, retry, confirm: the member
+  job surface that stores the transcript, positioned page text and scanned
+  page renders, claims the daily analysis quota only for a first analysis, and
+  dispatches the worker — a retry re-runs failed chunks without spending a
+  second slot), `media` (the object proxy: the Catalogue's verdict, the Selection's photo scope, and documents members-only), `artworkMedia` (the presign and process routes: the
   browser PUTs the bytes straight to storage under the caller's own staging
   prefix, and process is the point the server validates them —
   [ADR-0012](docs/adr/0012-media-uploads-go-direct-to-storage.md)).
