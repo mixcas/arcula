@@ -383,8 +383,9 @@ export const artworkTools = [
       "either way a choice the member can change. Any member — the Owner or " +
       "a Collaborator — may create " +
       "works; a non-member is refused. Use search_artworks to read a " +
-      "Catalogue's works. Photos and documents are uploaded in the app, not " +
-      "here.",
+      "Catalogue's works. Photos are not part of this call: create the work " +
+      "first, then attach one with start_photo_upload and " +
+      "complete_photo_upload. Documents are uploaded in the app, not here.",
     inputSchema: createArtworkInput,
     write: true,
     call: async ({ catalogueId, ...fields }, userId) => {

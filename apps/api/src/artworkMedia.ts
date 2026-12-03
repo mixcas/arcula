@@ -193,11 +193,18 @@ export async function stageMediaFor(
   // The name rides the object as a signed metadata header: the process body
   // carries only the entry id, and its answer still has to name the original.
   // Encoded because a header is not a place for arbitrary UTF-8.
-  const upload = await presignPut(key, declaration.contentType, {
-    [STAGED_NAME_METADATA_KEY]: encodeStagedName(
-      declaration.name || "untitled",
-    ),
-  });
+  //
+  // A caller that names nothing signs nothing: the agent's reservation takes
+  // the display name at completion instead, so the one header it must send is
+  // the content type. A nameless route stage still reads back as "untitled"
+  // because `decodeStagedName` defaults an absent metadata value.
+  const upload = await presignPut(
+    key,
+    declaration.contentType,
+    declaration.name
+      ? { [STAGED_NAME_METADATA_KEY]: encodeStagedName(declaration.name) }
+      : {},
+  );
 
   return {
     entryId: declaration.entryId,

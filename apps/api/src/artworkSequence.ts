@@ -19,14 +19,14 @@ import {
   artworkPhotos as artworkPhotosTable,
 } from "@arcula/db";
 import type { StagedEntry } from "@arcula/shared";
-import { upsertVariantRows } from "../artworkRows";
-import type { CatalogueRow } from "../authorize";
-import { ApiError } from "../errors";
-import type { Tx } from "../http";
-import { mediaNamespaceOf, parseMediaKey } from "../media/keys";
-import { POPULATIONS, type PopulationKind } from "../media/populations";
-import { promoteEntry } from "../media/promote";
-import { deleteObject, listObjects } from "../storage";
+import { upsertVariantRows } from "./artworkRows";
+import type { CatalogueRow } from "./authorize";
+import { ApiError } from "./errors";
+import type { Tx } from "./http";
+import { mediaNamespaceOf, parseMediaKey } from "./media/keys";
+import { POPULATIONS, type PopulationKind } from "./media/populations";
+import { promoteEntry } from "./media/promote";
+import { deleteObject, listObjects } from "./storage";
 
 export const tooMany = (field: string, cap: number): ApiError =>
   new ApiError("validation", `An artwork may have at most ${cap} ${field}`, {
