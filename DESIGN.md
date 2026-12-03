@@ -428,7 +428,7 @@ uploaded bytes actually are.
    carries just the entry id — and it is signed and deliberately unhoistable
    into the query string, where a filename would join the token in every access
    log. The URL is a bearer token scoped to one method, one key and
-   `PRESIGNED_PUT_TTL_SECONDS` (300 s): it is never logged, and session replay
+   `PRESIGNED_PUT_TTL_SECONDS` (600 s): it is never logged, and session replay
    redacts both the presign call and the bucket `PUT`
    ([ADR-0011](docs/adr/0011-session-replay-is-redacted-at-the-client.md)). The
    bucket's CORS rule allows `PUT` from the app's origin with exactly those two
@@ -1124,7 +1124,7 @@ with no text as a scan rather than a candidate. At most **300** survive, ranked
 by pixel area with images repeated on three or more pages (logos) last, and the
 count left out is kept for Review's warning. A kept candidate is encoded as
 JPEG q95 when opaque, or WebP q95 with a PNG fallback when transparent, stepped
-down to a 4500 then 3000 px long edge if it exceeds **10 MB**, with a 400 × 400
+down to a 4500 then 3000 px long edge if it exceeds **25 MB**, with a 400 × 400
 `square_sm` WebP thumbnail beside it. The row is the durable state every step
 resumes from: `uploading` → `analyzing` → `ready` → `confirming` →
 `imported`, with `failed` and `discarded` terminal. The seven-day expiry is

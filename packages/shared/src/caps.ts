@@ -58,12 +58,17 @@ export const MIN_PDF_CANDIDATE_PX = 160;
 export const DAILY_PDF_IMPORT_ANALYSES = 20;
 
 /**
- * Per-file size cap.
+ * Per-file size cap for both media populations: 25 MiB.
+ *
+ * An Artwork photo and an Artwork document share this one ceiling, so a
+ * modern phone photo or a high-resolution scan is not refused for being
+ * larger than the scan attached beside it. What separates the populations is
+ * the accepted types — a document adds PDF — not the size.
  *
  * The API enforces the same ceiling, so a file may hit it exactly rather than
  * be rejected a byte under.
  */
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 /** Image types the form accepts. Mirrored in the Dropzone `accept` map. */
 export const ACCEPTED_IMAGE_TYPES: Record<string, string[]> = {
@@ -85,17 +90,16 @@ export const isAcceptedImageType = (type: string | undefined): boolean =>
 export const MAX_ARTWORK_DOCUMENTS = 10;
 
 /**
- * Per-file size cap for a document.
+ * Per-file size cap for a document: the shared ceiling, not a second number.
  *
- * Deliberately larger than `MAX_IMAGE_BYTES`. A scanned catalogue raisonné or a
- * high-resolution condition report is a normal thing to attach to a work and is
- * routinely larger than a photograph, and 10 MiB would reject it in the form
- * with no way to proceed.
+ * The same binding as `MAX_IMAGE_BYTES`, exported under the document name so
+ * the two populations cannot drift: a document differs from a photo by
+ * admitting PDF as well, never by allowing a larger file.
  *
  * The API enforces the same ceiling, so a file may hit it exactly rather than
  * be rejected a byte under.
  */
-export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
+export { MAX_IMAGE_BYTES as MAX_DOCUMENT_BYTES };
 
 /**
  * The types the form accepts, for the Dropzone `accept` map.
@@ -136,7 +140,7 @@ const DECLARED_UPLOAD_RULES: Record<
   { accepted: Record<string, string[]>; cap: number }
 > = {
   photo: { accepted: ACCEPTED_IMAGE_TYPES, cap: MAX_IMAGE_BYTES },
-  document: { accepted: ACCEPTED_DOCUMENT_TYPES, cap: MAX_DOCUMENT_BYTES },
+  document: { accepted: ACCEPTED_DOCUMENT_TYPES, cap: MAX_IMAGE_BYTES },
 };
 
 /**
