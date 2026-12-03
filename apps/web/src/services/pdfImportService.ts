@@ -103,6 +103,18 @@ interface StagedTarget {
 }
 
 export const pdfImportService = {
+  /**
+   * GET …/import/pdf/active — the caller's unfinished job in this Catalogue.
+   *
+   * `null` is the ordinary answer: nothing to resume. The route filters out
+   * terminal and expired rows, so a resumed address comes back with a real
+   * header and a job id the member may continue.
+   */
+  async active(catalogueId: string): Promise<PdfImportRead | null> {
+    const row = await apiRequest<unknown>(`${base(catalogueId)}/active`);
+    return pdfImportReadSchema.nullable().parse(row);
+  },
+
   /** POST …/import/pdf — mint a job the browser can analyse against. */
   async create(
     catalogueId: string,
@@ -322,5 +334,16 @@ export const pdfImportService = {
       },
     );
     return pdfImportReadSchema.parse(row);
+  },
+
+  /**
+   * DELETE …/import/pdf/:jobId — discard the job and sweep its staged prefix.
+   *
+   * The answer is `204`: the job is terminal and `GET …/active` is the next
+   * read, so there is no document to parse. A confirming or imported job is
+   * refused by the API with a conflict; the banner never offers discard there.
+   */
+  async discard(catalogueId: string, jobId: string): Promise<void> {
+    await apiRequest<unknown>(base(catalogueId, jobId), { method: "DELETE" });
   },
 };

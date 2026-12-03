@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { Alert, Button, Group, Loader, Stepper, Text } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   MINTED_ID_RE,
@@ -36,6 +37,14 @@ import {
   type PdfReviewRow,
 } from "./pdfRowModel";
 import { candidatePreviewUrl } from "./photos/photoPreview";
+import { jobExpired } from "./jobPhase";
+import {
+  clearReviewState,
+  mergeReviewRows,
+  readReviewState,
+  writeReviewState,
+} from "./pdfReviewState";
+import PdfActiveJobBanner from "./PdfActiveJobBanner";
 import PdfFileStep from "./steps/PdfFileStep";
 import PdfReadStep, { type PdfReadPhase } from "./steps/PdfReadStep";
 import PdfReviewStep from "./steps/PdfReviewStep";
@@ -43,6 +52,9 @@ import PdfImportStep from "./steps/PdfImportStep";
 
 /** How often the read step asks the job which chunk is being read. */
 const POLL_INTERVAL_MS = 250;
+
+/** Stable modal id: a second click cannot stack another discard dialog. */
+const DISCARD_MODAL_ID = "discard-pdf-import";
 
 const readErrorMessage = (error: unknown): string => {
   if (error instanceof PdfExtractError) {
@@ -109,7 +121,19 @@ const PdfImportPage: React.FC = () => {
   const [highestStepVisited, setHighestStepVisited] = useState(0);
   const [notFound, setNotFound] = useState(false);
 
+  // The bare route's unfinished job, shown as Resume / Discard above the
+  // dropzone. It is not the page's `job`: Resume navigates to the job address
+  // and the normal load takes over from there.
+  const [activeJob, setActiveJob] = useState<PdfImportRead | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+  // The job the member just discarded. The address effect must not keep its
+  // `:jobId` while the bare alias is being canonicalised right after reset.
+  const [discardedJobId, setDiscardedJobId] = useState<string | null>(null);
+
   const readStartedRef = useRef(false);
+  // The job whose rows this page has already merged, so the save effect cannot
+  // write the server's rows over a saved draft before hydration has run.
+  const hydratedJobRef = useRef<string | null>(null);
   // The current stepper stage, for the async read to consult without reading a
   // ref during render. Only the forward move and Back update it.
   const stepRef = useRef(0);
@@ -158,20 +182,79 @@ const PdfImportPage: React.FC = () => {
     return enabledImportFields(enabled).map((field) => field.key);
   }, [catalogue]);
 
+  // --- the bare route's unfinished job -------------------------------------
+
+  const refreshActive = useCallback(async () => {
+    if (!catalogueId) return;
+    try {
+      setActiveJob(await pdfImportService.active(catalogueId));
+    } catch (error) {
+      // The banner is an offer, not the page: a failed probe leaves the file
+      // step usable and the create route still guards the one-job rule.
+      console.error("Could not read the unfinished PDF import:", error);
+    }
+  }, [catalogueId]);
+
+  useEffect(() => {
+    if (!catalogueId || rawJobId !== undefined) return;
+    let cancelled = false;
+    void pdfImportService
+      .active(catalogueId)
+      .then((job) => {
+        if (!cancelled) setActiveJob(job);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          console.error("Could not read the unfinished PDF import:", error);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogueId, rawJobId]);
+
   // --- a job named by the address ------------------------------------------
 
-  const applyRows = useCallback((loaded: PdfImportRead) => {
-    if (!loaded.result) return;
-    setRows(loaded.result.rows);
-    setSelectedRowIds(new Set(loaded.result.rows.map((row) => row.rowId)));
-    setSkippedFields(loaded.result.skippedFields);
-  }, []);
+  const applyRows = useCallback(
+    (loaded: PdfImportRead) => {
+      if (!loaded.result) return;
+      // The server holds the linker's rows and assignments; this browser's
+      // draft holds the member's edits and moves. Merge before the table
+      // renders so a reload never flashes the server's arrangement first.
+      const saved = readReviewState(catalogueId, loaded.id);
+      const photoIds = new Set([
+        ...loaded.candidates.map((candidate) => candidate.entryId),
+        ...loaded.scans.map((scan) => scan.entryId),
+      ]);
+      const merged = mergeReviewRows(loaded.result.rows, saved ?? [], photoIds);
+      hydratedJobRef.current = loaded.id;
+      setRows(merged);
+      setSelectedRowIds(new Set(merged.map((row) => row.rowId)));
+      setSkippedFields(loaded.result.skippedFields);
+      // An imported job's draft has served its purpose; a tab closed before
+      // Confirm's answer must not leave a stale table for a finished job.
+      if (loaded.status === "imported")
+        clearReviewState(catalogueId, loaded.id);
+    },
+    [catalogueId],
+  );
+
+  // Persist only after hydration and only while the review can still change.
+  // `confirming`/`imported`/`failed` drafts are left to Confirm's clear.
+  useEffect(() => {
+    if (job === null || hydratedJobRef.current !== job.id) return;
+    if (job.status !== "ready" && job.status !== "analyzing") return;
+    writeReviewState(catalogueId, job.id, rows);
+  }, [rows, job, catalogueId]);
 
   // Only fetch a job the address names and this page does not already hold.
   // The create handler sets `job` and rewrites the address in the same turn,
   // so the new `:jobId` is not fetched again.
   useEffect(() => {
     if (!catalogueId || jobId === null || job?.id === jobId) return;
+    // A job the member just discarded must not be fetched again by the state
+    // reset that put the page back on the file step; the row is terminal.
+    if (jobId === discardedJobId) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -192,20 +275,27 @@ const PdfImportPage: React.FC = () => {
           applyRows(loaded);
           advance(3);
         } else if (loaded.status === "failed") {
-          setReadPhase("error");
-          setReadError(
-            loaded.error ??
-              "The document could not be read. Nothing was imported.",
-          );
-          advance(1);
+          if (loaded.confirmProgress !== undefined) {
+            // The analysis succeeded and the write failed: the member belongs
+            // in the import step's error, with the summary it carries.
+            applyRows(loaded);
+            advance(3);
+          } else {
+            setReadPhase("error");
+            setReadError(
+              loaded.error ??
+                "The document could not be read. Nothing was imported.",
+            );
+            advance(1);
+          }
         } else if (loaded.status === "uploading") {
-          // A create that never reached analyze leaves a job with no
-          // transcript; there is nothing to resume in this slice.
-          setReadPhase("error");
-          setReadError(
-            "This import has not started reading. Start a new import from the PDF.",
-          );
-          advance(1);
+          // The source PDF was never stored, so an uploading job can only
+          // continue by re-picking the same file. Stay on step one with the
+          // resume banner; `goToRead` continues this job instead of creating.
+          stepRef.current = 0;
+          setActive(0);
+        } else if (loaded.status === "discarded") {
+          setNotFound(true);
         } else {
           setReadPhase("analyzing");
           advance(1);
@@ -220,21 +310,29 @@ const PdfImportPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [catalogueId, jobId, job?.id, applyRows, advance]);
+  }, [catalogueId, jobId, job?.id, discardedJobId, applyRows, advance]);
 
   // --- canonical address ----------------------------------------------------
 
   useEffect(() => {
     if (!param || loadedName === null || !catalogueId) return;
     const canonical = catalogueSlug(loadedName, catalogueId);
-    const suffix = job === null ? "" : `/${job.id}`;
+    // The address's job id is kept while the job read is still in flight: a
+    // `job === null` here means "not loaded yet", not "no job", and dropping
+    // the segment would send the member back to the file step mid-load.
+    const suffix =
+      job !== null
+        ? `/${job.id}`
+        : rawJobId === undefined || rawJobId === discardedJobId
+          ? ""
+          : `/${rawJobId}`;
     const target = `/manage/catalogue/${canonical}/import/pdf${suffix}`;
     const current = `/manage/catalogue/${param}/import/pdf${
       rawJobId === undefined ? "" : `/${rawJobId}`
     }`;
     if (target === current) return;
     void navigate(target, { replace: true });
-  }, [param, rawJobId, loadedName, catalogueId, job, navigate]);
+  }, [param, rawJobId, loadedName, catalogueId, job, discardedJobId, navigate]);
 
   // --- server read progress -------------------------------------------------
 
@@ -300,7 +398,7 @@ const PdfImportPage: React.FC = () => {
   // --- step 1 → 2: read the file -------------------------------------------
 
   const runRead = useCallback(
-    async (chosen: File) => {
+    async (chosen: File, resume: PdfImportRead | null = null) => {
       if (readStartedRef.current) return;
       readStartedRef.current = true;
       setFileError(null);
@@ -328,17 +426,41 @@ const PdfImportPage: React.FC = () => {
           return;
         }
 
-        setReadPhase("creating");
-        const created = await pdfImportService.create(catalogueId, {
-          fileName: chosen.name,
-          pageCount: extracted.pageCount,
-        });
-        setJob(created);
-        const canonical = catalogueSlug(loadedName ?? chosen.name, catalogueId);
-        void navigate(
-          `/manage/catalogue/${canonical}/import/pdf/${created.id}`,
-          { replace: true },
-        );
+        let created: PdfImportRead;
+        if (resume !== null) {
+          // The uploading job was created before the PDF was even staged. The
+          // page count is the only fact that can identify the same document
+          // again, so a different PDF is refused rather than analysed into
+          // the old job (whose rows would describe another file).
+          if (extracted.pageCount !== resume.pageCount) {
+            setFileError(
+              `This PDF has ${extracted.pageCount} pages, but the import was started with ${resume.pageCount}. Choose the same PDF, or discard this import and start over.`,
+            );
+            setReadPhase("extracting");
+            readStartedRef.current = false;
+            stepRef.current = 0;
+            setActive(0);
+            return;
+          }
+          created = resume;
+          setReadPhase("uploading");
+        } else {
+          setReadPhase("creating");
+          created = await pdfImportService.create(catalogueId, {
+            fileName: chosen.name,
+            pageCount: extracted.pageCount,
+          });
+          setDiscardedJobId(null);
+          setJob(created);
+          const canonical = catalogueSlug(
+            loadedName ?? chosen.name,
+            catalogueId,
+          );
+          void navigate(
+            `/manage/catalogue/${canonical}/import/pdf/${created.id}`,
+            { replace: true },
+          );
+        }
 
         setReadPhase("uploading");
         const targets = await pdfImportService.stageCandidates(
@@ -377,13 +499,29 @@ const PdfImportPage: React.FC = () => {
         );
         setJob(analyzed);
       } catch (error) {
+        // The API refuses a second job for the same member and Catalogue. That
+        // is not a read failure: fetch the job it found and offer the same
+        // Resume / Discard banner the file step would have shown on load.
+        if (
+          resume === null &&
+          error instanceof ApiRequestError &&
+          error.status === 409
+        ) {
+          setReadPhase("extracting");
+          setReadError(null);
+          readStartedRef.current = false;
+          stepRef.current = 0;
+          setActive(0);
+          await refreshActive();
+          return;
+        }
         console.error("PDF read failed:", error);
         setReadPhase("error");
         setReadError(readErrorMessage(error));
         readStartedRef.current = false;
       }
     },
-    [catalogueId, loadedName, navigate],
+    [catalogueId, loadedName, navigate, refreshActive],
   );
 
   // --- step 1 handlers ------------------------------------------------------
@@ -396,8 +534,11 @@ const PdfImportPage: React.FC = () => {
     }
     setFile(chosen);
     setFileError(null);
-    // Everything downstream belongs to the previous file.
-    setJob(null);
+    // A resumed uploading job is the job this file continues. Dropping it here
+    // would make Next create a second job, which the API refuses; every other
+    // status belongs to the previous file and is cleared.
+    const resumeJob = job?.status === "uploading" ? job : null;
+    setJob(resumeJob);
     setRows([]);
     setSelectedRowIds(new Set());
     setSkippedFields([]);
@@ -408,6 +549,7 @@ const PdfImportPage: React.FC = () => {
     setDroppedCandidateCount(0);
     setRetrying(false);
     setRetryError(null);
+    hydratedJobRef.current = null;
     readStartedRef.current = false;
     stepRef.current = 0;
     setActive(0);
@@ -416,8 +558,14 @@ const PdfImportPage: React.FC = () => {
 
   const goToRead = () => {
     if (file === null) return;
+    if (job !== null && jobExpired(job)) {
+      setFileError(
+        "This import has expired. Discard it and start over to import this PDF.",
+      );
+      return;
+    }
     advance(1);
-    void runRead(file);
+    void runRead(file, job?.status === "uploading" ? job : null);
   };
 
   const goBackToFile = () => {
@@ -462,12 +610,15 @@ const PdfImportPage: React.FC = () => {
           job === null
             ? null
             : {
-                uploaderId: job.uploaderId ?? catalogue?.userId ?? null,
+                // The staging prefix belongs to the job's uploader, never the
+                // catalogue's owner: a collaborator's resumed review must
+                // address their own staged thumbnails.
+                uploaderId: job.uploaderId,
                 catalogueId: catalogueId ?? "",
                 jobId: job.id,
               },
       }),
-    [candidatePreviews, job, catalogue?.userId, catalogueId],
+    [candidatePreviews, job, catalogueId],
   );
 
   /**
@@ -560,6 +711,115 @@ const PdfImportPage: React.FC = () => {
     [file],
   );
 
+  // --- resume and discard --------------------------------------------------
+
+  const resumeJob = useCallback(() => {
+    if (activeJob === null || loadedName === null || !catalogueId) return;
+    void navigate(
+      `/manage/catalogue/${catalogueSlug(loadedName, catalogueId)}/import/pdf/${activeJob.id}`,
+    );
+  }, [activeJob, catalogueId, loadedName, navigate]);
+
+  const resetToFileStep = useCallback(() => {
+    setFile(null);
+    setFileError(null);
+    setJob(null);
+    setRows([]);
+    setSelectedRowIds(new Set());
+    setSkippedFields([]);
+    setReadError(null);
+    setReadPhase("extracting");
+    setExtraction(null);
+    setCandidatePreviews({});
+    setDroppedCandidateCount(0);
+    setRetrying(false);
+    setRetryError(null);
+    setActiveJob(null);
+    hydratedJobRef.current = null;
+    readStartedRef.current = false;
+    stepRef.current = 0;
+    setActive(0);
+    setHighestStepVisited(0);
+  }, []);
+
+  const discardJob = useCallback(
+    async (target: PdfImportRead) => {
+      setDiscarding(true);
+      try {
+        await pdfImportService.discard(catalogueId, target.id);
+        // The draft belongs to a job that no longer exists; clearing it here
+        // is what makes "Discard & start over" actually start over.
+        clearReviewState(catalogueId, target.id);
+        setDiscardedJobId(target.id);
+        resetToFileStep();
+        modals.closeAll();
+        if (loadedName !== null) {
+          void navigate(
+            `/manage/catalogue/${catalogueSlug(loadedName, catalogueId)}/import/pdf`,
+            { replace: true },
+          );
+        }
+      } catch (error) {
+        console.error("Could not discard PDF import:", error);
+        // Keep the dialog open so the discard can be retried, and say what
+        // survived: the job and its staged photos are still there.
+        modals.updateModal({
+          modalId: DISCARD_MODAL_ID,
+          children: (
+            <Alert color="red" title="Could not discard the import">
+              Nothing was deleted. The import and its staged photos are still
+              there — check your connection and try again.
+            </Alert>
+          ),
+          cancelProps: {},
+          confirmProps: { color: "red" },
+          closeOnClickOutside: true,
+          closeOnEscape: true,
+        });
+      } finally {
+        setDiscarding(false);
+      }
+    },
+    [catalogueId, loadedName, navigate, resetToFileStep],
+  );
+
+  const confirmDiscard = useCallback(
+    (target: PdfImportRead) => {
+      modals.openConfirmModal({
+        modalId: DISCARD_MODAL_ID,
+        title: "Discard this import?",
+        centered: true,
+        closeOnConfirm: false,
+        children: (
+          <Text size="sm">
+            “{target.fileName}” and the photos staged for it will be deleted.
+            The rows you reviewed live only in this browser, so they will be
+            lost. You can start a new import afterwards.
+          </Text>
+        ),
+        labels: { confirm: "Discard import", cancel: "Keep import" },
+        confirmProps: { color: "red" },
+        onConfirm: () => {
+          modals.updateModal({
+            modalId: DISCARD_MODAL_ID,
+            children: <Text size="sm">Discarding…</Text>,
+            cancelProps: { disabled: true },
+            confirmProps: { color: "red", loading: true },
+            closeOnClickOutside: false,
+            closeOnEscape: false,
+          });
+          void discardJob(target);
+        },
+      });
+    },
+    [discardJob],
+  );
+
+  const handleImported = useCallback(() => {
+    if (job === null) return;
+    clearReviewState(catalogueId, job.id);
+  }, [catalogueId, job]);
+
   // --- guards ---------------------------------------------------------------
 
   if (!catalogueId || (rawJobId !== undefined && jobId === null)) {
@@ -580,6 +840,11 @@ const PdfImportPage: React.FC = () => {
   }
 
   const fileName = file?.name ?? job?.fileName ?? null;
+  const expired = job !== null && jobExpired(job);
+  const activeJobDiscardable =
+    activeJob !== null &&
+    activeJob.status !== "confirming" &&
+    activeJob.status !== "imported";
 
   return (
     <>
@@ -590,8 +855,48 @@ const PdfImportPage: React.FC = () => {
         Being imported into <b>{loadedName}</b>.
       </Text>
 
+      {expired && job?.status !== "imported" ? (
+        <Alert color="red" mb="md" title="This import has expired">
+          <Text size="sm">
+            Imports expire seven days after they start. This one can no longer
+            be confirmed. Discard it to start over with the same PDF.
+          </Text>
+          {job?.status !== "confirming" ? (
+            <Button
+              variant="default"
+              color="red"
+              mt="sm"
+              onClick={() => confirmDiscard(job)}
+              disabled={discarding}
+              loading={discarding}
+            >
+              Discard &amp; start over
+            </Button>
+          ) : null}
+        </Alert>
+      ) : null}
+
       <Stepper active={active} onStepClick={handleStepClick}>
         <Stepper.Step label="Select PDF" description="Choose a .pdf file">
+          {activeJob !== null && job === null ? (
+            <PdfActiveJobBanner
+              job={activeJob}
+              resumable
+              onResume={resumeJob}
+              onDiscard={() => confirmDiscard(activeJob)}
+              discardable={activeJobDiscardable}
+              discarding={discarding}
+            />
+          ) : null}
+          {job?.status === "uploading" ? (
+            <PdfActiveJobBanner
+              job={job}
+              resumable={false}
+              onDiscard={() => confirmDiscard(job)}
+              discardable
+              discarding={discarding}
+            />
+          ) : null}
           <PdfFileStep
             fileName={fileName}
             error={fileError}
@@ -649,6 +954,7 @@ const PdfImportPage: React.FC = () => {
             retrying={retrying}
             retryError={retryError}
             droppedCandidateCount={droppedCandidateCount}
+            expired={expired}
             hasSourceFile={file !== null}
             onViewSource={viewSource}
           />
@@ -664,6 +970,7 @@ const PdfImportPage: React.FC = () => {
               catalogueSlugParam={catalogueSlug(loadedName, catalogueId)}
               initialJob={job}
               onStarted={setJob}
+              onImported={handleImported}
               skippedFields={skippedFields}
             />
           )}

@@ -71,6 +71,8 @@ interface PdfReviewStepProps {
   retryError: string | null;
   /** Candidates the cap, or an unencodable one, left out. */
   droppedCandidateCount: number;
+  /** True once `expiresAt` is in the past: Confirm and Retry must not run. */
+  expired: boolean;
   /** Whether this session still holds the chosen File. */
   hasSourceFile: boolean;
   /** Open the local file, or adopt the one the hidden input returned. */
@@ -124,6 +126,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   retrying,
   retryError,
   droppedCandidateCount,
+  expired,
   hasSourceFile,
   onViewSource,
 }) => {
@@ -339,7 +342,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
             mt="sm"
             leftSection={<IconRefresh size={16} />}
             onClick={onRetryFailedPages}
-            disabled={retrying}
+            disabled={retrying || expired}
             loading={retrying}
           >
             {retrying ? "Retrying…" : "Retry failed pages"}
@@ -498,7 +501,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         <Button variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button onClick={onConfirm} disabled={confirmDisabled}>
+        <Button onClick={onConfirm} disabled={confirmDisabled || expired}>
           {blockedCount > 0
             ? `Fix ${blockedCount} selected row${blockedCount === 1 ? "" : "s"} to continue`
             : photoBlocked
