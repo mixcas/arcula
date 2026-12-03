@@ -1115,16 +1115,25 @@ alone ahead of the feature that reads it (#393).
 The source PDF never leaves the browser
 ([ADR-0017](docs/adr/0017-pdf-import-extracts-in-the-browser-and-analyzes-in-the-background.md)).
 A member creates a job under a Catalogue, and the browser sends only the
-extracted transcript and candidate metadata; the pixels, when that slice
-lands, are staged under the job id. The row is the durable state every step
+extracted transcript, positioned page text and candidate metadata; the pixels
+are staged under the job id. The browser drops anything narrower than **160 px**
+on either side, hashes the rest by dimensions and RGBA so one photo repeated
+across pages is one candidate with every occurrence page, flags an image
+covering **85%** of a text page as full-page, and treats such an image on a page
+with no text as a scan rather than a candidate. At most **300** survive, ranked
+by pixel area with images repeated on three or more pages (logos) last, and the
+count left out is kept for Review's warning. A kept candidate is encoded as
+JPEG q95 when opaque, or WebP q95 with a PNG fallback when transparent, stepped
+down to a 4500 then 3000 px long edge if it exceeds **10 MB**, with a 400 × 400
+`square_sm` WebP thumbnail beside it. The row is the durable state every step
 resumes from: `uploading` → `analyzing` → `ready` → `confirming` →
 `imported`, with `failed` and `discarded` terminal. The seven-day expiry is
 written once at create.
 
 `apps/api/src/pdfImport/` holds the cores, each taking a user id and no Hono
-type, and `apps/api/src/routes/pdfImport.ts` owns the four routes this slice
-ships: create, read, analyze and confirm. Every `:jobId` belongs to its
-uploader and its Catalogue; a mismatch answers the same not-found as a job
+type, and `apps/api/src/routes/pdfImport.ts` owns the routes this slice ships:
+create, batch presign, read, analyze and confirm. Every `:jobId` belongs to
+its uploader and its Catalogue; a mismatch answers the same not-found as a job
 that does not exist, so a collaborator cannot read another's staged import.
 Analysis claims one of the account's **20 per UTC day** before it flips the
 row, then runs **20-page chunks with a one-page overlap** through OpenRouter
@@ -1135,22 +1144,46 @@ The merged rows are stripped of the Catalogue's disabled **Artwork fields**
 into `skippedFields`, and a Portfolio's blank `artistName` takes the
 Portfolio's name.
 
+The browser stages candidate photos under the job's own prefix
+(`staging/{user}/{catalogue}/{job}/`) through one batch presign request; each
+declaration passes `checkDeclaredUpload("photo", …)`, and a candidate may add
+a `square_sm` review thumbnail beside its original. `pdfImport/link.ts` then
+links deterministically, with no model: full-page scans and images repeated on
+three or more pages stay in the tray; a row's pages are its `sourcePages` plus
+the pages whose positioned text names its title; a page only one row maps to
+gives that row its candidates in reading order; a shared page assigns only a
+candidate's mutual nearest caption within a **1.5×** margin. Every candidate
+moves to at most one row and the rest wait in the tray.
+
 A partial analysis still reaches Review (`ready` with `failedPageRanges`);
 only every chunk failing lands `failed`. Confirm validates every selected row
-against the same `artworkSchema` as a save, mints one artwork id per row into
-`confirmPayload`, and dispatches a worker that writes the works **Published**
-and owned by the Catalogue's owner (ADR-0004), updating `confirmProgress`
-per row so a retry inserts nothing twice. Analysis and confirmation both run
-off the request path by self-invoking the Lambda with
-`InvocationType: "Event"`; the stack's IAM statement builds a colon-form ARN
-from the stack name rather than `grantInvoke(fn)`, which would form a
-CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (default
-`openai/gpt-5-nano`) reach the function through the deploy scripts.
+against the same `artworkSchema` as a save, resolves each assigned candidate
+against the job's candidates, mints one artwork id per row into
+`confirmPayload`, and dispatches a worker. The worker writes the works
+**Published** and owned by the Catalogue's owner (ADR-0004), and for each kept
+photo runs Sharp's six WebP variants from the staged original — never copying
+the review thumbnail — then writes `artwork_photos` at array order and the
+variant rows in the same per-row transaction, updating `confirmProgress` so a
+retry inserts nothing twice. After commit it deletes the whole job staging
+prefix and stamps `importedAt`. The catalogue maintenance sweep spares any
+staged prefix whose parsed job segment names a live `pdf_imports` row, so an
+in-progress import is not emptied underneath the member.
 
-Photo candidates, scanned-page vision, targeted retry, the active/resume and
-discard routes, and the web entry points and review table are the remaining
-slices of the same feature; this slice's confirm accepts the photo array but
-promotes no photo.
+Analysis and confirmation both run off the request path by self-invoking the
+Lambda with `InvocationType: "Event"`; the stack's IAM statement builds a
+colon-form ARN from the stack name rather than `grantInvoke(fn)`, which would
+form a CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+(default `openai/gpt-5-nano`) reach the function through the deploy scripts.
+
+Review shows the linker's assignments in a **Photos** column: up to ten in
+order, the first as primary, with drag or button reordering, removal back to
+the tray, and move-only reassignment between rows. Everything else waits in the
+unassigned tray filtered by page. No action copies or re-uploads an object —
+the confirm payload carries entry ids and the worker promotes the staged
+originals. One candidate on two rows, or a row over ten, blocks Confirm; a
+failed move past the cap is refused with a notice and changes nothing.
+Scanned-page vision, targeted retry, and the active/resume and discard routes
+are the remaining slices of the same feature.
 
 ## The frontend
 

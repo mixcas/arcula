@@ -13,15 +13,24 @@ import {
   type PdfExtractRequest,
   type PdfExtractResponse,
 } from "./pdfProtocol";
+import type { PdfCandidate } from "@arcula/shared";
+import type { PdfCandidateUpload } from "./pdfPages";
+import type { PdfPageLines } from "./transcript";
 
 export interface PdfExtraction {
   transcript: string;
   pageCount: number;
+  pageText: PdfPageLines[];
+  candidates: PdfCandidate[];
+  uploads: PdfCandidateUpload[];
+  droppedCandidateCount: number;
+  scannedPages: number[];
 }
 
 export interface PdfExtractionProgress {
   page: number;
   pageCount: number;
+  candidates: number;
 }
 
 /**
@@ -72,13 +81,22 @@ export const extractPdf = (
           return;
         case "progress":
           if (!settled) {
-            onProgress?.({ page: message.page, pageCount: message.pageCount });
+            onProgress?.({
+              page: message.page,
+              pageCount: message.pageCount,
+              candidates: message.candidates,
+            });
           }
           return;
         case "done":
           succeed({
             transcript: message.transcript,
             pageCount: message.pageCount,
+            pageText: message.pageText,
+            candidates: message.candidates,
+            uploads: message.uploads,
+            droppedCandidateCount: message.droppedCandidateCount,
+            scannedPages: message.scannedPages,
           });
           return;
         case "refused":

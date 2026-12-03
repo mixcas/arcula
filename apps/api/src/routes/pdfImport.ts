@@ -1,6 +1,7 @@
 // The PDF import routes.
 //
 //   POST /catalogues/{cid}/import/pdf                 create a job
+//   POST /catalogues/{cid}/import/pdf/{jobId}/presign batch-presign candidate uploads
 //   GET  /catalogues/{cid}/import/pdf/{jobId}         poll status/result/progress
 //   POST /catalogues/{cid}/import/pdf/{jobId}/analyze store transcript, claim quota, dispatch
 //   POST /catalogues/{cid}/import/pdf/{jobId}/confirm validate rows, save payload, dispatch
@@ -18,9 +19,11 @@ import {
   pdfImportAnalyzeSchema,
   pdfImportConfirmSchema,
   pdfImportCreateSchema,
+  pdfImportPresignSchema,
   type PdfImportAnalyzePayload,
   type PdfImportConfirmPayload,
   type PdfImportCreatePayload,
+  type PdfImportPresignPayload,
 } from "@arcula/shared";
 import { requireMemberCatalogue } from "../authorize";
 import { param, parseBody } from "../http";
@@ -31,6 +34,7 @@ import {
   startPdfImportAnalysis,
   startPdfImportConfirm,
 } from "../pdfImport/jobs";
+import { presignPdfImportUploads } from "../pdfImport/presign";
 import { serializePdfImport } from "../serialize";
 import { requireSession } from "../session";
 
@@ -51,6 +55,30 @@ pdfImportRoutes.post(
     );
     const job = await createPdfImport(c.get("user").id, catalogueId, payload);
     return c.json(serializePdfImport(job), 201);
+  },
+);
+
+// POST …/presign — one batch of PUT targets under the job's own prefix. The
+// core re-asks membership and ownership, so a collaborator's job id never
+// signs a target.
+pdfImportRoutes.post(
+  "/catalogues/:catalogueId/import/pdf/:jobId/presign",
+  requireSession,
+  async (c) => {
+    const catalogueId = param(c, "catalogueId");
+    const jobId = param(c, "jobId");
+    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const payload: PdfImportPresignPayload = await parseBody(
+      c,
+      pdfImportPresignSchema,
+    );
+    const answer = await presignPdfImportUploads(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+      payload,
+    );
+    return c.json(answer);
   },
 );
 

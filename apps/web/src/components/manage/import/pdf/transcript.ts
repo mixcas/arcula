@@ -6,11 +6,14 @@
  * the line, column and running-header rules testable in Node against committed
  * PDF bytes.
  *
- * Coordinates are PDF user space: origin bottom-left, y growing upward. That
- * is why reading order sorts y descending.
+ * Coordinates are viewport space: origin top-left, y growing downward. pdf.js
+ * reports text in PDF user space (origin bottom-left, y growing up), so the
+ * worker flips it before calling in. This is the space the image placement
+ * boxes use too, which is what lets the linker compare a caption with a
+ * candidate without a second convention.
  */
 
-/** One positioned run of text, as pdf.js reports it. */
+/** One positioned run of text, in viewport space. */
 export interface PdfTextItem {
   str: string;
   x: number;
@@ -19,7 +22,7 @@ export interface PdfTextItem {
   height: number;
 }
 
-/** One page's text items in PDF space, with the viewport the items sit in. */
+/** One page's text items in viewport space, with the viewport they sit in. */
 export interface PdfPageText {
   page: number;
   width: number;
@@ -27,10 +30,12 @@ export interface PdfPageText {
   items: PdfTextItem[];
 }
 
-/** One grouped line: the joined text and the baseline it was grouped at. */
+/** One grouped line: the joined text and the box it occupies. */
 export interface PdfTextLine {
   text: string;
+  x: number;
   y: number;
+  width: number;
   height: number;
 }
 
@@ -63,12 +68,13 @@ const isTextItem = (item: PdfTextItem): boolean =>
 
 /**
  * Group one page's items into reading-order lines: sort top to bottom, gather
- * items whose baselines agree within half a line height, then sort each line
- * left to right and join it.
+ * items whose top edges agree within half a line height, then sort each line
+ * left to right and join it. The line's box is the union of its items, so a
+ * caption's position is available to the photo linker.
  */
 export const groupLines = (page: PdfPageText): PdfPageLines => {
   const items = page.items.filter(isTextItem).sort((a, b) => {
-    if (b.y !== a.y) return b.y - a.y;
+    if (a.y !== b.y) return a.y - b.y;
     return a.x - b.x;
   });
 
@@ -78,6 +84,7 @@ export const groupLines = (page: PdfPageText): PdfPageLines => {
     const line = lines[lines.length - 1];
     if (line && Math.abs(item.y - line.y) <= Math.max(2, line.height * 0.5)) {
       line.items.push(item);
+      line.y = Math.min(line.y, item.y);
       line.height = Math.max(line.height, height);
       continue;
     }
@@ -99,7 +106,18 @@ export const groupLines = (page: PdfPageText): PdfPageLines => {
         const pipeThreshold = Math.max(MIN_PIPE_GAP, previous.height * 2);
         text += (gap >= pipeThreshold ? " | " : " ") + normalize(current.str);
       }
-      return { text, y: line.y, height: line.height };
+      const left = ordered[0]?.x ?? 0;
+      const right = ordered.reduce(
+        (edge, item) => Math.max(edge, item.x + item.width),
+        left,
+      );
+      return {
+        text,
+        x: left,
+        y: line.y,
+        width: Math.max(0, right - left),
+        height: line.height,
+      };
     }),
   };
 };
@@ -119,10 +137,11 @@ export const stripRunningHeaders = (
 
   const occurrences = new Map<string, Set<number>>();
   for (const page of pages) {
-    const top = page.height * (1 - RUNNING_BAND);
-    const bottom = page.height * RUNNING_BAND;
+    // Viewport space grows downward, so the top band is the small y values.
+    const top = page.height * RUNNING_BAND;
+    const bottom = page.height * (1 - RUNNING_BAND);
     for (const line of page.lines) {
-      if (line.y < top && line.y > bottom) continue;
+      if (line.y >= top && line.y <= bottom) continue;
       const text = normalize(line.text);
       if (text === "") continue;
       const seen = occurrences.get(text) ?? new Set<number>();
@@ -167,3 +186,18 @@ export const buildTranscript = (pages: readonly PdfPageLines[]): string => {
 /** Group, strip and render in one step — the worker's whole text pipeline. */
 export const buildPdfTranscript = (pages: readonly PdfPageText[]): string =>
   buildTranscript(stripRunningHeaders(pages.map(groupLines)));
+
+/**
+ * The positions the analysis route receives: one entry per page, with each
+ * grouped line's box. This is the transcript after running headers are gone —
+ * the linker should not treat a repeated page header as a caption — and the
+ * line count is bounded because the wire schema is.
+ */
+export const buildPageText = (
+  pages: readonly PdfPageLines[],
+  maxLines = 2_000,
+): PdfPageLines[] =>
+  pages.map((page) => ({
+    ...page,
+    lines: page.lines.slice(0, maxLines),
+  }));

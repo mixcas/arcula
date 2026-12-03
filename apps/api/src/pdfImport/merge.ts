@@ -20,7 +20,7 @@ export interface MergedArtwork extends PdfModelArtwork {
 }
 
 /** Lowercase, punctuation and runs of whitespace collapsed, trimmed. */
-const normaliseMergeText = (value: string | undefined): string =>
+export const normalisePdfText = (value: string | undefined): string =>
   (value ?? "")
     .normalize("NFKD")
     .toLowerCase()
@@ -29,15 +29,15 @@ const normaliseMergeText = (value: string | undefined): string =>
 
 /** The pair the boundary merge compares. Artist may be blank (a Portfolio). */
 const mergeKey = (row: PdfModelArtwork): string =>
-  `${normaliseMergeText(row.title)}|${normaliseMergeText(row.artistName)}`;
+  `${normalisePdfText(row.title)}|${normalisePdfText(row.artistName)}`;
 
 const isUntitled = (row: PdfModelArtwork): boolean =>
-  normaliseMergeText(row.title) === "untitled";
+  normalisePdfText(row.title) === "untitled";
 
 /** A row that may merge: a real title, and not already flagged ambiguous. */
 const isMergeable = (row: MergedArtwork): boolean =>
   row.possibleDuplicate !== true &&
-  normaliseMergeText(row.title) !== "" &&
+  normalisePdfText(row.title) !== "" &&
   !isUntitled(row);
 
 const pageSet = (row: PdfModelArtwork): Set<number> =>

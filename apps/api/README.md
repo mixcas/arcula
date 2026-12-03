@@ -61,6 +61,7 @@ too, before the transport reads the body.
 | `POST`                     | `/catalogues/:catalogueId/unlock`                                                                              |
 | `POST`                     | `/catalogues/:catalogueId/import/csv`                                                                          |
 | `POST`                     | `/catalogues/:catalogueId/import/pdf` — create a PDF import job                                                |
+| `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/presign` — batch-presign candidate uploads                         |
 | `GET`                      | `/catalogues/:catalogueId/import/pdf/:jobId` — poll status, result and confirm progress                        |
 | `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/analyze` — transcript, quota, dispatch                             |
 | `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/confirm` — reviewed rows, dispatch                                 |

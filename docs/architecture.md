@@ -138,8 +138,14 @@ offset }` and the facets counted over the filtered set. The verdict is
   `"Untitled"` pairs; `adapt.ts` strips the fields the Catalogue does not
   record into `skippedFields` and prefills a Portfolio's blank `artistName`;
   `quota.ts` counts the account's jobs created in the current UTC day;
-  `confirm.ts` replays the saved payload into Published works owned by the
-  Catalogue's owner, updating `confirmProgress` per row; `worker.ts` orchestrates
+  `presign.ts` signs one batch of candidate originals, `square_sm` review
+  thumbnails and scanned-page renders under the job's staging prefix;
+  `link.ts` is the pure deterministic linker (page sets, caption proximity and
+  the 1.5× margin, no candidate assigned twice); `confirm.ts` replays the saved
+  payload into Published works owned by the Catalogue's owner, promotes each
+  kept photo with Sharp into the six WebP variants, writes `artwork_photos` at
+  array order, sweeps the job prefix and stamps `importedAt`, updating
+  `confirmProgress` per row; `worker.ts` orchestrates
   both actions; `dispatch.ts` self-invokes the Lambda asynchronously in a
   deployment and runs the worker in-process in Bun dev; `openRouter.ts` is the
   one outbound transport, with `prompt.ts` and `transcript.ts` its pure input.
@@ -161,9 +167,9 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
   (the verified consent request, the account's Connections and Revoke), `me`,
-  `pdfImport` (create, read, analyze, confirm: the member job surface that
-  stores the transcript, claims the daily analysis quota and dispatches the
-  worker), `media` (the object proxy: the Catalogue's verdict, the Selection's photo
+  `pdfImport` (create, batch presign, read, analyze, confirm: the member job
+  surface that stores the transcript and positioned page text, claims the daily
+  analysis quota and dispatches the worker), `media` (the object proxy: the Catalogue's verdict, the Selection's photo
   scope, and documents members-only), `artworkMedia` (the presign and process routes: the
   browser PUTs the bytes straight to storage under the caller's own staging
   prefix, and process is the point the server validates them —
@@ -316,13 +322,23 @@ not-found for a refused Selection or an uncurated work, and the skin's
 lazy four-stage stepper (select a PDF, read it, review, import) at
 `/manage/catalogue/{cid}/import/pdf[/{jobId}]`, and `steps/` are its four
 panels. `pdfExtract.worker.ts` is the dedicated module worker, and only it
-dynamically imports `pdfjs-dist`; `transcript.ts` is the pure positioned-text
-fold (baseline order, `|` column gaps, running-header strip, `--- page N ---`
-markers) that the worker's thin pdf.js adapter feeds. `pdfRowModel.ts` attaches
-live validation with the CSV pipeline's own `validateImportRow` while keeping a
-row's `sourcePages` and non-blocking `possibleDuplicate`, and
-`services/pdfImportService.ts` owns create/read/analyze/confirm — the source PDF
-itself never crosses the wire.
+dynamically imports `pdfjs-dist`; `pdfPages.ts` is the page loop that reads
+positioned text and painted images together, `transcript.ts` is the pure
+positioned-text fold (top-edge order, `|` column gaps, running-header strip,
+`--- page N ---` markers, a box per line), `pdfPainting.ts` walks the operator
+list for image placements through the transformation matrix, and
+`candidates.ts` is the pure candidate fold (the 160 px floor, content-hash
+dedupe with every occurrence page, the 85% full-page flag, the 300 cap and the
+JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pdfRowModel.ts`
+attaches live validation with the CSV pipeline's own `validateImportRow` while
+keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and owns the
+photo assignment state: an entry id on at most one row, ten per row, array
+order as display order, with the confirm gate's duplicate and cap facts.
+`photos/` is the review surface — the Photos column (primary thumbnail and
+count), the manage list (reorder, remove, move to another row) and the derived
+unassigned tray with its page filter. `services/pdfImportService.ts` owns
+create/presign/stage/read/analyze/confirm — the source PDF itself never crosses
+the wire.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather

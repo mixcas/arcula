@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   pdfChunkSchema,
   pdfModelOutputSchema,
+  pdfPageTextSchema,
   type PdfChunk,
   type PdfModelArtwork,
 } from "@arcula/shared";
@@ -59,12 +60,14 @@ export function buildChunkPlan(pageCount: number): ChunkPlanEntry[] {
 
 /**
  * What the `chunks` jsonb column holds: the transcript the browser sent, the
- * scanned pages it named, and the plan with each chunk's outcome. The read
- * schema exposes only the plan; the transcript stays for a targeted retry.
+ * positioned page text the linker reads, the scanned pages it named, and the
+ * plan with each chunk's outcome. The read schema exposes only the plan; the
+ * transcript and boxes stay for a targeted retry and for linking.
  */
 export const pdfChunkStateSchema = z
   .object({
     transcript: z.string().default(""),
+    pageText: z.array(pdfPageTextSchema).optional(),
     scannedPages: z.array(z.number().int().min(1)).optional(),
     chunks: z.array(pdfChunkSchema),
   })

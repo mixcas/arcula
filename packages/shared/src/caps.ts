@@ -34,6 +34,16 @@ export const MAX_PDF_IMPORT_PAGES = 150;
 export const MAX_PDF_IMPORT_CANDIDATES = 300;
 
 /**
+ * The most objects one batch presign may declare.
+ *
+ * Every candidate may stage an original and a review thumbnail, and a scanned
+ * page may add one render: `300 × 2 + 150` fits under three per candidate
+ * with room to spare, while the bound keeps one request from naming an
+ * unbounded number of presigned keys.
+ */
+export const MAX_PDF_IMPORT_UPLOADS = MAX_PDF_IMPORT_CANDIDATES * 3;
+
+/**
  * Candidate photos whose short side is below this many pixels are dropped
  * during extraction: rules, bullets and small logos are not artwork photos.
  * The browser decides; the worker records what survived.

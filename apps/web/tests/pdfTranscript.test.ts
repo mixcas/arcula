@@ -18,7 +18,10 @@ import {
  * 2 kB hand-built four-page PDF) so the test never depends on the export
  * renderer or on pdf.js's version writing a file.
  *
- * PDF space has its origin bottom-left: reading order is y descending.
+ * PDF.js reports text in user space with its origin bottom-left, but the
+ * transcript is viewport space — origin top-left, y growing down — so a caption
+ * and an image placement box can be compared directly. The fixture adapter
+ * below does the one conversion.
  */
 
 const FIXTURE = fileURLToPath(
@@ -63,12 +66,15 @@ const readFixture = async (): Promise<PdfPageText[]> => {
       }>) {
         if (typeof raw.str !== "string" || raw.str.trim() === "") continue;
         const transform = raw.transform ?? [];
+        const height = raw.height ?? 0;
         items.push({
           str: raw.str,
           x: transform[4] ?? 0,
-          y: transform[5] ?? 0,
+          // pdf.js's y is the baseline in bottom-left user space; the
+          // transcript's y is the top of the line in a top-left viewport.
+          y: viewport.height - (transform[5] ?? 0) - height,
           width: raw.width ?? 0,
-          height: raw.height ?? 0,
+          height,
         });
       }
       pages.push({
@@ -109,24 +115,37 @@ describe("the browser transcript", () => {
   it("uses a pipe only for a column-sized gap", () => {
     const grouped = groupLines(
       page([
-        { str: "A", x: 72, y: 700, width: 10, height: 12 },
+        { str: "A", x: 72, y: 92, width: 10, height: 12 },
         // 4pt later: a word space.
-        { str: "B", x: 86, y: 700, width: 10, height: 12 },
+        { str: "B", x: 86, y: 92, width: 10, height: 12 },
         // 104pt later: a tabulated column.
-        { str: "C", x: 200, y: 700, width: 10, height: 12 },
-        { str: "D", x: 72, y: 660, width: 10, height: 12 },
+        { str: "C", x: 200, y: 92, width: 10, height: 12 },
+        { str: "D", x: 72, y: 132, width: 10, height: 12 },
       ]),
     );
 
     expect(grouped.lines.map((line) => line.text)).toEqual(["A B | C", "D"]);
   });
 
-  it("reads items out of document order by baseline, then by x", () => {
+  it("keeps each grouped line's box in viewport coordinates", () => {
     const grouped = groupLines(
       page([
-        { str: "second", x: 120, y: 700, width: 40, height: 12 },
-        { str: "lower", x: 72, y: 660, width: 40, height: 12 },
-        { str: "first", x: 72, y: 700, width: 40, height: 12 },
+        { str: "A", x: 72, y: 100, width: 10, height: 12 },
+        { str: "B", x: 90, y: 100, width: 20, height: 12 },
+      ]),
+    );
+
+    expect(grouped.lines).toEqual([
+      { text: "A B", x: 72, y: 100, width: 38, height: 12 },
+    ]);
+  });
+
+  it("reads items out of document order by top edge, then by x", () => {
+    const grouped = groupLines(
+      page([
+        { str: "second", x: 120, y: 92, width: 40, height: 12 },
+        { str: "lower", x: 72, y: 132, width: 40, height: 12 },
+        { str: "first", x: 72, y: 92, width: 40, height: 12 },
       ]),
     );
 
@@ -143,8 +162,8 @@ describe("the browser transcript", () => {
         width: 612,
         height: 792,
         lines: [
-          { text: "Archive caption", y: 750, height: 12 },
-          { text: "First work", y: 600, height: 12 },
+          { text: "Archive caption", x: 72, y: 42, width: 120, height: 12 },
+          { text: "First work", x: 72, y: 192, width: 90, height: 12 },
         ],
       },
       {
@@ -152,8 +171,8 @@ describe("the browser transcript", () => {
         width: 612,
         height: 792,
         lines: [
-          { text: "Archive caption", y: 750, height: 12 },
-          { text: "Second work", y: 600, height: 12 },
+          { text: "Archive caption", x: 72, y: 42, width: 120, height: 12 },
+          { text: "Second work", x: 72, y: 192, width: 90, height: 12 },
         ],
       },
     ];

@@ -14,6 +14,7 @@ import { pdfImports as pdfImportsTable } from "@arcula/db";
 import {
   IMPORTED_WORK_STATUS,
   pdfArtworkReviewValuesSchema,
+  pdfCandidateSchema,
   type PdfImportResult,
 } from "@arcula/shared";
 import { loadCatalogue } from "../authorize";
@@ -27,6 +28,7 @@ import {
 } from "./analyze";
 import { adaptRows } from "./adapt";
 import { confirmPdfImport } from "./confirm";
+import { linkCandidates } from "./link";
 import { mergeChunkRows } from "./merge";
 import { createOpenRouter, type Complete } from "./openRouter";
 
@@ -97,6 +99,12 @@ const analyzePdfImportJob = async (
     return;
   }
 
+  const candidates = pdfCandidateSchema.array().safeParse(job.candidates);
+  if (!candidates.success) {
+    await markFailed(jobId, "The import's candidate photos are malformed");
+    return;
+  }
+
   const complete =
     deps.complete ??
     (openRouterApiKey === "" ? null : createOpenRouter(openRouterApiKey));
@@ -146,6 +154,14 @@ const analyzePdfImportJob = async (
 
   const merged = mergeChunkRows(outcome.chunkRows);
   const adapted = adaptRows(merged, catalogue);
+  // Linking runs after adaptation so a Portfolio's prefilled artist name is
+  // the same fact Review shows, and before the rows are serialized so every
+  // assignment is part of the result the browser polls.
+  const photos = linkCandidates(
+    adapted.rows,
+    candidates.data,
+    saved.pageText ?? [],
+  );
   const rows = adapted.rows.map((row, index) => ({
     rowId: `row-${index}`,
     values: pdfArtworkReviewValuesSchema.parse({
@@ -154,6 +170,7 @@ const analyzePdfImportJob = async (
     }),
     ...(row.sourcePages === undefined ? {} : { sourcePages: row.sourcePages }),
     ...(row.possibleDuplicate === true ? { possibleDuplicate: true } : {}),
+    photos: photos[index],
   }));
   const result: PdfImportResult = {
     rows,
