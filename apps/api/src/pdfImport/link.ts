@@ -13,8 +13,9 @@
 //   2. A row's pages are its `sourcePages` plus any page whose text names its
 //      normalised title, when that title is a real one (four characters or
 //      more and not "untitled").
-//   3. On a page only one row maps to, every eligible candidate is that row's,
-//      in page/reading order.
+//   3. On a page only one row maps to, its one eligible candidate is that
+//      row's. Several candidates need one caption-proximity winner with the
+//      same 1.5× margin; otherwise they all wait in the tray.
 //   4. On a page several rows map to, a candidate is assigned only to its
 //      mutual nearest caption anchor, and only when that anchor is at least
 //      1.5× closer than the runner-up. A tie assigns nobody.
@@ -206,14 +207,36 @@ export function linkCandidates(
     if (rowIndexes.length === 0 || pageCandidates.length === 0) continue;
 
     if (rowIndexes.length === 1) {
-      // Rule 3: the page belongs to one row, so every eligible candidate on
-      // it does too, until the row's ten-photo ceiling.
+      // Rule 3: one candidate on a one-row page is unambiguous. Several need
+      // a caption-proximity winner at the same 1.5× margin, or none of them
+      // is proven and the tray keeps them.
       const rowIndex = rowIndexes[0];
-      for (const candidate of pageCandidates) {
-        if (assignments[rowIndex].length >= MAX_ARTWORK_PHOTOS) break;
+      if (pageCandidates.length === 1) {
+        const [candidate] = pageCandidates;
+        if (candidate === undefined) continue;
+        if (assignments[rowIndex].length >= MAX_ARTWORK_PHOTOS) continue;
         assignments[rowIndex].push(candidate.entryId);
         assigned.add(candidate.entryId);
+        continue;
       }
+
+      const page = pages.get(pageNumber);
+      const anchor = page === undefined ? null : anchorOf(rows[rowIndex], page);
+      if (anchor === null) continue;
+      const ranked = pageCandidates
+        .map((candidate) => ({
+          value: candidate,
+          distance: distance(boxOfCandidate(candidate), anchor),
+        }))
+        .sort(byDistance);
+      const winner = ranked[0];
+      const runnerUp = ranked[1];
+      if (winner === undefined || runnerUp === undefined) continue;
+      if (winner.distance === runnerUp.distance) continue;
+      if (winner.distance * MARGIN > runnerUp.distance) continue;
+      if (assignments[rowIndex].length >= MAX_ARTWORK_PHOTOS) continue;
+      assignments[rowIndex].push(winner.value.entryId);
+      assigned.add(winner.value.entryId);
       continue;
     }
 

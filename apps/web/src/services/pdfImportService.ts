@@ -118,7 +118,7 @@ export const pdfImportService = {
   /** POST …/import/pdf — mint a job the browser can analyse against. */
   async create(
     catalogueId: string,
-    payload: { fileName: string; pageCount: number },
+    payload: { fileName: string; fileSize: number; pageCount: number },
   ): Promise<PdfImportRead> {
     const row = await apiRequest<unknown>(base(catalogueId), {
       method: "POST",
@@ -282,6 +282,7 @@ export const pdfImportService = {
       pageText?: PdfPageText[];
       scannedPages?: number[];
       scannedPageRenders?: PdfScanRender[];
+      droppedCandidateCount?: number;
     },
   ): Promise<PdfImportRead> {
     const row = await apiRequest<unknown>(
@@ -300,6 +301,9 @@ export const pdfImportService = {
           ...(payload.scannedPageRenders === undefined
             ? {}
             : { scannedPageRenders: payload.scannedPageRenders }),
+          ...(payload.droppedCandidateCount === undefined
+            ? {}
+            : { droppedCandidateCount: payload.droppedCandidateCount }),
         },
       },
     );

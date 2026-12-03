@@ -137,7 +137,14 @@ export async function createPdfImport(
     fileName: payload.fileName,
     pageCount: payload.pageCount,
     status: "uploading",
-    chunks: { transcript: "", chunks: [] } satisfies {
+    // The file identity lives in the chunk state so resuming needs no column
+    // and no migration: name + size + page count must all match.
+    chunks: {
+      fileSize: payload.fileSize,
+      transcript: "",
+      chunks: [],
+    } satisfies {
+      fileSize: number;
       transcript: string;
       chunks: unknown[];
     },
@@ -187,11 +194,16 @@ export async function startPdfImportAnalysis(
     ...chunk,
     status: "pending" as const,
   }));
+  // The create route wrote the file identity; carry it forward rather than
+  // asking `analyze` to repeat a fact it was not given.
+  const stored = pdfChunkStateSchema.parse(job.chunks);
   const state = pdfChunkStateSchema.parse({
+    ...stored,
     transcript: payload.transcript,
     pageText: payload.pageText,
     scannedPages: payload.scannedPages,
     scans: payload.scannedPageRenders,
+    droppedCandidateCount: payload.droppedCandidateCount,
     chunks: plan,
   });
 

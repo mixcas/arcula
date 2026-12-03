@@ -40,6 +40,11 @@ import { excludeExistingWorks, mergeChunkRows } from "./merge";
 import { createOpenRouter, type Complete } from "./openRouter";
 import type { ChunkScan } from "./prompt";
 
+/**
+ * The three internal actions. The spec's `analyze | confirm` list is
+ * illustrative: `retry` is the same in-process/Lambda worker action for the
+ * targeted re-run, and it is deliberately dispatched exactly like analyze.
+ */
 export interface PdfImportEvent {
   type: "pdf-import";
   action: "analyze" | "confirm" | "retry";
@@ -139,6 +144,20 @@ const analyzePdfImportJob = async (
     return;
   }
   const saved: PdfChunkState = state.data;
+  // Persist the plan after every chunk so the read step's pending window
+  // advances. The status predicate keeps a discard made mid-analysis from
+  // being overwritten by a progress write.
+  const persistChunks = async (chunks: readonly PdfChunk[]): Promise<void> => {
+    await db
+      .update(pdfImportsTable)
+      .set({ chunks: { ...saved, chunks }, updatedAt: new Date() })
+      .where(
+        and(
+          eq(pdfImportsTable.id, jobId),
+          eq(pdfImportsTable.status, "analyzing"),
+        ),
+      );
+  };
   if (saved.transcript.trim() === "" && saved.scans.length === 0) {
     await markFailed(jobId, "The import has no transcript to analyse");
     return;
@@ -181,11 +200,10 @@ const analyzePdfImportJob = async (
     transcript: saved.transcript,
     chunks: saved.chunks,
     scans: saved.scans,
+    onChunk: persistChunks,
   });
 
-  const failedPageRanges = outcome.chunks
-    .filter((chunk) => chunk.status === "failed")
-    .map((chunk) => ({ fromPage: chunk.fromPage, toPage: chunk.toPage }));
+  const failedPageRanges = failedRangesOf(outcome.chunks);
 
   // Every page range failed: there is nothing to review.
   if (outcome.chunkRows.length === 0) {
@@ -295,7 +313,12 @@ const retryPdfImportJob = async (
     await db
       .update(pdfImportsTable)
       .set({ status: "ready", error: null, updatedAt: new Date() })
-      .where(eq(pdfImportsTable.id, jobId));
+      .where(
+        and(
+          eq(pdfImportsTable.id, jobId),
+          eq(pdfImportsTable.status, "analyzing"),
+        ),
+      );
     return;
   }
 
@@ -316,6 +339,23 @@ const retryPdfImportJob = async (
     return;
   }
 
+  const persistRetriedChunks = async (
+    retried: readonly PdfChunk[],
+  ): Promise<void> => {
+    const byIndex = new Map(retried.map((chunk) => [chunk.index, chunk]));
+    const chunks = saved.chunks.map(
+      (chunk) => byIndex.get(chunk.index) ?? chunk,
+    );
+    await db
+      .update(pdfImportsTable)
+      .set({ chunks: { ...saved, chunks }, updatedAt: new Date() })
+      .where(
+        and(
+          eq(pdfImportsTable.id, jobId),
+          eq(pdfImportsTable.status, "analyzing"),
+        ),
+      );
+  };
   const outcome = await analyzeChunks(
     {
       complete,
@@ -327,6 +367,7 @@ const retryPdfImportJob = async (
       transcript: saved.transcript,
       chunks: failed,
       scans: saved.scans,
+      onChunk: persistRetriedChunks,
     },
   );
 
@@ -351,7 +392,12 @@ const retryPdfImportJob = async (
         error: null,
         updatedAt: new Date(),
       })
-      .where(eq(pdfImportsTable.id, jobId));
+      .where(
+        and(
+          eq(pdfImportsTable.id, jobId),
+          eq(pdfImportsTable.status, "analyzing"),
+        ),
+      );
     return;
   }
 
@@ -399,7 +445,12 @@ const retryPdfImportJob = async (
       error: null,
       updatedAt: new Date(),
     })
-    .where(eq(pdfImportsTable.id, jobId));
+    .where(
+      and(
+        eq(pdfImportsTable.id, jobId),
+        eq(pdfImportsTable.status, "analyzing"),
+      ),
+    );
 };
 
 /**
@@ -425,7 +476,12 @@ export async function runPdfImportJob(
       await db
         .update(pdfImportsTable)
         .set({ status: "ready", updatedAt: new Date() })
-        .where(eq(pdfImportsTable.id, event.jobId));
+        .where(
+          and(
+            eq(pdfImportsTable.id, event.jobId),
+            eq(pdfImportsTable.status, "analyzing"),
+          ),
+        );
     }
     return;
   }

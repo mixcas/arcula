@@ -71,7 +71,7 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    await requireMemberCatalogue(c, catalogueId);
     const payload: PdfImportPresignPayload = await parseBody(
       c,
       pdfImportPresignSchema,
@@ -138,7 +138,7 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    await requireMemberCatalogue(c, catalogueId);
     const payload: PdfImportAnalyzePayload = await parseBody(
       c,
       pdfImportAnalyzeSchema,
@@ -166,7 +166,7 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    await requireMemberCatalogue(c, catalogueId);
     const job = await startPdfImportRetry(c.get("user").id, catalogueId, jobId);
     await dispatchPdfImport({
       type: "pdf-import",
@@ -185,7 +185,7 @@ pdfImportRoutes.post(
   async (c) => {
     const catalogueId = param(c, "catalogueId");
     const jobId = param(c, "jobId");
-    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    await requireMemberCatalogue(c, catalogueId);
     const payload: PdfImportConfirmPayload = await parseBody(
       c,
       pdfImportConfirmSchema,

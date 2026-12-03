@@ -46,10 +46,12 @@ const wireJob = {
   catalogueId: "c1",
   uploaderId: "u1",
   fileName: "catalogue.pdf",
+  fileSize: 2048,
   pageCount: 3,
   status: "uploading",
   chunks: [],
   candidates: [],
+  droppedCandidateCount: 0,
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
   expiresAt: { seconds: 2, nanoseconds: 0 },
@@ -98,6 +100,7 @@ describe("the PDF import service", () => {
 
     const job = await pdfImportService.create("c1", {
       fileName: "catalogue.pdf",
+      fileSize: 2048,
       pageCount: 3,
     });
 
@@ -107,6 +110,7 @@ describe("the PDF import service", () => {
     expect(calls[0]?.init.method).toBe("POST");
     expect(bodyOf(calls[0])).toEqual({
       fileName: "catalogue.pdf",
+      fileSize: 2048,
       pageCount: 3,
       candidates: [],
     });

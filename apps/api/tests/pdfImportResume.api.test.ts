@@ -10,7 +10,11 @@ import {
   catalogueCollaborators as collaboratorsTable,
   pdfImports as pdfImportsTable,
 } from "@arcula/db";
-import type { PdfImportPresignResponse, PdfImportRead } from "@arcula/shared";
+import {
+  pdfImportResultSchema,
+  type PdfImportPresignResponse,
+  type PdfImportRead,
+} from "@arcula/shared";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, db } from "../src/db";
 import { stagedArtworkPrefix, stagedJobPrefix } from "../src/media/keys";
@@ -38,7 +42,7 @@ const createJob = async (
     `/api/v1/catalogues/${catalogueId}/import/pdf`,
     {
       cookies: account.cookies,
-      body: { fileName: "catalogue.pdf", pageCount: 1 },
+      body: { fileName: "catalogue.pdf", fileSize: 1024, pageCount: 1 },
     },
   );
   expect(res.status).toBe(201);
@@ -165,7 +169,7 @@ describe("the active PDF import", () => {
       `/api/v1/catalogues/${catalogueId}/import/pdf`,
       {
         cookies: owner.cookies,
-        body: { fileName: "second.pdf", pageCount: 1 },
+        body: { fileName: "second.pdf", fileSize: 2048, pageCount: 1 },
       },
     );
     expect(second.status).toBe(409);
@@ -335,15 +339,27 @@ describe("discarding a PDF import", () => {
       .values({ catalogueId, userId: collaborator.userId });
     const job = await createJob(owner, catalogueId);
 
-    for (const path of [
-      `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}`,
-      `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/analyze`,
-      `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/confirm`,
+    for (const { method, path, body } of [
+      {
+        method: "GET" as const,
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}`,
+      },
+      {
+        method: "POST" as const,
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/analyze`,
+        body: { transcript: "--- page 1 ---\nStudy" },
+      },
+      {
+        method: "POST" as const,
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/confirm`,
+        body: {
+          rows: [{ rowId: "row-0", title: "Study", artistName: "Ana Ruiz" }],
+        },
+      },
     ]) {
-      const read = path.endsWith(job.id);
-      const refused = await req(read ? "GET" : "POST", path, {
+      const refused = await req(method, path, {
         cookies: collaborator.cookies,
-        ...(read ? {} : { body: { rows: [] } }),
+        ...(body === undefined ? {} : { body }),
       });
       expect(refused.status).toBe(404);
       expect((await err(refused)).code).toBe("not-found");
@@ -428,6 +444,61 @@ describe("discarding a PDF import", () => {
     expect(row.expiresAt.getTime()).toBeLessThan(Date.now());
   });
 
+  it("does not resurrect a job discarded while a retry is running", async () => {
+    const owner = await freshUser("discard-retry");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId);
+    const entryId = `gone${uuid().slice(0, 10)}`;
+    await stageCandidate(owner, catalogueId, created.id, entryId);
+
+    await db
+      .update(pdfImportsTable)
+      .set({
+        status: "analyzing",
+        chunks: pdfChunkStateSchema.parse({
+          fileSize: 1024,
+          transcript: "--- page 1 ---\nStudy, Ana Ruiz, 1950",
+          chunks: [{ index: 0, fromPage: 1, toPage: 1, status: "failed" }],
+        }),
+        result: pdfImportResultSchema.parse({
+          rows: [],
+          skippedFields: [],
+          warnings: [],
+          failedPageRanges: [{ fromPage: 1, toPage: 1 }],
+        }),
+      })
+      .where(eq(pdfImportsTable.id, created.id));
+
+    // The retry's model call is in flight when the member discards. Every
+    // write the worker makes afterwards is conditional on `analyzing`, so the
+    // row stays discarded and the swept staging prefix is not recreated.
+    await runPdfImportJob(
+      { type: "pdf-import", action: "retry", jobId: created.id },
+      {
+        model: "test/model",
+        retryDelayMs: 0,
+        complete: async () => {
+          expect((await discard(owner, catalogueId, created.id)).status).toBe(
+            204,
+          );
+          return {
+            content: JSON.stringify({
+              artworks: [
+                { title: "Study", artistName: "Ana Ruiz", sourcePages: [1] },
+              ],
+            }),
+          };
+        },
+      },
+    );
+
+    const row = await rowOf(created.id);
+    expect(row.status).toBe("discarded");
+    expect(
+      await listObjects(stagedJobPrefix(owner.userId, catalogueId, created.id)),
+    ).toEqual([]);
+  });
+
   it("does not resurrect a job discarded while its analysis is running", async () => {
     const owner = await freshUser("discard-inflight");
     const catalogueId = await makeCatalogue(owner.userId);
@@ -437,6 +508,7 @@ describe("discarding a PDF import", () => {
       .set({
         status: "analyzing",
         chunks: pdfChunkStateSchema.parse({
+          fileSize: 1024,
           transcript: "--- page 1 ---\nStudy, Ana Ruiz, 1950",
           chunks: [{ index: 0, fromPage: 1, toPage: 1, status: "pending" }],
         }),

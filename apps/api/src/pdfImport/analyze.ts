@@ -65,18 +65,23 @@ export function buildChunkPlan(pageCount: number): ChunkPlanEntry[] {
 }
 
 /**
- * What the `chunks` jsonb column holds: the transcript the browser sent, the
- * positioned page text the linker reads, the scanned pages it named (the
- * page-number list and the staged render each one reads from), and the plan
- * with each chunk's outcome. The read schema exposes the plan and the scans;
- * the transcript and boxes stay for a targeted retry and for linking.
+ * What the `chunks` jsonb column holds: the file identity the create route
+ * recorded, the transcript the browser sent, the positioned page text the
+ * linker reads, the scanned pages it named (the page-number list and the
+ * staged render each one reads from), the dropped-candidate count, and the
+ * plan with each chunk's outcome. The read schema exposes the plan, the scans
+ * and the dropped count; the transcript and boxes stay for a targeted retry
+ * and for linking.
  */
 export const pdfChunkStateSchema = z
   .object({
+    /** The picked file's size, stored here so resume needs no migration. */
+    fileSize: z.number().int().positive(),
     transcript: z.string().default(""),
     pageText: z.array(pdfPageTextSchema).optional(),
     scannedPages: z.array(z.number().int().min(1)).optional(),
     scans: z.array(pdfScanRenderSchema).default([]),
+    droppedCandidateCount: z.number().int().min(0).default(0),
     chunks: z.array(pdfChunkSchema),
   })
   .strict();
@@ -103,6 +108,13 @@ export interface AnalyzeChunksInput {
   chunks: readonly ChunkPlanEntry[];
   /** The job's scanned page renders, in any order. */
   scans?: readonly PdfScanRender[];
+  /**
+   * Called after each chunk finishes, with the whole plan in which the
+   * finished chunks carry their outcome and the rest are still `pending`.
+   * The worker persists it so Review's "pages X–Y" advances while the batch
+   * runs instead of waiting for every chunk.
+   */
+  onChunk?: (chunks: readonly PdfChunk[]) => Promise<void> | void;
 }
 
 export interface ChunkRows {
@@ -223,25 +235,33 @@ export async function analyzeChunks(
   deps: AnalyzeChunksDeps,
   input: AnalyzeChunksInput,
 ): Promise<AnalyzeChunksOutcome> {
-  const chunks: PdfChunk[] = [];
+  // The whole plan starts pending, so a progress write can name the next
+  // unread window rather than only what has already finished.
+  const chunks: PdfChunk[] = input.chunks.map((plan) => ({
+    ...plan,
+    status: "pending",
+  }));
   const chunkRows: ChunkRows[] = [];
 
-  for (const plan of input.chunks) {
+  for (let index = 0; index < input.chunks.length; index += 1) {
+    const plan = input.chunks[index];
+    if (plan === undefined) continue;
     try {
       const rows = await analyzeChunk(deps, {
         transcript: input.transcript,
         chunk: plan,
         scans: input.scans,
       });
-      chunks.push({ ...plan, status: "succeeded" });
+      chunks[index] = { ...plan, status: "succeeded" };
       chunkRows.push({ ...plan, rows });
     } catch (error) {
-      chunks.push({
+      chunks[index] = {
         ...plan,
         status: "failed",
         error: error instanceof Error ? error.message : "The chunk failed",
-      });
+      };
     }
+    await input.onChunk?.(chunks);
   }
 
   return { chunks, chunkRows };

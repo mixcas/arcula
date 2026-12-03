@@ -95,7 +95,7 @@ const createJob = async (
     `/api/v1/catalogues/${catalogueId}/import/pdf`,
     {
       cookies: account.cookies,
-      body: { fileName: "catalogue.pdf", pageCount },
+      body: { fileName: "catalogue.pdf", fileSize: 1024, pageCount },
     },
   );
   expect(res.status).toBe(201);
@@ -366,6 +366,39 @@ describe("the PDF import lifecycle", () => {
     expect(afterReplay).toHaveLength(1);
   });
 
+  it("persists the file identity and the dropped-candidate count across a read", async () => {
+    const owner = await freshUser("pdf-reload-facts");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId);
+    expect(created.fileSize).toBe(1024);
+    expect(created.droppedCandidateCount).toBe(0);
+
+    modelResponses = [
+      modelRow({
+        title: "Study in Red",
+        artistName: "Ana Ruiz",
+        sourcePages: [1],
+      }),
+    ];
+    const analyzed = await analyze(owner, catalogueId, created.id, {
+      transcript,
+      candidates: [],
+      droppedCandidateCount: 7,
+    });
+    expect(analyzed.status).toBe(202);
+    await waitForJob(owner, catalogueId, created.id, "ready");
+
+    // The reload read is the one Review hydrates from: both facts are on it.
+    const reread = await req(
+      "GET",
+      `/api/v1/catalogues/${catalogueId}/import/pdf/${created.id}`,
+      { cookies: owner.cookies },
+    );
+    const job = await json<PdfImportRead>(reread);
+    expect(job.fileSize).toBe(1024);
+    expect(job.droppedCandidateCount).toBe(7);
+  });
+
   it("prefills a Portfolio's name for a blank artist and strips its disabled acquisition fields", async () => {
     const owner = await freshUser("pdf-portfolio");
     const catalogueId = await makeCatalogue(owner.userId, {
@@ -392,6 +425,71 @@ describe("the PDF import lifecycle", () => {
   });
 });
 
+describe("live analysis progress", () => {
+  it("persists each chunk's outcome so the read step can advance", async () => {
+    const owner = await freshUser("pdf-progress");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId, 41);
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let completed = 0;
+    complete.mockImplementation(async () => {
+      completed += 1;
+      const attempt = completed;
+      if (attempt > 1) await gate;
+      return {
+        content: modelRow({
+          title: `Work ${attempt}`,
+          artistName: "Ana Ruiz",
+          sourcePages: [1],
+        }),
+      };
+    });
+
+    const analyzed = await analyze(owner, catalogueId, created.id);
+    expect(analyzed.status).toBe(202);
+
+    // The first chunk is written while the second model call is still in
+    // flight: the plan names the next pending window instead of waiting for
+    // every chunk to finish.
+    const deadline = Date.now() + 8_000;
+    let inFlight: PdfImportRead | undefined;
+    for (;;) {
+      const res = await req(
+        "GET",
+        `/api/v1/catalogues/${catalogueId}/import/pdf/${created.id}`,
+        { cookies: owner.cookies },
+      );
+      const current = await json<PdfImportRead>(res);
+      inFlight = current;
+      if (current.chunks[0]?.status === "succeeded") break;
+      if (Date.now() > deadline) {
+        throw new Error(`No chunk progress: ${current.status}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    if (inFlight === undefined) throw new Error("No job read");
+    expect(inFlight.status).toBe("analyzing");
+    expect(inFlight.chunks.map((chunk) => chunk.status)).toEqual([
+      "succeeded",
+      "pending",
+      "pending",
+    ]);
+    expect(inFlight.chunks[1]).toMatchObject({ fromPage: 20, toPage: 39 });
+
+    release();
+    const ready = await waitForJob(owner, catalogueId, created.id, "ready");
+    expect(ready.chunks.map((chunk) => chunk.status)).toEqual([
+      "succeeded",
+      "succeeded",
+      "succeeded",
+    ]);
+  });
+});
+
 describe("the daily analysis quota", () => {
   it("allows the twentieth analysis, refuses the twenty-first, and does not charge Confirm", async () => {
     const owner = await freshUser("pdf-quota");
@@ -413,7 +511,7 @@ describe("the daily analysis quota", () => {
         fileName: "earlier.pdf",
         pageCount: 1,
         status: "imported",
-        chunks: { transcript: "", chunks: [] },
+        chunks: { fileSize: 1024, transcript: "", chunks: [] },
         candidates: [],
         createdAt: now,
         updatedAt: now,
@@ -497,6 +595,7 @@ describe("the Lambda's internal event", () => {
       pageCount: 1,
       status: "analyzing",
       chunks: pdfChunkStateSchema.parse({
+        fileSize: 1024,
         transcript,
         chunks: [{ index: 0, fromPage: 1, toPage: 1, status: "pending" }],
       }),
@@ -541,7 +640,7 @@ describe("the Lambda's internal event", () => {
 });
 
 describe("candidate photos", () => {
-  it("links two photos on one page, promotes only the kept ones and sweeps the job prefix", async () => {
+  it("links a photo on each page of one work, promotes only the kept ones and sweeps the job prefix", async () => {
     const owner = await freshUser("pdf-photos");
     const catalogueId = await makeCatalogue(owner.userId, {
       kind: "collection",
@@ -608,15 +707,17 @@ describe("candidate photos", () => {
       modelRow({
         title: "Study in Red",
         artistName: "Ana Ruiz",
-        sourcePages: [1],
+        sourcePages: [1, 2],
       }),
     ];
     const analyzed = await analyze(owner, catalogueId, created.id, {
       transcript,
       candidates: [
         candidateOn(pOne, 1, 100),
-        candidateOn(pTwo, 1, 500),
-        candidateOn(pTray, 2, 100),
+        // The work's second page carries its own single photo; a third-page
+        // candidate belongs to no page the work maps to and stays in the tray.
+        candidateOn(pTwo, 2, 100),
+        candidateOn(pTray, 3, 100),
       ],
       pageText: [
         {
@@ -633,7 +734,6 @@ describe("candidate photos", () => {
             },
           ],
         },
-        { page: 2, width: 1_000, height: 1_000, lines: [] },
       ],
     });
     expect(analyzed.status).toBe(202);
@@ -1159,7 +1259,7 @@ describe("a partial analysis and its retry", () => {
         fileName: "earlier.pdf",
         pageCount: 1,
         status: "imported" as const,
-        chunks: { transcript: "", chunks: [] },
+        chunks: { fileSize: 1024, transcript: "", chunks: [] },
         candidates: [],
         createdAt: now,
         updatedAt: now,
