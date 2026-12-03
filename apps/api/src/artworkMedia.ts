@@ -300,7 +300,10 @@ export async function processMediaFor(
   let oriented;
   try {
     oriented = await orientSource(bytes);
-  } catch {
+  } catch (err) {
+    // The pipeline's own refusals (the pixel ceiling) carry their field and
+    // must reach the caller; only a decode failure becomes `undecodable`.
+    if (err instanceof ApiError) throw err;
     throw invalid("The image could not be decoded", { file: "undecodable" });
   }
 

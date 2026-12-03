@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { OBJECT_KEYS } from "../src/media/keys";
 import {
+  exceedsPixelCeiling,
   generateVariants,
   hasPdfSignature,
   orientSource,
@@ -68,6 +69,20 @@ async function makeOrientedJpeg(
   })
     .withMetadata({ orientation })
     .jpeg()
+    .toBuffer({ resolveWithObject: true });
+  return data;
+}
+
+async function makePng(width: number, height: number): Promise<Buffer> {
+  const { data } = await sharp({
+    create: {
+      width,
+      height,
+      channels: 3,
+      background: { r: 10, g: 20, b: 30 },
+    },
+  })
+    .png()
     .toBuffer({ resolveWithObject: true });
   return data;
 }
@@ -192,6 +207,33 @@ describe("EXIF orientation", () => {
     });
     const outMeta = await sharp(xlarge.buffer).metadata();
     expect(outMeta.orientation ?? 1).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The decoded-pixel ceiling
+// ---------------------------------------------------------------------------
+
+describe("pixel ceiling", () => {
+  it("admits exactly 50 megapixels and refuses one pixel above", () => {
+    // The byte cap bounds a file, not what it decodes to: a small compressed
+    // image must not be able to allocate an unbounded pixel buffer.
+    expect(exceedsPixelCeiling(50_000_000, 1)).toBe(false);
+    expect(exceedsPixelCeiling(50_000_001, 1)).toBe(true);
+  });
+
+  it("refuses an image over the ceiling on both decode paths", async () => {
+    // 7200 × 7200 = 51.84 MP in a sub-megabyte PNG: exactly the file that
+    // fits the byte cap and would still exhaust the decoder.
+    const bomb = await makePng(7200, 7200);
+    expect(bomb.length).toBeLessThan(10 * 1024 * 1024);
+
+    const refusal = {
+      code: "validation",
+      details: { fields: { file: "too many pixels" } },
+    };
+    await expect(orientSource(bomb)).rejects.toMatchObject(refusal);
+    await expect(sourceDimensions(bomb)).rejects.toMatchObject(refusal);
   });
 });
 
