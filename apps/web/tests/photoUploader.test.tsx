@@ -702,6 +702,27 @@ describe("addFiles", () => {
     expect(mediaService.processPhoto).not.toHaveBeenCalled();
   });
 
+  it("accepts a supported image exactly at the byte cap", async () => {
+    // The ceiling is inclusive: a file of exactly `MAX_IMAGE_BYTES` passes the
+    // shared guard presign asks, stages and processes like any smaller one.
+    // The test above pins the other side of the boundary.
+    const atCap = new File([new Uint8Array(MAX_IMAGE_BYTES)], "at-cap.jpg", {
+      type: "image/jpeg",
+    });
+    const photos = await withHook([], async (hook) => {
+      await act(async () => {
+        const result = await hook.addFiles([atCap]);
+        expect(result.rejected).toHaveLength(0);
+        expect(result.added).toHaveLength(1);
+      });
+    });
+
+    expect(photos.entries).toHaveLength(1);
+    expect(mediaService.stagePhoto).toHaveBeenCalledTimes(1);
+    expect(mediaService.processPhoto).toHaveBeenCalledTimes(1);
+    expect(stagedFiles.get(stagedEntryIds[0])).toBe(atCap);
+  });
+
   it("leaves no gap in the numbering when a file fails mid-batch", async () => {
     // The append numbers each success from `entries.length + added.length`, so
     // a failure in the middle must not open a hole: the second success still

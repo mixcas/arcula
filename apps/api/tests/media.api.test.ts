@@ -98,13 +98,16 @@ describe("POST …/photos/stage", () => {
     expect(originalKeyOf(target.url)).toBe(
       stagingOriginalKey(owner.userId, cid, aid, "photo1", "jpg"),
     );
-    // The expiry is an instant derived from the lifetime the URL was signed
-    // with, not a second number: a client can tell a stale target from a live
-    // one. The window comes from the constant, so this tracks it; the margin
-    // absorbs the time the request itself took.
+    // The stated expiry is the URL's own lifetime, not a second number: read
+    // `X-Amz-Expires` off the signed URL and hold the answer to it. A route
+    // that hardcoded a different lifetime would disagree with the URL here;
+    // the tolerance is only what this request itself took.
     const lifetimeMs = PRESIGNED_PUT_TTL_SECONDS * 1000;
+    const urlLifetimeMs =
+      Number(new URL(target.uploadUrl).searchParams.get("X-Amz-Expires")) *
+      1000;
     const remainingMs = new Date(target.expiresAt).getTime() - Date.now();
-    expect(remainingMs).toBeGreaterThan(lifetimeMs - 60_000);
+    expect(Math.abs(remainingMs - urlLifetimeMs)).toBeLessThanOrEqual(5_000);
     expect(remainingMs).toBeLessThanOrEqual(lifetimeMs);
 
     // The signed set is the contract the bucket's CORS rule must allow: a
