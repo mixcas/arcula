@@ -1,15 +1,24 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button, Group, Text } from "@mantine/core";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
-import { IconFileTypePdf, IconPlus } from "@tabler/icons-react";
+import { IconFileTypePdf, IconPhotoPlus, IconPlus } from "@tabler/icons-react";
 import {
   IMPORT_FIELD_BY_KEY,
+  MAX_ARTWORK_PHOTOS,
   type ImportFieldKey,
   type PdfCandidate,
   type PdfFailedPageRange,
 } from "@arcula/shared";
 import EditableCell from "../../cells/EditableCell";
-import type { PdfReviewRow } from "../pdfRowModel";
+import {
+  pdfPhotoGate,
+  unassignedCandidates,
+  type PdfPhotoMoveStatus,
+  type PdfReviewRow,
+} from "../pdfRowModel";
+import PhotoCell from "../photos/PhotoCell";
+import PhotoManagerModal from "../photos/PhotoManagerModal";
+import CandidateTray from "../photos/CandidateTray";
 
 // 25 first, so it is also the default: the same density and the same display-only
 // pagination as the CSV review table.
@@ -31,8 +40,22 @@ interface PdfReviewStepProps {
   failedPageRanges: PdfFailedPageRange[];
   /** Every candidate photo the import extracted, in rank order. */
   candidates: PdfCandidate[];
-  /** The staged `square_sm` preview URL by candidate entry id, this session. */
-  candidatePreviews: Record<string, string>;
+  /** The review thumbnail URL for one candidate, or null for a placeholder. */
+  previewFor: (entryId: string) => string | null;
+  /** The document's page count, for the tray's page filter. */
+  pageCount: number;
+  /**
+   * Move one photo onto a row (or within it, at an index). The answer is
+   * synchronous so the table can name a refusal before the next render.
+   */
+  onMovePhoto: (
+    entryId: string,
+    toRowId: string,
+    atIndex?: number,
+  ) => PdfPhotoMoveStatus;
+  /** Take a photo off its row; the derived tray shows it again. */
+  onRemovePhoto: (entryId: string) => void;
+  onReorderPhoto: (rowId: string, fromIndex: number, toIndex: number) => void;
   /** Candidates the cap, or an unencodable one, left out. */
   droppedCandidateCount: number;
   /** Whether this session still holds the chosen File. */
@@ -42,12 +65,21 @@ interface PdfReviewStepProps {
 }
 
 /**
- * Stepper step 3: the extracted rows, editable cell by cell.
+ * Stepper step 3: the extracted rows, editable cell by cell, with the
+ * candidate photos beside them.
  *
  * The gate is the CSV review table's: every *selected* row must pass the same
  * `artworkSchema`, so fixing the cell or deselecting the row are the two ways
  * out. `possibleDuplicate` and failed page ranges are warnings, never blocks —
  * the member decides. Add row starts blocked like any row with no Title yet.
+ *
+ * The non-field Photos column shows the linker's assignments in order, the
+ * first as primary. The manage list reorders, removes and moves them
+ * move-only, and the derived tray holds every candidate still unassigned with
+ * a page filter. Two photo facts block Confirm because they cannot be
+ * represented in a save: one entry id on two artworks, and more than ten
+ * photos on one. A failed move past the cap is an action's refusal, not the
+ * batch's.
  *
  * The source PDF button opens the File this tab still holds. After a refresh
  * the File is gone (it was never uploaded), so the button asks for it again
@@ -64,6 +96,12 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   onConfirm,
   skippedFields,
   failedPageRanges,
+  candidates,
+  previewFor,
+  pageCount,
+  onMovePhoto,
+  onRemovePhoto,
+  onReorderPhoto,
   droppedCandidateCount,
   hasSourceFile,
   onViewSource,
@@ -72,10 +110,16 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   const [recordsPerPage, setRecordsPerPage] = useState(
     RECORDS_PER_PAGE_OPTIONS[0],
   );
+  const [trayOpen, setTrayOpen] = useState(false);
+  const [managingRowId, setManagingRowId] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
   const sourceInputRef = useRef<HTMLInputElement>(null);
 
-  const pageCount = Math.max(1, Math.ceil(rows.length / recordsPerPage));
-  const effectivePage = Math.min(page, pageCount);
+  const pageCountForTable = Math.max(
+    1,
+    Math.ceil(rows.length / recordsPerPage),
+  );
+  const effectivePage = Math.min(page, pageCountForTable);
 
   const selectedRows = useMemo(
     () => rows.filter((row) => selectedRowIds.has(row.rowId)),
@@ -87,47 +131,122 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   const duplicateCount = selectedRows.filter(
     (row) => row.possibleDuplicate === true,
   ).length;
-  const confirmDisabled = selectedRows.length === 0 || blockedCount > 0;
 
-  const columns = useMemo<DataTableColumn<PdfReviewRow>[]>(
-    () =>
-      fields.map((field) => {
-        const meta = IMPORT_FIELD_BY_KEY[field];
-        return {
-          accessor: field,
-          title: meta.label,
-          toggleable: fields.length > 6,
-          width: field === "notes" ? 280 : undefined,
-          render: (row) => {
-            const fieldIssue = row.issues.find(
-              (issue) => issue.field === field,
-            );
-            return (
-              <Group
-                gap={4}
-                wrap="nowrap"
-                align="flex-start"
-                data-field={field}
-                data-row-id={row.rowId}
-              >
-                <EditableCell
-                  value={row.values[field] ?? ""}
-                  multiline={meta.kind === "multiline"}
-                  errorMessage={fieldIssue?.message}
-                  onCommit={(value) => onEditCell(row.rowId, field, value)}
-                />
-                {field === "title" && row.possibleDuplicate === true ? (
-                  <Badge color="yellow" variant="light" size="xs">
-                    possible duplicate
-                  </Badge>
-                ) : null}
-              </Group>
-            );
-          },
-        };
-      }),
-    [fields, onEditCell],
+  const photoGate = useMemo(() => pdfPhotoGate(selectedRows), [selectedRows]);
+  const photoBlocked =
+    photoGate.duplicateEntryIds.length > 0 ||
+    photoGate.overCapRowIds.length > 0;
+  const confirmDisabled =
+    selectedRows.length === 0 || blockedCount > 0 || photoBlocked;
+
+  const tray = useMemo(
+    () => unassignedCandidates(candidates, rows),
+    [candidates, rows],
   );
+  const candidatesById = useMemo(
+    () =>
+      new Map(candidates.map((candidate) => [candidate.entryId, candidate])),
+    [candidates],
+  );
+  const rowLabels = useMemo(
+    () =>
+      new Map(
+        rows.map((row, index) => [
+          row.rowId,
+          `Row ${index + 1}: ${row.values.title.trim() || "Untitled"}`,
+        ]),
+      ),
+    [rows],
+  );
+  const managingRow = rows.find((row) => row.rowId === managingRowId) ?? null;
+
+  /**
+   * A move either happens or is refused; the refusal names the fact (the cap)
+   * and never leaves a half-applied state, because the page computes the whole
+   * next row set in one step.
+   */
+  const movePhoto = useCallback(
+    (entryId: string, toRowId: string, atIndex?: number): void => {
+      const status = onMovePhoto(entryId, toRowId, atIndex);
+      if (status === "full") {
+        setPhotoNotice(
+          `That artwork already has ${MAX_ARTWORK_PHOTOS} photos. Remove one before moving another there.`,
+        );
+        return;
+      }
+      if (status === "missing") {
+        setPhotoNotice("That photo is no longer available. Nothing changed.");
+        return;
+      }
+      setPhotoNotice(null);
+    },
+    [onMovePhoto],
+  );
+
+  const columns = useMemo<DataTableColumn<PdfReviewRow>[]>(() => {
+    const photoColumn: DataTableColumn<PdfReviewRow> = {
+      accessor: "photos",
+      title: "Photos",
+      sortable: false,
+      width: 200,
+      render: (row) => (
+        <PhotoCell
+          rowId={row.rowId}
+          photos={row.photos}
+          candidatesById={candidatesById}
+          previewFor={previewFor}
+          rowLabel={rowLabels.get(row.rowId) ?? "this artwork"}
+          onManage={() => setManagingRowId(row.rowId)}
+          onReorder={(from, to) => onReorderPhoto(row.rowId, from, to)}
+          onMoveHere={(entryId) => movePhoto(entryId, row.rowId)}
+        />
+      ),
+    };
+
+    const fieldColumns = fields.map((field) => {
+      const meta = IMPORT_FIELD_BY_KEY[field];
+      return {
+        accessor: field,
+        title: meta.label,
+        toggleable: fields.length > 6,
+        width: field === "notes" ? 280 : undefined,
+        render: (row: PdfReviewRow) => {
+          const fieldIssue = row.issues.find((issue) => issue.field === field);
+          return (
+            <Group
+              gap={4}
+              wrap="nowrap"
+              align="flex-start"
+              data-field={field}
+              data-row-id={row.rowId}
+            >
+              <EditableCell
+                value={row.values[field] ?? ""}
+                multiline={meta.kind === "multiline"}
+                errorMessage={fieldIssue?.message}
+                onCommit={(value) => onEditCell(row.rowId, field, value)}
+              />
+              {field === "title" && row.possibleDuplicate === true ? (
+                <Badge color="yellow" variant="light" size="xs">
+                  possible duplicate
+                </Badge>
+              ) : null}
+            </Group>
+          );
+        },
+      };
+    });
+
+    return [photoColumn, ...fieldColumns];
+  }, [
+    fields,
+    onEditCell,
+    candidatesById,
+    previewFor,
+    rowLabels,
+    onReorderPhoto,
+    movePhoto,
+  ]);
 
   const pageRecords = useMemo(
     () =>
@@ -166,6 +285,13 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
             {duplicateCount} row{duplicateCount === 1 ? " may" : "s may"} repeat
             a work from a page boundary. Nothing is blocked — deselect a row if
             it is the same work twice.
+          </Text>
+        ) : null}
+        {photoBlocked ? (
+          <Text size="sm" mt={4}>
+            {photoGate.duplicateEntryIds.length > 0
+              ? "A photo is on more than one artwork. Each photo can belong to one artwork."
+              : `An artwork can keep at most ${MAX_ARTWORK_PHOTOS} photos.`}
           </Text>
         ) : null}
       </Alert>
@@ -208,6 +334,12 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         </Alert>
       ) : null}
 
+      {photoNotice !== null ? (
+        <Alert color="yellow" mb="md" title="Photo not moved">
+          <Text size="sm">{photoNotice}</Text>
+        </Alert>
+      ) : null}
+
       <Group justify="space-between" align="center" mb="sm">
         <Group gap="xs">
           <Button
@@ -221,6 +353,13 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
             }}
           >
             Add row
+          </Button>
+          <Button
+            variant="default"
+            leftSection={<IconPhotoPlus size={16} />}
+            onClick={() => setTrayOpen(true)}
+          >
+            Unassigned photos{tray.length > 0 ? ` (${tray.length})` : ""}
           </Button>
           <Button
             variant="default"
@@ -287,6 +426,35 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         emptyState={<Text p="xl">No rows to import.</Text>}
       />
 
+      <CandidateTray
+        opened={trayOpen}
+        onClose={() => setTrayOpen(false)}
+        candidates={tray}
+        pageCount={pageCount}
+        rowLabels={rowLabels}
+        previewFor={previewFor}
+        onMoveToRow={movePhoto}
+      />
+
+      <PhotoManagerModal
+        opened={managingRow !== null}
+        onClose={() => setManagingRowId(null)}
+        row={managingRow}
+        rowLabels={rowLabels}
+        candidatesById={candidatesById}
+        previewFor={previewFor}
+        onReorder={(from, to) =>
+          managingRow === null
+            ? undefined
+            : onReorderPhoto(managingRow.rowId, from, to)
+        }
+        onMoveToRow={movePhoto}
+        onRemove={(entryId) => {
+          setPhotoNotice(null);
+          onRemovePhoto(entryId);
+        }}
+      />
+
       <Group justify="space-between" mt="xl">
         <Button variant="outline" onClick={onBack}>
           Back
@@ -294,7 +462,9 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         <Button onClick={onConfirm} disabled={confirmDisabled}>
           {blockedCount > 0
             ? `Fix ${blockedCount} selected row${blockedCount === 1 ? "" : "s"} to continue`
-            : `Confirm ${selectedRows.length} artwork${selectedRows.length === 1 ? "" : "s"}`}
+            : photoBlocked
+              ? "Fix the photo assignments to continue"
+              : `Confirm ${selectedRows.length} artwork${selectedRows.length === 1 ? "" : "s"}`}
         </Button>
       </Group>
     </>

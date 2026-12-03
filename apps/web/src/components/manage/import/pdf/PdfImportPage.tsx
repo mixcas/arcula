@@ -25,7 +25,16 @@ import { ApiRequestError } from "@/services/api";
 import { PdfExtractError } from "./pdfProtocol";
 import type { PdfExtractionProgress } from "./pdfExtractClient";
 import { pdfFileRefusal } from "./pdfLimits";
-import { attachPdfIssues, newPdfRow, type PdfReviewRow } from "./pdfRowModel";
+import {
+  attachPdfIssues,
+  movePdfPhoto,
+  newPdfRow,
+  removePdfPhoto,
+  reorderPdfPhoto,
+  type PdfPhotoMoveStatus,
+  type PdfReviewRow,
+} from "./pdfRowModel";
+import { candidatePreviewUrl } from "./photos/photoPreview";
 import PdfFileStep from "./steps/PdfFileStep";
 import PdfReadStep, { type PdfReadPhase } from "./steps/PdfReadStep";
 import PdfReviewStep from "./steps/PdfReviewStep";
@@ -409,6 +418,59 @@ const PdfImportPage: React.FC = () => {
     setSelectedRowIds((previous) => new Set(previous).add(row.rowId));
   };
 
+  /** One candidate's review thumbnail; the session URL, or the staged key. */
+  const previewFor = useCallback(
+    (entryId: string) =>
+      candidatePreviewUrl(entryId, {
+        previews: candidatePreviews,
+        staging:
+          job === null
+            ? null
+            : {
+                uploaderId: catalogue?.userId ?? null,
+                catalogueId: catalogueId ?? "",
+                jobId: job.id,
+              },
+      }),
+    [candidatePreviews, job, catalogue?.userId, catalogueId],
+  );
+
+  const handleMovePhoto = useCallback(
+    (
+      entryId: string,
+      toRowId: string,
+      atIndex?: number,
+    ): PdfPhotoMoveStatus => {
+      // Only an id this import extracted may join a row: a stale or forged
+      // entry id is refused the same way a missing row is.
+      if (!(job?.candidates ?? []).some((c) => c.entryId === entryId)) {
+        return "missing";
+      }
+      const moved = movePdfPhoto(rows, entryId, toRowId, atIndex);
+      if (moved.status === "moved" || moved.status === "reordered") {
+        setRows(moved.rows);
+      }
+      return moved.status;
+    },
+    [job, rows],
+  );
+
+  const handleRemovePhoto = useCallback(
+    (entryId: string) => {
+      const removed = removePdfPhoto(rows, entryId);
+      if (removed.status === "removed") setRows(removed.rows);
+    },
+    [rows],
+  );
+
+  const handleReorderPhoto = useCallback(
+    (rowId: string, fromIndex: number, toIndex: number) => {
+      const reordered = reorderPdfPhoto(rows, rowId, fromIndex, toIndex);
+      if (reordered.status === "reordered") setRows(reordered.rows);
+    },
+    [rows],
+  );
+
   const viewSource = useCallback(
     (picked?: File) => {
       const source = picked ?? file;
@@ -503,7 +565,11 @@ const PdfImportPage: React.FC = () => {
             skippedFields={skippedFields}
             failedPageRanges={job?.result?.failedPageRanges ?? []}
             candidates={job?.candidates ?? []}
-            candidatePreviews={candidatePreviews}
+            previewFor={previewFor}
+            pageCount={job?.pageCount ?? 1}
+            onMovePhoto={handleMovePhoto}
+            onRemovePhoto={handleRemovePhoto}
+            onReorderPhoto={handleReorderPhoto}
             droppedCandidateCount={droppedCandidateCount}
             hasSourceFile={file !== null}
             onViewSource={viewSource}

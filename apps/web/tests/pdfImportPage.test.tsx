@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
@@ -18,7 +19,9 @@ import {
   MAX_PDF_IMPORT_BYTES,
   pdfArtworkReviewValuesSchema,
   type Catalogue,
+  type PdfCandidate,
   type PdfConfirmProgress,
+  type PdfImportPresignResponse,
   type PdfImportRead,
   type PdfImportResult,
 } from "@arcula/shared";
@@ -155,6 +158,59 @@ const brokenRow = reviewRow("row-1", {
   title: "Untitled",
   artistName: "",
 });
+
+/** One candidate, as the extraction produced it and the job stored it. */
+const candidate = (
+  entryId: string,
+  page = 1,
+  overrides: Partial<PdfCandidate> = {},
+): PdfCandidate => ({
+  entryId,
+  name: `Photo ${entryId}`,
+  page,
+  pages: [page],
+  bounds: { x: 72, y: 162, width: 200, height: 150 },
+  width: 400,
+  height: 300,
+  fullPage: false,
+  ...overrides,
+});
+
+/** A review row carrying the linker's or the member's photo order. */
+const photoRow = (
+  rowId: string,
+  photos: string[],
+  values: Record<string, string> = {
+    title: "Study in Red",
+    artistName: "Alfredo Ramos",
+  },
+): PdfImportResult["rows"][number] => ({
+  ...reviewRow(rowId, values),
+  photos,
+});
+
+/** One session presign target: the review thumbnail's proxy URL. */
+const preview = (entryId: string): PdfImportPresignResponse[number] => ({
+  entryId,
+  variant: "square_sm",
+  key: `staging/u1/${CATALOGUE_ID}/${JOB_ID}/${entryId}_square_sm.webp`,
+  uploadUrl: "https://storage.example/put",
+  method: "PUT",
+  headers: {},
+  url: `/api/v1/media?key=session-${entryId}`,
+  expiresAt: "2030-01-01T00:00:00.000Z",
+});
+
+const readyPhotoJob = (
+  rows: PdfImportResult["rows"],
+  candidates: PdfCandidate[] = [],
+): PdfImportRead =>
+  job({
+    status: "ready",
+    chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "succeeded" }],
+    candidates,
+    result: result(rows),
+  });
 
 const readyJob = (rows = [validRow]) =>
   job({
@@ -297,17 +353,59 @@ const readToReview = async (
     { index: 0, fromPage: 1, toPage: 4, status: "pending" },
   ],
   extracted: PdfExtraction = extraction(),
+  ready: PdfImportRead = readyJob(rows),
+  staged: PdfImportPresignResponse = [],
 ) => {
   extractPdf.mockResolvedValue(extracted);
   createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
-  stageCandidates.mockResolvedValue([]);
+  stageCandidates.mockResolvedValue(staged);
   analyzeJob.mockResolvedValue(job({ status: "analyzing", chunks }));
-  getJob.mockResolvedValue(readyJob(rows));
+  getJob.mockResolvedValue(ready);
 
   renderPage();
   await screen.findByText(/Being imported into/i);
   await chooseFile(pdfFile);
   await next();
+};
+
+/** Open a job the address already names, skipping the upload pipeline. */
+const renderJob = async (ready: PdfImportRead) => {
+  getJob.mockResolvedValue(ready);
+  renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+  await screen.findByTestId("photos-cell-row-0");
+};
+
+const openTray = async (): Promise<HTMLElement> => {
+  await userEvent.click(
+    screen.getByRole("button", { name: /Unassigned photos/ }),
+  );
+  return await screen.findByRole("dialog", { name: /Unassigned photos/ });
+};
+
+const openPhotoManager = async (rowId: string): Promise<HTMLElement> => {
+  const cell = screen.getByTestId(`photos-cell-${rowId}`);
+  await userEvent.click(
+    within(cell).getByRole("button", { name: /Manage photos/ }),
+  );
+  return await screen.findByRole("dialog", {
+    name: /Photos on Row/,
+  });
+};
+
+/**
+ * Mantine menus render in a portal; the modal's focus trap marks anything
+ * outside it hidden, so the items are searched including hidden nodes and
+ * matched by their visible text.
+ */
+const chooseMenuItem = async (name: string): Promise<void> => {
+  const item = await waitFor(() => {
+    const found = screen
+      .queryAllByRole("menuitem", { hidden: true })
+      .find((entry) => entry.textContent === name);
+    if (found === undefined) throw new Error(`No menu item "${name}"`);
+    return found;
+  });
+  await userEvent.click(item);
 };
 
 beforeEach(() => {
@@ -614,6 +712,226 @@ describe("the review step", () => {
   });
 });
 
+describe("the review photos", () => {
+  const c1 = candidate("c1");
+  const c2 = candidate("c2");
+
+  it("shows the primary photo from this session's staged preview", async () => {
+    const rows = [photoRow("row-0", ["c1"])];
+
+    await readToReview(
+      rows,
+      undefined,
+      extraction({ candidates: [c1] }),
+      readyPhotoJob(rows, [c1]),
+      [preview("c1")],
+    );
+
+    const cell = await screen.findByTestId("photos-cell-row-0");
+    const image = within(cell).getByRole("img", { name: "Photo c1" });
+    expect(image).toHaveAttribute("src", "/api/v1/media?key=session-c1");
+    expect(within(cell).getByTestId("photo-c1")).toHaveAttribute(
+      "data-primary",
+      "true",
+    );
+    expect(within(cell).getByTestId("photo-count-row-0")).toHaveTextContent(
+      "1 of 10",
+    );
+  });
+
+  it("rebuilds the staged review thumbnail's key after a reload", async () => {
+    const rows = [photoRow("row-0", ["c1"])];
+    await renderJob(readyPhotoJob(rows, [c1]));
+
+    const cell = screen.getByTestId("photos-cell-row-0");
+    // The session preview map is gone; the owner is the uploader, so the same
+    // staged key the presign signed is addressable through the media proxy.
+    expect(within(cell).getByRole("img", { name: "Photo c1" })).toHaveAttribute(
+      "src",
+      `/api/v1/media?key=${encodeURIComponent(
+        `staging/u1/${CATALOGUE_ID}/${JOB_ID}/c1_square_sm.webp`,
+      )}`,
+    );
+  });
+
+  it("moves a tray photo onto an artwork", async () => {
+    await renderJob(readyPhotoJob([photoRow("row-0", [])], [c1]));
+
+    const tray = await openTray();
+    await userEvent.click(
+      within(tray).getByRole("button", {
+        name: "Move Photo c1 to an artwork",
+      }),
+    );
+    await chooseMenuItem("Move to Row 1: Study in Red");
+
+    const cell = screen.getByTestId("photos-cell-row-0");
+    expect(within(cell).getByTestId("photo-c1")).toBeInTheDocument();
+    expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
+      "1 of 10",
+    );
+    // The tray is derived: the moved photo is no longer in it.
+    expect(screen.queryByTestId("tray-photo-c1")).not.toBeInTheDocument();
+  });
+
+  it("moves a photo from one artwork to another, and the first loses it", async () => {
+    await renderJob(
+      readyPhotoJob(
+        [
+          photoRow("row-0", ["c1"], {
+            title: "Study in Red",
+            artistName: "Alfredo Ramos",
+          }),
+          photoRow("row-1", [], {
+            title: "Blue Nude",
+            artistName: "Marta Cas",
+          }),
+        ],
+        [c1],
+      ),
+    );
+
+    const manager = await openPhotoManager("row-0");
+    await userEvent.click(
+      within(manager).getByRole("button", {
+        name: "Move Photo c1 to another artwork",
+      }),
+    );
+    await chooseMenuItem("Move to Row 2: Blue Nude");
+
+    expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
+      "0 of 10",
+    );
+    expect(screen.getByTestId("photo-count-row-1")).toHaveTextContent(
+      "1 of 10",
+    );
+    // Move-only: one copy across the table, not one per row.
+    expect(screen.getAllByTestId("photo-c1")).toHaveLength(1);
+  });
+
+  it("reorders a row so the moved photo becomes the primary", async () => {
+    await renderJob(readyPhotoJob([photoRow("row-0", ["c1", "c2"])], [c1, c2]));
+
+    const manager = await openPhotoManager("row-0");
+    await userEvent.click(
+      within(manager).getByRole("button", { name: "Move Photo c2 up" }),
+    );
+
+    const cell = screen.getByTestId("photos-cell-row-0");
+    expect(within(cell).getByTestId("photo-c2")).toHaveAttribute(
+      "data-primary",
+      "true",
+    );
+    expect(within(cell).getByTestId("photo-c1")).not.toHaveAttribute(
+      "data-primary",
+    );
+  });
+
+  it("removes a photo back to the tray", async () => {
+    await renderJob(readyPhotoJob([photoRow("row-0", ["c1"])], [c1]));
+
+    const manager = await openPhotoManager("row-0");
+    await userEvent.click(
+      within(manager).getByRole("button", { name: "Remove Photo c1" }),
+    );
+
+    expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
+      "0 of 10",
+    );
+    const tray = await openTray();
+    expect(within(tray).getByTestId("tray-photo-c1")).toBeInTheDocument();
+  });
+
+  it("refuses an eleventh photo with a notice and sends nothing", async () => {
+    const ten = Array.from({ length: 10 }, (_, index) =>
+      candidate(`p${index}`),
+    );
+    const extra = candidate("extra");
+
+    await renderJob(
+      readyPhotoJob(
+        [
+          photoRow(
+            "row-0",
+            ten.map((entry) => entry.entryId),
+          ),
+        ],
+        [...ten, extra],
+      ),
+    );
+
+    const tray = await openTray();
+    await userEvent.click(
+      within(tray).getByRole("button", {
+        name: "Move Photo extra to an artwork",
+      }),
+    );
+    await chooseMenuItem("Move to Row 1: Study in Red");
+
+    expect(
+      await screen.findByText(/already has 10 photos/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
+      "10 of 10",
+    );
+    // The refusal is an action's, not the batch's: Confirm still stands.
+    expect(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
+  });
+
+  it("filters the tray by page", async () => {
+    await renderJob(
+      readyPhotoJob(
+        [photoRow("row-0", [])],
+        [candidate("c1", 1), candidate("c2", 2)],
+      ),
+    );
+
+    const tray = await openTray();
+    expect(within(tray).getByTestId("tray-photo-c1")).toBeInTheDocument();
+    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
+
+    const select = within(tray).getByRole("combobox", { name: /Page/ });
+    await userEvent.click(select);
+    await waitFor(() =>
+      expect(select).toHaveAttribute("aria-expanded", "true"),
+    );
+    const pageTwo = screen
+      .queryAllByRole("option", { hidden: true })
+      .find((option) => option.textContent === "Page 2");
+    expect(pageTwo).toBeDefined();
+    await userEvent.click(pageTwo!);
+
+    expect(within(tray).queryByTestId("tray-photo-c1")).not.toBeInTheDocument();
+    expect(within(tray).getByTestId("tray-photo-c2")).toBeInTheDocument();
+  });
+
+  it("blocks Confirm when one photo is on two selected artworks", async () => {
+    await renderJob(
+      readyPhotoJob(
+        [
+          photoRow("row-0", ["c1"]),
+          photoRow("row-1", ["c1"], {
+            title: "Blue Nude",
+            artistName: "Marta Cas",
+          }),
+        ],
+        [c1],
+      ),
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Fix the photo assignments to continue",
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/A photo is on more than one artwork/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("the import step", () => {
   it("posts the selection once and follows progress to the published summary", async () => {
     getJob.mockResolvedValue(
@@ -689,6 +1007,29 @@ describe("the import step", () => {
         expect.objectContaining({ rowId: "row-1", photos: [] }),
       ]),
     );
+  });
+
+  it("sends each row's photos in display order", async () => {
+    const rows = [photoRow("row-0", ["c2", "c1"])];
+    getJob.mockResolvedValue(
+      readyPhotoJob(rows, [candidate("c1"), candidate("c2")]),
+    );
+    confirmJob.mockResolvedValue(
+      importedJob({ completed: 1, total: 1, inserted: 1, rejected: 0 }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Confirm 1 artwork" }),
+    );
+
+    await screen.findByText("1 artwork imported");
+    expect(confirmJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, [
+      expect.objectContaining({
+        rowId: "row-0",
+        photos: [{ entryId: "c2" }, { entryId: "c1" }],
+      }),
+    ]);
   });
 
   it("names the skipped fields in the final summary", async () => {
