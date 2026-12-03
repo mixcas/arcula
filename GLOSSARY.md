@@ -152,10 +152,16 @@ _Avoid_: Marketing mail, transactional mail, notification
 
 ### The record
 
+**Date of creation**:
+When the work was made, as it was written down — "1889", "circa 1889",
+"Spring 2019". Free text, never a parsed date, because the precision a real
+work's date has is the owner's to state.
+_Avoid_: Year, creation date, artwork date
+
 **Acquisition date**:
-When the owner came by the work, as it was written down — "circa 1889",
-"bought at auction, spring 2019". Text, never a parsed date, because the
-precision a real acquisition has is the owner's to state.
+The calendar date the owner came by the work (`YYYY-MM-DD`). Distinct from
+**Date of creation**: an acquisition is recorded to the day or left blank,
+never guessed from a vague period.
 _Avoid_: Purchase date, year
 
 **Acquisition price**:
@@ -219,12 +225,31 @@ The part of an artwork's record that holds its artwork documents.
 _Avoid_: Attachments, files, documents
 
 **Import**:
-Works brought into a Catalogue in a batch — a member's CSV file, or the rows an
-agent extracted from a document — and the act of bringing them. A member's CSV
-import lands them Published; an agent's lands them as Drafts, because a
-conversation is not a review. The status is the payload's, defaulting to
-Published, so the member's workflow is unchanged.
+Works brought into a Catalogue in a batch — a member's CSV file, a member's
+PDF import, or the rows an agent extracted from a document — and the act of
+bringing them. A human-reviewed import (CSV or PDF) lands Published; an
+agent's unreviewed import lands as Drafts, because a conversation is not a
+review.
 _Avoid_: Upload, ingestion, batch, bulk add
+
+**PDF import**:
+An import whose source is a PDF of artworks: the file is read for artwork
+details and embedded images, reviewed by the member, and confirmed into the
+Catalogue in one batch. Distinct from **Catalogue PDF** and **Selection PDF**,
+which are exports.
+_Avoid_: Document import, AI import, scan import
+
+**Source PDF**:
+The PDF file a member brings to a PDF import. It is never an **Artwork
+document** and is never attached to any work in the Catalogue.
+_Avoid_: Import document, uploaded PDF, attachment
+
+**Candidate photo**:
+An image extracted from a source PDF during a PDF import, before confirmation.
+It may be linked to an artwork row, reassigned to another, left unassigned, or
+discarded; only on confirmation does a linked candidate become an **Artwork
+photo**.
+_Avoid_: Extracted image, PDF image, preview photo
 
 ### What is seen
 
@@ -331,13 +356,14 @@ _Avoid_: Catalogue PDF, shortlist, fair catalogue
 ### Media
 
 **Staged**:
-An uploaded file that is held for an artwork still being edited, and that is
-not yet part of the Catalogue.
+An uploaded file that is held for an artwork still being edited, or as a
+candidate photo in a PDF import still under review, and that is not yet part of
+the Catalogue.
 _Avoid_: Draft, pending, temporary
 
 **Promoted**:
-A staged file that has become part of the artwork it was uploaded for, at the
-point the artwork was saved.
+A staged file that has become part of the artwork it was uploaded or confirmed
+for, at the point the artwork was saved or the import was confirmed.
 _Avoid_: Finalised, committed, moved
 
 **Variant**:

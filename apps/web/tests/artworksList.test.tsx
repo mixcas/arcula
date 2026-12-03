@@ -588,6 +588,12 @@ describe("ArtworksList", () => {
         "href",
         "/manage/catalogue/my-catalogue-catalogue1/import/csv",
       );
+      expect(
+        screen.getByRole("link", { name: /import from pdf/i }),
+      ).toHaveAttribute(
+        "href",
+        "/manage/catalogue/my-catalogue-catalogue1/import/pdf",
+      );
     },
   );
 
@@ -619,6 +625,7 @@ describe("ArtworksList", () => {
       screen.queryByRole("link", { name: /add your first artwork/i }),
     ).toBeNull();
     expect(screen.queryByRole("link", { name: /import from csv/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /import from pdf/i })).toBeNull();
   });
 
   it("shows a searching state rather than a completed answer on the first search", () => {

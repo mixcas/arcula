@@ -51,6 +51,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
           DOMAIN: ${{ vars.DOMAIN }}
           CERT_ARN: ${{ vars.CERT_ARN }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}

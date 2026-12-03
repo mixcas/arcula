@@ -49,7 +49,6 @@ import {
   MINTED_ID_RE,
   mediaPresignRequestSchema,
   STAGED_NAME_METADATA_KEY,
-  type DeclaredUploadVerdict,
   type MediaPresignResponse,
   type MediaProcessResponse,
 } from "@arcula/shared";
@@ -57,6 +56,7 @@ import { Hono } from "hono";
 import { requireMemberCatalogue } from "../authorize";
 import { ApiError } from "../errors";
 import { param, parseBody } from "../http";
+import { declaredUploadRefusal } from "../media/declaredUpload";
 import { requireSession } from "../session";
 import {
   extensionFor,
@@ -98,34 +98,6 @@ import {
 /** A validation failure with the failed fields, per the error envelope. */
 function invalid(message: string, fields?: Record<string, string>) {
   return new ApiError("validation", message, fields ? { fields } : undefined);
-}
-
-/**
- * A refused declaration or a refused object, as the form reads it.
- *
- * One function for both ends of the hop: presign judges the declaration and
- * process judges the stored object, and the person who forged nothing should
- * not be told two different things depending on which end caught it. The
- * `fields.file` values are the vocabulary the uploaders already surface
- * (`useArtworkPhotos` reads `fields.file` first).
- */
-function refusal(verdict: DeclaredUploadVerdict): ApiError {
-  switch (verdict) {
-    case "unsupported-type":
-      return invalid("The file type is not accepted", {
-        file: "unsupported type",
-      });
-    case "too-large":
-      return invalid("The file is too large", { file: "too large" });
-    case "invalid-size":
-      // Not the same as too large: a zero, a fraction or a non-finite length
-      // is a malformed request, and saying "too large" would send someone
-      // looking for a smaller file that does not exist.
-      return invalid("The file size is not valid", { file: "invalid size" });
-    case "allowed":
-      // Not reachable through the call sites; the type keeps them honest.
-      throw new Error("A refused upload cannot be allowed");
-  }
 }
 
 const isImage = (contentType: string | null): boolean =>
@@ -193,7 +165,7 @@ function buildMediaRoutes(kind: PopulationKind): Hono {
       declaration.size,
     );
     if (verdict !== "allowed") {
-      throw refusal(verdict);
+      throw declaredUploadRefusal(verdict);
     }
 
     // The allowlist admitted the type, and this map is the one place a type
@@ -202,7 +174,7 @@ function buildMediaRoutes(kind: PopulationKind): Hono {
     // key ending in `null`.
     const ext = extensionFor(declaration.contentType);
     if (ext === null) {
-      throw refusal("unsupported-type");
+      throw declaredUploadRefusal("unsupported-type");
     }
 
     // Re-staging replaces: a failed re-upload of the same entry must not
@@ -306,7 +278,7 @@ function buildMediaRoutes(kind: PopulationKind): Hono {
     const storedLength = head.ContentLength ?? 0;
     const verdict = checkDeclaredUpload(kind, storedType, storedLength);
     if (verdict !== "allowed") {
-      throw refusal(verdict);
+      throw declaredUploadRefusal(verdict);
     }
 
     const { bytes, metadata } = await readObject(originalKey);

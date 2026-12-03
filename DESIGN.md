@@ -1104,10 +1104,126 @@ per [A schema change ships alone](AGENTS.md#migrations-are-forward-only). No
 release has shipped either separately: a single dev→main release carrying a
 migration together with the code that reads it would deploy the Lambda before
 it migrates, which is exactly what the rule forbids, so the release that
-carries the migrations must still precede the MCP code's. The twenty-six tables
-above are the result: the limiter's counter, the four Selection tables, and the
-eight agent tables the provider and JWT plugin write, hand-authored against
-`getAuthTables()`.
+carries the migrations must still precede the MCP code's. The twenty-seven
+tables above are the result: the limiter's counter, the four Selection tables,
+the eight agent tables the provider and JWT plugin write, hand-authored against
+`getAuthTables()`, and the PDF import job table, whose own migration shipped
+alone ahead of the feature that reads it (#393).
+
+## PDF import
+
+The source PDF never leaves the browser
+([ADR-0017](docs/adr/0017-pdf-import-extracts-in-the-browser-and-analyzes-in-the-background.md)).
+A member creates a job under a Catalogue, and the browser sends only the
+extracted transcript, positioned page text and candidate metadata; the pixels
+are staged under the job id. The browser drops anything narrower than **160 px**
+on either side, hashes the rest by dimensions and RGBA so one photo repeated
+across pages is one candidate with every occurrence page, flags an image
+covering **85%** of a text page as full-page, and treats such an image on a page
+with no text as a scan rather than a candidate. At most **300** survive, ranked
+by pixel area with images repeated on three or more pages (logos) last, and the
+count left out is kept for Review's warning. A kept candidate is encoded as
+JPEG q95 when opaque, or WebP q95 with a PNG fallback when transparent, stepped
+down to a 4500 then 3000 px long edge if it exceeds **10 MB**, with a 400 × 400
+`square_sm` WebP thumbnail beside it. The row is the durable state every step
+resumes from: `uploading` → `analyzing` → `ready` → `confirming` →
+`imported`, with `failed` and `discarded` terminal. The seven-day expiry is
+written once at create.
+
+`apps/api/src/pdfImport/` holds the cores, each taking a user id and no Hono
+type, and `apps/api/src/routes/pdfImport.ts` owns the routes this slice ships:
+create, active, batch presign, read, analyze, retry, confirm and discard. Every
+`:jobId` belongs
+to its uploader and its Catalogue; a mismatch answers the same not-found as a
+job that does not exist, so a collaborator cannot read another's staged import.
+`GET …/active` answers the caller's one unfinished job — same uploader, same
+Catalogue, neither terminal nor expired — and create refuses a second with a
+conflict; `DELETE …/:jobId` marks the row discarded and sweeps its staged
+prefix, refusing only a `confirming` or `imported` job.
+Analysis claims one of the account's **20 per UTC day** before it flips the
+row, then runs **20-page chunks with a one-page overlap** through OpenRouter
+(the fixed fourteen-field prompt, one repair retry, bounded 429/5xx backoff).
+Adjacent chunks merge a work that shares the boundary page and a normalised
+`title + artistName`; ambiguous `"Untitled"` pairs stay separate and flagged.
+The merged rows are stripped of the Catalogue's disabled **Artwork fields**
+into `skippedFields`, and a Portfolio's blank `artistName` takes the
+Portfolio's name.
+
+A page with no extractable text is not a candidate photo: the browser renders
+it, stages it beside the candidates under the job prefix, and sends its
+address (page, key, pixel size) with the analyze payload. The worker reads
+those renders through a reader confined to the job's own prefix and sends each
+to the model as an `image_url` base64 part anchored by `Page N (scanned
+image)`, in page order with the text-bearing pages. That is metadata reading
+only — the deterministic linker only ever sees `candidates`, so a scan can
+never auto-attach; Review keeps it in the tray as an assignable staged entry
+named `Page N scan`, up to the same ten-photo ceiling.
+
+The browser stages candidate photos under the job's own prefix
+(`staging/{user}/{catalogue}/{job}/`) through one batch presign request; each
+declaration passes `checkDeclaredUpload("photo", …)`, and a candidate may add
+a `square_sm` review thumbnail beside its original. `pdfImport/link.ts` then
+links deterministically, with no model: full-page scans and images repeated on
+three or more pages stay in the tray; a row's pages are its `sourcePages` plus
+the pages whose positioned text names its title; a page only one row maps to
+gives that row its candidates in reading order; a shared page assigns only a
+candidate's mutual nearest caption within a **1.5×** margin. Every candidate
+moves to at most one row and the rest wait in the tray.
+
+A partial analysis still reaches Review (`ready` with `failedPageRanges`);
+only every chunk failing lands `failed`. **Retry failed pages** re-runs exactly
+the failed chunks, keeping every other chunk's outcome. A work that returns on
+a boundary page with the same normalised `title + artistName` as an existing
+row is the same work: the existing row wins, so its stable `rowId` and the
+member's photo assignments survive, and only genuinely new works are adapted
+(disabled fields, Portfolio prefill) and appended. If every retried chunk fails
+again the batch is not sunk — the existing rows stay in Review with the unread
+ranges still named. A retry spends no second analysis from the daily quota.
+
+The footer always shows **Confirm N artworks**, disabled while a selected row is
+invalid. A red **Fix N rows to continue** action to its left pages to and focuses the next
+invalid cell, so a failing row on a later page is reachable in one click, and it
+is absent once every selected row is valid.
+
+Confirm validates every selected row against the same `artworkSchema` as a
+save, resolves each assigned entry — a candidate or a scan — against the job's
+staged populations (a forged id is refused), mints one artwork id per row into
+`confirmPayload`, and dispatches a worker. The worker writes the works
+**Published** and owned by the Catalogue's owner (ADR-0004), and for each kept
+photo runs Sharp's six WebP variants from the staged original — never copying
+the review thumbnail — then writes `artwork_photos` at array order and the
+variant rows in the same per-row transaction, updating `confirmProgress` so a
+retry inserts nothing twice. After commit it deletes the whole job staging
+prefix and stamps `importedAt`. The catalogue maintenance sweep spares any
+staged prefix whose parsed job segment names a live `pdf_imports` row, so an
+in-progress import is not emptied underneath the member.
+
+Analysis, retry and confirmation all run off the request path by self-invoking
+the Lambda with `InvocationType: "Event"`; the stack's IAM statement builds a
+colon-form ARN from the stack name rather than `grantInvoke(fn)`, which would
+form a CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`
+(default `openai/gpt-5-nano`) reach the function through the deploy scripts.
+
+Review shows the linker's assignments in a **Photos** column: up to ten in
+order, the first as primary, with drag or button reordering, removal back to
+the tray, and move-only reassignment between rows. Everything else waits in the
+unassigned tray, shown in full with each photo's page; its toolbar button turns
+filled orange with an alert icon whenever the tray is non-empty. No action
+copies or re-uploads an object —
+the confirm payload carries entry ids and the worker promotes the staged
+originals. One candidate on two rows, or a row over ten, blocks Confirm; a
+failed move past the cap is refused with a notice and changes nothing.
+
+The bare `/import/pdf` route asks `GET …/active` and offers **Resume** or
+**Discard & start over**; a create conflict resolves to the same prompt, and
+the unfinished job replaces the dropzone, so another PDF cannot be chosen until
+it is resumed or discarded. The job address reloads into the phase its status
+names. The source PDF is not stored, so a reloaded **View source PDF** asks for
+it again, and an `uploading` job continues only when the re-picked file has the
+same name, byte size and page count. The
+member's edits, moves and added rows live in a job-scoped browser draft merged
+over the server's rows on load; discard and a successful import clear it.
+An expired job refuses Confirm and Retry but can still be discarded.
 
 ## The frontend
 

@@ -191,7 +191,9 @@ describe("the settings page's delete control", () => {
       card.getByRole("textbox", { name: /catalogue name/i }),
     ).toBeInTheDocument();
     expect(card.getByRole("button", { name: /delete/i })).toBeDisabled();
-    expect(screen.getByRole("link", { name: /import/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Import from CSV" }),
+    ).toBeInTheDocument();
   });
 
   it("shows a collaborator only the Import card", async () => {
@@ -199,17 +201,31 @@ describe("the settings page's delete control", () => {
     renderDataTab(catalogue({ role: "owner" }), access("collaborator"));
 
     expect(
-      await screen.findByRole("link", { name: /import/i }),
+      await screen.findByRole("link", { name: "Import from CSV" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("catalogue-danger-card")).toBeNull();
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+  });
+
+  it("offers the PDF import beside the CSV import, each with its own name", async () => {
+    renderDataTab(catalogue(), access("owner"));
+
+    const param = catalogueSlug(CATALOGUE_NAME, CATALOGUE_ID);
+    expect(
+      await screen.findByRole("link", { name: "Import from CSV" }),
+    ).toHaveAttribute("href", `/manage/catalogue/${param}/import/csv`);
+    // Two buttons labelled "Import" would be one accessible name twice; the
+    // card and its button both say which kind of file.
+    expect(
+      screen.getByRole("link", { name: "Import from PDF" }),
+    ).toHaveAttribute("href", `/manage/catalogue/${param}/import/pdf`);
   });
 
   it("offers no delete control while the access read is in flight", async () => {
     renderDataTab(catalogue(), new Promise<CatalogueAccess>(() => undefined));
 
     expect(
-      await screen.findByRole("link", { name: /import/i }),
+      await screen.findByRole("link", { name: "Import from CSV" }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("catalogue-danger-card")).toBeNull();
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
@@ -302,7 +318,7 @@ describe("the settings page's delete control", () => {
     renderDataTab(catalogue(), new Error("offline"));
 
     expect(
-      await screen.findByRole("link", { name: /import/i }),
+      await screen.findByRole("link", { name: "Import from CSV" }),
     ).toBeInTheDocument();
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();

@@ -357,6 +357,13 @@ const ArtworksList: React.FC<ArtworksListProps> = ({
           >
             Import from CSV
           </Button>
+          <Button
+            component={Link}
+            variant="default"
+            to={`/manage/catalogue/${catalogueParam}/import/pdf`}
+          >
+            Import from PDF
+          </Button>
         </Group>
       </Stack>
     ) : (

@@ -109,6 +109,21 @@ export const stagedCataloguePrefix = (
   catalogueId: string,
 ): string => `staging/${uploaderId}/${catalogueId}/`;
 
+/**
+ * One PDF import job's whole staged prefix. `jobId` occupies the segment an
+ * artwork id does in a save's staging, which is why the parser reads it as
+ * `artworkId` and the sweep has to know the segment's meaning to spare it.
+ *
+ * Confirmation sweeps this exact prefix — promoted candidates, review
+ * thumbnails, scanned-page renders and every candidate left in the tray — so
+ * no per-key bookkeeping can leave one behind.
+ */
+export const stagedJobPrefix = (
+  uploaderId: string,
+  catalogueId: string,
+  jobId: string,
+): string => `staging/${uploaderId}/${catalogueId}/${jobId}/`;
+
 export const stagingOriginalKey = (
   uploaderId: string,
   catalogueId: string,

@@ -5,7 +5,7 @@
 // committed generated migration — what is actually applied to Postgres. A
 // schema edit that is not regenerated shows up here as a mismatch; a
 // load-bearing column (the (artworkId, order) uniqueness that enforces "array
-// position is the truth", the three composite PKs, the seven CHECKs, the
+// position is the truth", the three composite PKs, the nine CHECKs, the
 // composite indexes behind the artwork lists, the partial unique pending-
 // invitation index) missing from either source fails here.
 
@@ -35,6 +35,7 @@ import {
   oauthConsent,
   oauthRefreshToken,
   oauthResource,
+  pdfImports,
   schema,
   selectionAccessGrants,
   selectionUnlockAttempts,
@@ -125,6 +126,7 @@ const TABLE_NAMES = [
   "artworkPhotos",
   "artworkPhotoVariants",
   "artworkDocuments",
+  "pdfImports",
 ];
 
 // A committed migration, read off disk: the DDL as it will actually be applied.
@@ -225,12 +227,21 @@ const AGENT_ACCESS_SQL = readMigration("0013_agent_access");
 // additive tables, alone, ahead of the feature code that reads them.
 const SELECTIONS_SQL = readMigration("0014_selections");
 
+// The PDF import job: one additive table, alone, ahead of the feature code
+// that reads it.
+const PDF_IMPORTS_SQL = readMigration("0015_pdf_imports");
+
 // The four market states, as the spec names them. Shared by the Drizzle check
 // assertion and the committed migration, so the two cannot disagree.
 const AVAILABILITY_CHECK = `"availability" in ('available', 'reserved', 'sold', 'on-consignment')`;
 
-describe("the twenty-six-table schema", () => {
-  it("declares exactly the twenty-six tables, and `user` is singular", () => {
+// The seven lifecycle statuses a PDF import job moves through, as the spec
+// names them. Shared by the Drizzle check assertion and the committed
+// migration, so the two cannot disagree.
+const PDF_IMPORT_STATUS_CHECK = `"status" in ('uploading', 'analyzing', 'ready', 'confirming', 'imported', 'failed', 'discarded')`;
+
+describe("the twenty-seven-table schema", () => {
+  it("declares exactly the twenty-seven tables, and `user` is singular", () => {
     expect(Object.keys(schema)).toEqual(TABLE_NAMES);
   });
 
@@ -851,6 +862,111 @@ describe("the twenty-six-table schema", () => {
     const c = cols(oauthClientAssertion);
     expect(Object.keys(c)).toEqual(["id", "expiresAt"]);
     expect(c.expiresAt.notNull).toBe(true);
+  });
+
+  it("pdf_imports records the uploader, the target Catalogue, the lifecycle and every resumable payload", () => {
+    const c = cols(pdfImports);
+    expect(Object.keys(c)).toEqual([
+      "id",
+      "userId",
+      "catalogueId",
+      "fileName",
+      "pageCount",
+      "status",
+      "chunks",
+      "candidates",
+      "result",
+      "confirmPayload",
+      "confirmProgress",
+      "error",
+      "createdAt",
+      "updatedAt",
+      "expiresAt",
+      "importedAt",
+    ]);
+    expect(c.id.primary).toBe(true);
+    // The uploader owns the staged import, and the target Catalogue is one
+    // fact under the physical name ADR-0010 keeps.
+    expect(c.userId.notNull).toBe(true);
+    expect(c.catalogueId.notNull).toBe(true);
+    // The physical column is `"collectionId"`, as every catalogue-id property
+    // is (ADR-0010): a TS-only rename generates no SQL, but a physical one
+    // would be a storage break the migration cannot undo.
+    const physical = getTableConfig(pdfImports).columns.map((col) => col.name);
+    expect(physical).toContain("collectionId");
+    expect(physical).not.toContain("catalogueId");
+    expect(c.fileName.notNull).toBe(true);
+    // The page ceiling is a database fact, not only a browser check.
+    expect(c.pageCount.dataType).toBe("number");
+    expect(c.pageCount.notNull).toBe(true);
+    expect(c.pageCount.hasDefault).toBe(false);
+    // A job must name its lifecycle state; a default would invent one.
+    expect(c.status.notNull).toBe(true);
+    expect(c.status.hasDefault).toBe(false);
+    // Per-chunk input and outcome, and the candidate photo metadata, are
+    // required: analysis cannot start without them.
+    expect(c.chunks.dataType).toBe("json");
+    expect(c.chunks.notNull).toBe(true);
+    expect(c.candidates.dataType).toBe("json");
+    expect(c.candidates.notNull).toBe(true);
+    // The merged result, the saved confirm payload and live progress appear
+    // only once their stage is reached, so each is optional and defaultless.
+    for (const key of [
+      "result",
+      "confirmPayload",
+      "confirmProgress",
+    ] as const) {
+      expect(c[key].dataType).toBe("json");
+      expect(c[key].notNull).toBe(false);
+      expect(c[key].hasDefault).toBe(false);
+    }
+    // Absent error is the normal state, not a gap to backfill.
+    expect(c.error.dataType).toBe("string");
+    expect(c.error.notNull).toBe(false);
+    expect(c.error.hasDefault).toBe(false);
+    expect(c.createdAt.dataType).toBe("date");
+    expect(c.createdAt.notNull).toBe(true);
+    expect(c.createdAt.hasDefault).toBe(true);
+    expect(c.updatedAt.dataType).toBe("date");
+    expect(c.updatedAt.notNull).toBe(true);
+    expect(c.updatedAt.hasDefault).toBe(true);
+    // The seven-day TTL is policy the route computes, so the schema carries
+    // the clock and no default.
+    expect(c.expiresAt.dataType).toBe("date");
+    expect(c.expiresAt.notNull).toBe(true);
+    expect(c.expiresAt.hasDefault).toBe(false);
+    expect(c.importedAt.dataType).toBe("date");
+    expect(c.importedAt.notNull).toBe(false);
+    expect(c.importedAt.hasDefault).toBe(false);
+  });
+
+  it("pdf_imports restricts `status` to the seven lifecycle values", () => {
+    expect(checksOf(pdfImports)).toContainEqual({
+      name: "pdf_imports_status_check",
+      sql: PDF_IMPORT_STATUS_CHECK,
+    });
+  });
+
+  it("pdf_imports restricts `pageCount` to the spec's 1..150 ceiling", () => {
+    // The browser refuses above 150 pages before it uploads anything, but the
+    // database refuses it too, like every other enumerated domain rule.
+    expect(checksOf(pdfImports)).toContainEqual({
+      name: "pdf_imports_page_count_check",
+      sql: '"pageCount" between 1 and 150',
+    });
+  });
+
+  it("pdf_imports indexes the active-job lookup and the daily analysis count, and nothing else", () => {
+    // One active job per (account, Catalogue) is found by the first index; the
+    // 20-per-UTC-day analysis cap counts by the second.
+    expect(indexesOf(pdfImports)).toEqual({
+      pdf_imports_user_collection_status_idx: [
+        "userId",
+        "collectionId",
+        "status",
+      ],
+      pdf_imports_user_created_at_idx: ["userId", "createdAt"],
+    });
   });
 });
 
@@ -1491,6 +1607,111 @@ describe("the committed selections migration (as it will actually be applied)", 
   });
 });
 
+describe("the committed PDF import migration (as it will actually be applied)", () => {
+  it("creates the one job table, reference-free", () => {
+    const created = [
+      ...PDF_IMPORTS_SQL.matchAll(/CREATE TABLE "([^"]+)"/g),
+    ].map((m) => m[1]);
+    expect(created).toEqual(["pdf_imports"]);
+    // Domain tables stay reference-free, like the ones before them: the job
+    // names its Catalogue without a foreign key, as every domain row does.
+    expect(PDF_IMPORTS_SQL).not.toContain("FOREIGN KEY");
+  });
+
+  it("is additive and forward-only: no row write, no drop, no alter column", () => {
+    // The release ships alone, ahead of the code that reads it: every
+    // statement must leave the old code's rows and queries intact.
+    expect(rowWrites(PDF_IMPORTS_SQL)).toEqual([]);
+    expect(PDF_IMPORTS_SQL).not.toMatch(/\b(DROP|TRUNCATE)\b/);
+    expect(PDF_IMPORTS_SQL).not.toMatch(/ALTER COLUMN/);
+  });
+
+  it("stores the target under the physical collectionId column, with the job's required facts", () => {
+    expect(PDF_IMPORTS_SQL).toMatch(/"collectionId" text NOT NULL/);
+    expect(PDF_IMPORTS_SQL).toMatch(/"fileName" text NOT NULL/);
+    expect(PDF_IMPORTS_SQL).toContain('"pageCount" integer NOT NULL');
+    expect(PDF_IMPORTS_SQL).toContain('"status" text NOT NULL');
+    // Required payloads: no default can stand in for analysis state.
+    expect(PDF_IMPORTS_SQL).toContain('"chunks" jsonb NOT NULL');
+    expect(PDF_IMPORTS_SQL).toContain('"candidates" jsonb NOT NULL');
+    // Optional payloads carry neither NOT NULL nor a default.
+    for (const column of ["result", "confirmPayload", "confirmProgress"]) {
+      expect(PDF_IMPORTS_SQL).toMatch(new RegExp(`"${column}" jsonb[;,]`));
+      expect(PDF_IMPORTS_SQL).not.toMatch(
+        new RegExp(`"${column}" jsonb[^;\\n]*DEFAULT`),
+      );
+    }
+    expect(PDF_IMPORTS_SQL).toMatch(/"error" text[;,]/);
+    expect(PDF_IMPORTS_SQL).not.toMatch(/"error" text[^;\n]*DEFAULT/);
+    // The TTL is computed by the route; the schema only carries the clock.
+    expect(PDF_IMPORTS_SQL).toContain(
+      '"expiresAt" timestamp with time zone NOT NULL',
+    );
+    expect(PDF_IMPORTS_SQL).not.toMatch(/"expiresAt"[^;\n]*DEFAULT/);
+    expect(PDF_IMPORTS_SQL).toMatch(
+      /"importedAt" timestamp with time zone[;,]/,
+    );
+    expect(PDF_IMPORTS_SQL).not.toMatch(/"importedAt"[^;\n]*DEFAULT/);
+    // The timestamps are the standard pair: required, defaulting to now().
+    expect(PDF_IMPORTS_SQL).toContain(
+      '"createdAt" timestamp with time zone DEFAULT now() NOT NULL',
+    );
+    expect(PDF_IMPORTS_SQL).toContain(
+      '"updatedAt" timestamp with time zone DEFAULT now() NOT NULL',
+    );
+  });
+
+  it("carries the status and page-count checks the schema declares", () => {
+    expect(PDF_IMPORTS_SQL).toContain(
+      `CONSTRAINT "pdf_imports_status_check" CHECK (${PDF_IMPORT_STATUS_CHECK})`,
+    );
+    expect(PDF_IMPORTS_SQL).toContain(
+      `CONSTRAINT "pdf_imports_page_count_check" CHECK ("pageCount" between 1 and 150)`,
+    );
+  });
+
+  it("indexes the active-job lookup and the daily analysis count", () => {
+    expect(PDF_IMPORTS_SQL).toMatch(
+      /CREATE INDEX "pdf_imports_user_collection_status_idx" ON "pdf_imports" USING btree \("userId","collectionId","status"\)/,
+    );
+    expect(PDF_IMPORTS_SQL).toMatch(
+      /CREATE INDEX "pdf_imports_user_created_at_idx" ON "pdf_imports" USING btree \("userId","createdAt"\)/,
+    );
+    // Two indexes, and no uniqueness: two jobs may share a status.
+    expect(
+      PDF_IMPORTS_SQL.match(/CREATE (UNIQUE )?INDEX "pdf_imports_/g),
+    ).toHaveLength(2);
+  });
+
+  it("uses timestamptz for every timestamp", () => {
+    expect(
+      PDF_IMPORTS_SQL.replace(/timestamp with time zone/g, ""),
+    ).not.toContain("timestamp");
+  });
+
+  it("enables RLS and revokes both client roles inside the existence guard", () => {
+    expect(PDF_IMPORTS_SQL).toContain(
+      `ALTER TABLE "pdf_imports" ENABLE ROW LEVEL SECURITY;`,
+    );
+    const block = guardBlock(PDF_IMPORTS_SQL);
+    for (const role of ["anon", "authenticated"]) {
+      const branch = roleBranch(block, role);
+      expect(branch).toContain(`REVOKE ALL ON "pdf_imports" FROM ${role};`);
+      // One revoke per role, and no second statement smuggled in beside it.
+      expect(branch.match(/REVOKE ALL/g)).toHaveLength(1);
+    }
+    // No revoke escapes the guard.
+    expect(
+      PDF_IMPORTS_SQL.slice(0, PDF_IMPORTS_SQL.indexOf("DO $$")),
+    ).not.toMatch(/REVOKE/);
+  });
+
+  it("does not force RLS onto the table owner", () => {
+    const statements = PDF_IMPORTS_SQL.replace(/--[^\n]*/g, "");
+    expect(statements.toUpperCase()).not.toContain("FORCE ROW LEVEL SECURITY");
+  });
+});
+
 describe("the committed lock-down migration (as it will actually be applied)", () => {
   // The schema's own table names, which the committed migrations must render
   // one enablement per. Derived from the Drizzle object, so a table added there
@@ -1512,16 +1733,16 @@ describe("the committed lock-down migration (as it will actually be applied)", (
     const disabled = Object.values(schema)
       .filter((table) => !getTableConfig(table as PgTable).enableRLS)
       .map((table) => getTableConfig(table as PgTable).name);
-    // All twenty-six, not a sample: a new table is closed unless its
+    // All twenty-seven, not a sample: a new table is closed unless its
     // declaration omits `enableRLS()`, which this turns red.
     expect(disabled).toEqual([]);
-    expect(schemaTableNames).toHaveLength(26);
+    expect(schemaTableNames).toHaveLength(27);
   });
 
   it("renders one enablement statement per table, matching the schema", () => {
     expect(enabledTableNames).toEqual(expect.arrayContaining(schemaTableNames));
     expect(enabledTableNames).toHaveLength(schemaTableNames.length);
-    expect(enabledTableNames).toHaveLength(26);
+    expect(enabledTableNames).toHaveLength(27);
   });
 
   it("revokes tables, sequences and defaults for both client roles, inside the pg_roles guard", () => {

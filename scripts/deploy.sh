@@ -49,6 +49,8 @@ load_env
 require_env DATABASE_URL "${DATABASE_URL:-}"
 require_env AUTH_SECRET "${AUTH_SECRET:-}"
 require_env RESEND_API_KEY "${RESEND_API_KEY:-}"
+# PDF import's model access is required: the feature is the route.
+require_env OPENROUTER_API_KEY "${OPENROUTER_API_KEY:-}"
 
 [ -f "$ROOT/dist/lambda/$LAMBDA_ARTIFACT" ] || {
   echo "missing $ROOT/dist/lambda/$LAMBDA_ARTIFACT — run: sh scripts/build-lambda.sh $ENV" >&2
@@ -68,7 +70,12 @@ require_env RESEND_API_KEY "${RESEND_API_KEY:-}"
 set -- -c "ENV=$ENV" \
   -c "DATABASE_URL=$DATABASE_URL" \
   -c "AUTH_SECRET=$AUTH_SECRET" \
-  -c "RESEND_API_KEY=$RESEND_API_KEY"
+  -c "RESEND_API_KEY=$RESEND_API_KEY" \
+  -c "OPENROUTER_API_KEY=$OPENROUTER_API_KEY"
+# The model is optional; the stack's default is the spec's.
+if [ -n "${OPENROUTER_MODEL:-}" ]; then
+  set -- "$@" -c "OPENROUTER_MODEL=$OPENROUTER_MODEL"
+fi
 if [ -n "${EMAIL_FROM:-}" ]; then
   set -- "$@" -c "EMAIL_FROM=$EMAIL_FROM"
 fi

@@ -1,11 +1,12 @@
-// The Drizzle schema: twenty-six tables. Four Better Auth core tables
+// The Drizzle schema: twenty-seven tables. Four Better Auth core tables
 // (extended with the typed `user` columns), the eight the JWT and OAuth
 // provider plugins write (the agent-access tables), the two sharing tables
 // (`collection_collaborators`, `collection_invitations`), the two a protected
 // catalogue needs (`collection_access_grants`, `collection_unlock_attempts`),
 // the write limiter's counter (`account_write_windows`), the four a Selection
 // needs (`selections`, `selection_works`, `selection_access_grants`,
-// `selection_unlock_attempts`), and the catalogue-and-artwork domain tables.
+// `selection_unlock_attempts`), the PDF import job (`pdf_imports`), and the
+// catalogue-and-artwork domain tables.
 //
 // The Catalogue entity is exported as `catalogues`; its physical table stays
 // `collections` (ADR-0010). Physical names — tables, columns, indexes,
@@ -773,6 +774,79 @@ export const artworkDocuments = pgTable(
   ],
 ).enableRLS();
 
+// A PDF import job: one row per staged import, from the moment the browser
+// starts extracting to the moment its confirmed works land. It exists so that
+// a refresh, a Lambda self-invocation, a targeted retry of failed page ranges
+// and a background confirm all resume from durable state rather than a
+// request's memory (ADR-0017). The routes and the background worker own every
+// read and write; `0015_pdf_imports` shipped alone, ahead of them.
+//
+// The five JSON columns are the wire shapes the shared schemas validate. Their
+// `$type` stays `unknown`, because a local copy of the contract here would be a
+// second source of truth.
+export const pdfImports = pgTable(
+  "pdf_imports",
+  {
+    // Server-minted with MINTED_ID_RE: the id is also the job's staging prefix.
+    id: text("id").primaryKey(),
+    // The uploader owns the staged objects and the review, so another
+    // collaborator's paused import neither blocks nor exposes this one.
+    userId: text("userId").notNull(),
+    // The target Catalogue, under the physical name ADR-0010 keeps.
+    catalogueId: text("collectionId").notNull(),
+    // The original filename: the Resume prompt and the review header show it.
+    fileName: text("fileName").notNull(),
+    // The source PDF's page count; the database enforces the 1..150 ceiling
+    // the browser checks before it reads a byte.
+    pageCount: integer("pageCount").notNull(),
+    // The lifecycle: uploading → analyzing → ready → confirming → imported,
+    // or a terminal failed/discarded. No default: a job names its own state.
+    status: text("status").notNull(),
+    // Per-chunk input and outcome, which is what makes a targeted retry of the
+    // failed page ranges possible without re-reading the whole document.
+    chunks: jsonb("chunks").$type<unknown>().notNull(),
+    // Candidate photo metadata from the browser; the pixels stay in staging
+    // under the job id until Confirm promotes the kept ones.
+    candidates: jsonb("candidates").$type<unknown>().notNull(),
+    // The merged rows, auto-assignments, skipped fields and warnings, written
+    // when analysis reaches Review.
+    result: jsonb("result").$type<unknown>(),
+    // Saved at Confirm so a worker retry replays the same request idempotently.
+    confirmPayload: jsonb("confirmPayload").$type<unknown>(),
+    // Live confirmation progress: { completed, total, inserted, rejected }.
+    confirmProgress: jsonb("confirmProgress").$type<unknown>(),
+    // The terminal error worth showing; absent is the normal state.
+    error: text("error"),
+    createdAt: timestamptz("createdAt"),
+    updatedAt: timestamptz("updatedAt"),
+    // Seven days from creation, computed by the route: the TTL is policy, so
+    // the schema carries the clock and no default. An expired job refuses
+    // confirm, and its staging objects lapse with the S3 lifecycle rule.
+    expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+    // Stamped once the confirmed batch has landed and staging is swept.
+    importedAt: timestamp("importedAt", { withTimezone: true }),
+  },
+  (table) => [
+    // The member's active job in this Catalogue: one at a time, found by this
+    // triple rather than by scanning the account's history.
+    index("pdf_imports_user_collection_status_idx").on(
+      table.userId,
+      table.catalogueId,
+      table.status,
+    ),
+    // The 20-per-UTC-day analysis count: an account's rows within a day.
+    index("pdf_imports_user_created_at_idx").on(table.userId, table.createdAt),
+    // The seven lifecycle values spelled out, as `artworks.status` and
+    // `collections.kind` do: the database refuses an unknown status even when
+    // it arrives from outside the typed reader.
+    check(
+      "pdf_imports_status_check",
+      sql`"status" in ('uploading', 'analyzing', 'ready', 'confirming', 'imported', 'failed', 'discarded')`,
+    ),
+    check("pdf_imports_page_count_check", sql`"pageCount" between 1 and 150`),
+  ],
+).enableRLS();
+
 // The schema object drizzle-kit and the Better Auth adapter both read: table
 // name → table.
 export const schema = {
@@ -802,4 +876,5 @@ export const schema = {
   artworkPhotos,
   artworkPhotoVariants,
   artworkDocuments,
+  pdfImports,
 };

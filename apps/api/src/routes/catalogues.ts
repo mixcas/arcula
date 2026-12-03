@@ -25,7 +25,18 @@
 // that are live: creating one is the caller's own, a shared catalogue does
 // not consume their slot, and a deleted one frees it.
 
-import { and, asc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 import {
   artworkDocuments as artworkDocumentsTable,
   artworkPhotos as artworkPhotosTable,
@@ -34,6 +45,7 @@ import {
   catalogueInvitations as catalogueInvitationsTable,
   catalogueUnlockAttempts as unlockAttemptsTable,
   catalogues as cataloguesTable,
+  pdfImports as pdfImportsTable,
 } from "@arcula/db";
 import {
   artworkBulkSelectionSchema,
@@ -514,10 +526,31 @@ catalogueRoutes.post(
     const keys = await listObjects(
       stagedCataloguePrefix(c.get("user").id, catalogue.id),
     );
+
+    // A live PDF import's candidates are staged under its job id and have no
+    // artwork_photos row yet, so the row check below would delete them. Spare
+    // the whole job prefix first, by the parsed artwork/job segment: grouping
+    // by `entryId` alone would let a job candidate shadow an artwork photo
+    // that happens to share its id.
+    const now = new Date();
+    const liveJobs = await db
+      .select({ id: pdfImportsTable.id })
+      .from(pdfImportsTable)
+      .where(
+        and(
+          eq(pdfImportsTable.userId, c.get("user").id),
+          eq(pdfImportsTable.catalogueId, catalogue.id),
+          notInArray(pdfImportsTable.status, ["imported", "discarded"]),
+          gt(pdfImportsTable.expiresAt, now),
+        ),
+      );
+    const liveJobIds = new Set(liveJobs.map((job) => job.id));
+
     const byEntry = new Map<string, string[]>();
     for (const key of keys) {
       const parsed = parseMediaKey(key);
       if (!parsed || parsed.kind !== "staging") continue;
+      if (liveJobIds.has(parsed.artworkId)) continue;
       const list = byEntry.get(parsed.entryId);
       if (list) list.push(key);
       else byEntry.set(parsed.entryId, [key]);
