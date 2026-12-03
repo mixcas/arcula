@@ -3,6 +3,7 @@ import {
   MAX_ARTWORK_PHOTOS,
   MAX_PDF_IMPORT_CANDIDATES,
   MAX_PDF_IMPORT_PAGES,
+  MAX_PDF_IMPORT_UPLOADS,
 } from "../caps";
 import {
   MINTED_ID_RE,
@@ -80,12 +81,21 @@ export type PdfChunk = z.infer<typeof pdfChunkSchema>;
  * `width`/`height` are the decoded pixel dimensions, which the `< 160 px`
  * filter already judged. A `fullPage` candidate stays in the tray and is
  * never auto-assigned.
+ *
+ * `pages` records every page an identical image occurred on (hash dedupe
+ * keeps one candidate); `page` is always its first/primary occurrence and
+ * the page `bounds` belongs to. The linker treats a candidate repeated on
+ * three or more pages as a logo and keeps it out of auto-assignment.
  */
 export const pdfCandidateSchema = z
   .object({
     entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id"),
     name: z.string().trim().min(1, "Name is required"),
     page: z.number().int().min(1),
+    pages: z
+      .array(z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES))
+      .max(MAX_PDF_IMPORT_PAGES)
+      .optional(),
     bounds: z
       .object({
         x: z.number(),
@@ -101,6 +111,45 @@ export const pdfCandidateSchema = z
   .strict();
 
 export type PdfCandidate = z.infer<typeof pdfCandidateSchema>;
+
+/**
+ * One line of positioned text on a page, in PDF page space. The linker needs
+ * the box, not the words alone: a caption's position is what relates it to a
+ * candidate, and the page's own width/height turn those boxes into a
+ * layout the proximity rule can compare across pages.
+ */
+export const pdfPageLineSchema = z
+  .object({
+    text: z.string().trim().min(1),
+    x: z.number(),
+    y: z.number(),
+    width: z.number().nonnegative(),
+    height: z.number().nonnegative(),
+  })
+  .strict();
+
+export type PdfPageLine = z.infer<typeof pdfPageLineSchema>;
+
+/**
+ * A page's positioned text, as the browser extracted it. Only the linker
+ * reads this: the model still gets the plain transcript, and the stored
+ * chunk state keeps the boxes for the analysis stage that runs after the
+ * browser has closed.
+ *
+ * `lines` is bounded generously per page; 150 pages of a large catalogue stay
+ * far under the API's body limit, and the bound keeps a malicious page from
+ * declaring an unbounded array.
+ */
+export const pdfPageTextSchema = z
+  .object({
+    page: z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES),
+    width: z.number().positive(),
+    height: z.number().positive(),
+    lines: z.array(pdfPageLineSchema).max(2_000),
+  })
+  .strict();
+
+export type PdfPageText = z.infer<typeof pdfPageTextSchema>;
 
 /**
  * The fixed 14-field extraction contract plus `sourcePages`.
@@ -187,6 +236,16 @@ export const pdfImportRowSchema = z
     values: pdfArtworkReviewValuesSchema,
     sourcePages: z.array(z.number().int().min(1)).optional(),
     possibleDuplicate: z.boolean().optional(),
+    /**
+     * The linker's auto-assignment: candidate entry ids in display order, with
+     * the first as the primary photo. Move-only — the review UI may move an id
+     * between rows but never duplicates it. Absent until analysis has linked,
+     * and always written by the worker that reaches Review.
+     */
+    photos: z
+      .array(z.string().regex(MINTED_ID_RE, "Invalid entry id"))
+      .max(MAX_ARTWORK_PHOTOS)
+      .optional(),
   })
   .strict();
 
@@ -308,6 +367,12 @@ export const pdfImportAnalyzeSchema = z
         `At most ${MAX_PDF_IMPORT_CANDIDATES} candidate photos are kept`,
       )
       .default([]),
+    /**
+     * Positioned text per page, which only the deterministic linker reads.
+     * Optional so a client that extracted no coordinates still analyses; the
+     * cap mirrors the page ceiling.
+     */
+    pageText: z.array(pdfPageTextSchema).max(MAX_PDF_IMPORT_PAGES).optional(),
     scannedPages: z
       .array(z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES))
       .optional(),
@@ -315,6 +380,106 @@ export const pdfImportAnalyzeSchema = z
   .strict();
 
 export type PdfImportAnalyzePayload = z.infer<typeof pdfImportAnalyzeSchema>;
+
+/**
+ * One object the browser wants to stage under the job's own prefix.
+ *
+ * The declaration is all the server can judge before the bytes arrive, so it
+ * carries what `checkDeclaredUpload("photo", …)` asks: the type, the size and
+ * the entry id that becomes a key segment. `name` is metadata for the row the
+ * confirmed work records, never part of the key.
+ */
+export const pdfImportPresignEntrySchema = z
+  .object({
+    entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id"),
+    contentType: z.string().min(1),
+    size: z.number(),
+    name: z.string().trim().min(1, "Name is required"),
+    /**
+     * The one variant a candidate may stage beside its original: the review
+     * thumbnail, under the real `square_sm` key. Confirm regenerates the
+     * authoritative variants from the original and never promotes this
+     * object; it exists so Review can render a cheap preview.
+     */
+    variant: z.literal("square_sm").optional(),
+  })
+  .strict();
+
+export type PdfImportPresignEntry = z.infer<typeof pdfImportPresignEntrySchema>;
+
+/**
+ * POST `…/import/pdf/:jobId/presign`. One batch may name an original plus a
+ * review thumbnail per candidate and the scanned-page renders, which is why
+ * the bound is three per candidate rather than the candidate cap itself.
+ *
+ * A duplicate `(entryId, variant)` pair is refused here, before any URL is
+ * signed: two signed targets for one key would let the second upload silently
+ * replace the first. A candidate's original and its `square_sm` thumbnail
+ * are different keys, so the pair — not the id alone — is the identity.
+ */
+export const pdfImportPresignSchema = z
+  .object({
+    entries: z
+      .array(pdfImportPresignEntrySchema)
+      .min(1, "At least one upload is required")
+      .max(MAX_PDF_IMPORT_UPLOADS),
+  })
+  .strict()
+  .refine(
+    (payload) =>
+      new Set(
+        payload.entries.map(
+          (entry) => `${entry.entryId}/${entry.variant ?? "original"}`,
+        ),
+      ).size === payload.entries.length,
+    {
+      message: "Each entry id and variant may appear only once",
+      path: ["entries"],
+    },
+  );
+
+export type PdfImportPresignPayload = z.infer<typeof pdfImportPresignSchema>;
+
+/**
+ * One presigned target: the key the bytes land on, the URL to PUT them to and
+ * the proxy path the review can render before Confirm.
+ *
+ * `uploadUrl` is a bearer token for one PUT — never logged — and `headers` are
+ * the ones the signature covers (the content type included). `url` is the
+ * app's own proxy path, the same `url` every other wire shape uses; `key` is
+ * the storage key, which Review does not need but a future cleanup or a
+ * diagnostic might name.
+ */
+export const pdfImportPresignResponseEntrySchema = z
+  .object({
+    entryId: z.string(),
+    /** Absent for an original; `square_sm` for the review thumbnail. */
+    variant: z.literal("square_sm").optional(),
+    key: z.string(),
+    /** The presigned storage URL. Treat as a secret. */
+    uploadUrl: z.string(),
+    method: z.literal("PUT"),
+    /** Headers the client must send verbatim with the PUT. */
+    headers: z.record(z.string(), z.string()),
+    /** The staged object's proxy path, for previews. */
+    url: z.string(),
+    /** ISO-8601 UTC instant at which `uploadUrl` stops working. */
+    expiresAt: z.string(),
+  })
+  .strict();
+
+export type PdfImportPresignResponseEntry = z.infer<
+  typeof pdfImportPresignResponseEntrySchema
+>;
+
+/** The batch answer, in request order. */
+export const pdfImportPresignResponseSchema = z.array(
+  pdfImportPresignResponseEntrySchema,
+);
+
+export type PdfImportPresignResponse = z.infer<
+  typeof pdfImportPresignResponseSchema
+>;
 
 /** One staged candidate a row would promote at Confirm. Move-only. */
 export const pdfConfirmPhotoSchema = z
