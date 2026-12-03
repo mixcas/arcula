@@ -1132,9 +1132,14 @@ written once at create.
 
 `apps/api/src/pdfImport/` holds the cores, each taking a user id and no Hono
 type, and `apps/api/src/routes/pdfImport.ts` owns the routes this slice ships:
-create, batch presign, read, analyze, retry and confirm. Every `:jobId` belongs
+create, active, batch presign, read, analyze, retry, confirm and discard. Every
+`:jobId` belongs
 to its uploader and its Catalogue; a mismatch answers the same not-found as a
 job that does not exist, so a collaborator cannot read another's staged import.
+`GET …/active` answers the caller's one unfinished job — same uploader, same
+Catalogue, neither terminal nor expired — and create refuses a second with a
+conflict; `DELETE …/:jobId` marks the row discarded and sweeps its staged
+prefix, refusing only a `confirming` or `imported` job.
 Analysis claims one of the account's **20 per UTC day** before it flips the
 row, then runs **20-page chunks with a one-page overlap** through OpenRouter
 (the fixed fourteen-field prompt, one repair retry, bounded 429/5xx backoff).
@@ -1201,8 +1206,15 @@ unassigned tray filtered by page. No action copies or re-uploads an object —
 the confirm payload carries entry ids and the worker promotes the staged
 originals. One candidate on two rows, or a row over ten, blocks Confirm; a
 failed move past the cap is refused with a notice and changes nothing.
-The active/resume and discard routes are the remaining slice of the same
-feature.
+
+The bare `/import/pdf` route asks `GET …/active` and offers **Resume** or
+**Discard & start over**; a create conflict resolves to the same prompt, and
+the job address reloads into the phase its status names. The source PDF is not
+stored, so a reloaded **View source PDF** asks for it again, and an `uploading`
+job continues only when the re-picked file has the same page count. The
+member's edits, moves and added rows live in a job-scoped browser draft merged
+over the server's rows on load; discard and a successful import clear it.
+An expired job refuses Confirm and Retry but can still be discarded.
 
 ## The frontend
 
