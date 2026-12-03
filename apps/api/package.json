@@ -24,6 +24,7 @@
   "dependencies": {
     "@arcula/db": "workspace:*",
     "@arcula/shared": "workspace:*",
+    "@aws-sdk/client-lambda": "3.1146.0",
     "@aws-sdk/client-s3": "3.1146.0",
     "@aws-sdk/s3-request-presigner": "3.1146.0",
     "@better-auth/cimd": "1.7.7",

@@ -52,6 +52,14 @@ export const checkout = (process.env.ARCULA_CHECKOUT ?? "").trim();
 // always have.
 export const noindexFlag = process.env.NOINDEX;
 
+// PDF import's model access. An empty key is a supported local state: the
+// worker stamps the job `failed` with a clear message rather than crashing,
+// and the analyze route still answers. The model is the spec's default when
+// unset.
+export const openRouterApiKey = (process.env.OPENROUTER_API_KEY ?? "").trim();
+export const openRouterModel =
+  (process.env.OPENROUTER_MODEL ?? "").trim() || "openai/gpt-5-nano";
+
 // Whether cookies the API sets are marked `Secure`. The session cookie's rule
 // and the Access grant's are the same one, kept here rather than written twice:
 // production is https, where a `Secure` cookie is the safe default; local dev

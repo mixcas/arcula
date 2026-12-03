@@ -32,12 +32,17 @@ import {
   artworkPhotos as artworkPhotosTable,
   catalogueInvitations as catalogueInvitationsTable,
   catalogues as cataloguesTable,
+  pdfImports as pdfImportsTable,
 } from "@arcula/db";
 import {
   UPDATABLE_TEXT_FIELDS,
   artworkAvailabilitySchema,
   artworkFieldDeviationsSchema,
   catalogueKindSchema,
+  pdfCandidateSchema,
+  pdfConfirmProgressSchema,
+  pdfImportResultSchema,
+  pdfImportStatusSchema,
   type ArtworkAvailability,
   type ArtworkRead,
   type ArtworkStatus,
@@ -47,8 +52,12 @@ import {
   type CatalogueMember,
   type ImageVariantKey,
   type InvitationSummary,
+  type PdfImportRead,
+  type PdfImportStatus,
   type Timestamp,
 } from "@arcula/shared";
+import type { ZodType } from "zod";
+import { pdfChunkStateSchema } from "./pdfImport/analyze";
 import { ApiError } from "./errors";
 import type { CatalogueAudience } from "./access";
 import {
@@ -65,6 +74,7 @@ export type PhotoRow = typeof artworkPhotosTable.$inferSelect;
 export type DocumentRow = typeof artworkDocumentsTable.$inferSelect;
 export type VariantRow = typeof artworkPhotoVariantsTable.$inferSelect;
 export type InvitationRow = typeof catalogueInvitationsTable.$inferSelect;
+export type PdfImportRow = typeof pdfImportsTable.$inferSelect;
 
 /** The dashboard list's per-row extras. Absent on every other read, which is
  *  what keeps the otherwise-identical documents distinguishable: a shared row
@@ -497,6 +507,78 @@ export function serializeMember(row: {
     name: displayName(row.name, row.email),
     email: row.email,
   };
+}
+
+/** The PDF import status the schema's check constraint permits; a stored
+ *  value outside the seven words is a server bug. */
+const pdfImportStatusOf = (status: string): PdfImportStatus => {
+  const parsed = pdfImportStatusSchema.safeParse(status);
+  if (!parsed.success) {
+    throw new ApiError("internal", `Unrecognized PDF import status ${status}`);
+  }
+  return parsed.data;
+};
+
+/** A stored jsonb value against its schema; a malformed one is a 500. */
+const parseStored = <T>(
+  schema: ZodType<T>,
+  value: unknown,
+  what: string,
+): T => {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new ApiError("internal", `Malformed ${what}`);
+  }
+  return parsed.data;
+};
+
+/**
+ * The exact wire job document: chunks from the stored transcript state,
+ * candidates, the merged result and confirm progress. The transcript itself
+ * never rides the read — the browser already has it — so only the plan's
+ * status is emitted.
+ */
+export function serializePdfImport(row: PdfImportRow): PdfImportRead {
+  const state = parseStored(
+    pdfChunkStateSchema,
+    row.chunks,
+    "PDF import chunks",
+  );
+  const document: PdfImportRead = {
+    id: row.id,
+    catalogueId: row.catalogueId,
+    fileName: row.fileName,
+    pageCount: row.pageCount,
+    status: pdfImportStatusOf(row.status),
+    chunks: state.chunks,
+    candidates: parseStored(
+      pdfCandidateSchema.array(),
+      row.candidates,
+      "PDF import candidates",
+    ),
+    createdAt: wireTimestamp(row.createdAt),
+    updatedAt: wireTimestamp(row.updatedAt),
+    expiresAt: wireTimestamp(row.expiresAt),
+  };
+  if (row.result !== null) {
+    document.result = parseStored(
+      pdfImportResultSchema,
+      row.result,
+      "PDF import result",
+    );
+  }
+  if (row.confirmProgress !== null) {
+    document.confirmProgress = parseStored(
+      pdfConfirmProgressSchema,
+      row.confirmProgress,
+      "PDF import confirm progress",
+    );
+  }
+  if (row.error !== null) document.error = row.error;
+  if (row.importedAt !== null) {
+    document.importedAt = wireTimestamp(row.importedAt);
+  }
+  return document;
 }
 
 /** The invitation summary: the owner's access view and the create response's
