@@ -59,7 +59,7 @@ require_env RESEND_API_KEY "${RESEND_API_KEY:-}"
 #
 # `-c KEY=VALUE` pairs used to be accumulated in a variable and expanded
 # unquoted, so every value was word-split: a sender with a display name
-# (`Arcula dev <noreply@…>`) arrived as three arguments and a value with a
+# (`Árcula dev <noreply@…>`) arrived as three arguments and a value with a
 # glob in it expanded against the working directory. Positional parameters
 # keep each value exactly one argument, whatever it holds.
 #

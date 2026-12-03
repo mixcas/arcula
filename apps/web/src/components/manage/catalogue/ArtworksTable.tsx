@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Badge, Box, Button, Group, Text } from "@mantine/core";
+import { Badge, Button, Group, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import {
   DataTable,
@@ -7,6 +7,7 @@ import {
   type DataTableSortStatus,
 } from "mantine-datatable";
 import ArtworkThumbnail from "@/components/manage/catalogue/ArtworkThumbnail";
+import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
 import {
   RECORDS_PER_PAGE_OPTIONS,
   type SortState,
@@ -212,6 +213,12 @@ const ArtworksTable: React.FC<ArtworksTableProps> = ({
     [catalogueParam, searchQuery, onConfirmDeleteArtwork, showAvailability],
   );
 
+  // An empty page is the panel, not the datatable: `emptyState` is the list's
+  // answer for this state, which also covers "Loading artworks…".
+  if (records.length === 0) {
+    return <EmptyListPanel>{emptyState}</EmptyListPanel>;
+  }
+
   return (
     <DataTable<Artwork>
       idAccessor="id"
@@ -235,13 +242,6 @@ const ArtworksTable: React.FC<ArtworksTableProps> = ({
       highlightOnHover
       striped={false}
       minHeight={200}
-      emptyState={
-        // A Box, not a Text: the list's empty state is a Stack of copy and
-        // controls, and a <div> inside a <p> is not markup.
-        <Box p="xl" ta="center">
-          {emptyState}
-        </Box>
-      }
     />
   );
 };

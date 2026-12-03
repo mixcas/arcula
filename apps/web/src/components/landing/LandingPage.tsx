@@ -13,7 +13,7 @@ import RecordSection from "./RecordSection";
 import SiteFooter from "./SiteFooter";
 
 /**
- * The public home page: what Arcula is, who it is for, and how to start.
+ * The public home page: what Árcula is, who it is for, and how to start.
  *
  * The page is the shell only: it places the sections in reading order and owns
  * nothing else. Every section is a band with its own surface, container and

@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-# ── Arcula dev environment, first run ─────────────────────────────────────
+# ── Árcula dev environment, first run ─────────────────────────────────────
 #
 # The interactive half of infra/cdk/README.md's "First run", for dev. It is
 # the one place the console work a human must do is written down as steps in
@@ -241,7 +241,7 @@ DEV_ZONE="arcula.art"
 # The sender, display name and all. scripts/deploy.sh keeps each CDK
 # context value one argument, so the spaces and angle brackets survive into
 # the Lambda's EMAIL_FROM as written.
-EMAIL_FROM="Arcula dev <noreply@dev.arcula.art>"
+EMAIL_FROM="Árcula dev <noreply@dev.arcula.art>"
 
 # Dev has no monitored inbox of its own, so it sends no Reply-To header:
 # empty is a legal value, and the code never invents an address. The
@@ -519,12 +519,12 @@ if confirm "Set production's secrets and public values now?"; then
   # Explicit, display name and all: the normaliser makes a bare address safe,
   # but an honest configuration says who is sending.
   set_env_var production EMAIL_FROM \
-    "${PROD_EMAIL_FROM:-Arcula <noreply@arcula.art>}"
+    "${PROD_EMAIL_FROM:-Árcula <noreply@arcula.art>}"
   # The monitored inbox a recipient can answer. Set explicitly, display name
   # and all; the normaliser is the backstop, not the plan.
   PROD_EMAIL_REPLY_TO=$(prod_value EMAIL_REPLY_TO)
   set_env_var production EMAIL_REPLY_TO \
-    "${PROD_EMAIL_REPLY_TO:-Arcula <hello@arcula.art>}"
+    "${PROD_EMAIL_REPLY_TO:-Árcula <hello@arcula.art>}"
   ask PROD_SEED_EMAIL "Production owner email:" "$(prod_value SEED_EMAIL)"
   set_env_var production SEED_EMAIL "$PROD_SEED_EMAIL"
   ask PROD_SEED_NAME "Production owner display name:" "$(prod_value SEED_NAME)"

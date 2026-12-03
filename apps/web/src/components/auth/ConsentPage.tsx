@@ -110,7 +110,7 @@ const ConsentPage: React.FC = () => {
       {request && (
         <Card withBorder>
           <Text size="h2" mb="md">
-            Connect {request.client.name} to Arcula?
+            Connect {request.client.name} to Árcula?
           </Text>
 
           <Stack gap="sm">

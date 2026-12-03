@@ -207,7 +207,7 @@ const BasicxChrome: React.FC<BasicxChromeProps> = ({
             lh={1.2}
             c={LINK_COLOR}
           >
-            Powered by Arcula
+            Powered by Árcula
           </Anchor>
         </Group>
       </Group>

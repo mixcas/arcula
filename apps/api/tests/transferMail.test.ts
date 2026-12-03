@@ -21,7 +21,7 @@ describe("ownership transfer mail", () => {
   it("names the catalogue in the subject and both parts", () => {
     const mail = ownershipTransferMail(facts);
 
-    expect(mail.subject).toBe("You now own Summer in Lisbon on Arcula");
+    expect(mail.subject).toBe("You now own Summer in Lisbon on Árcula");
     expect(mail.text).toContain("“Summer in Lisbon”");
     expect(mail.html).toContain("“Summer in Lisbon”");
     expect(mail.tags).toEqual([{ name: "type", value: "transfer" }]);
@@ -34,7 +34,7 @@ describe("ownership transfer mail", () => {
     expect(html).toContain(`href="${MANAGE}"`);
     expect(html).toContain(`>${MANAGE}</a>`);
     expect(html).toContain(`src="${ORIGIN}/arcula-name-logo.png"`);
-    expect(html).toContain('alt="Arcula"');
+    expect(html).toContain('alt="Árcula"');
   });
 
   it("says the previous owner stays a collaborator", () => {
@@ -66,7 +66,7 @@ describe("ownership transfer mail", () => {
     const mail = ownershipTransferMail({ ...facts, catalogueName });
     const subjectName = mail.subject.slice(
       "You now own ".length,
-      mail.subject.length - " on Arcula".length,
+      mail.subject.length - " on Árcula".length,
     );
 
     expect(subjectName).toHaveLength(40);

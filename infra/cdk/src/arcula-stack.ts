@@ -1,5 +1,5 @@
 /**
- * The Arcula stack: the Lambda shape, for one environment.
+ * The Árcula stack: the Lambda shape, for one environment.
  *
  * One Lambda runs the whole product — API and built SPA (one artifact behind
  * one origin) — behind an HTTP API; S3 holds the media;
@@ -140,7 +140,7 @@ export class ArculaStack extends cdk.Stack {
         // take; nodemailer stays for the local SMTP provider).
         EMAIL_PROVIDER: "resend",
         RESEND_API_KEY: contextValue("RESEND_API_KEY", ""),
-        EMAIL_FROM: contextValue("EMAIL_FROM", "Arcula <noreply@arcula.art>"),
+        EMAIL_FROM: contextValue("EMAIL_FROM", "Árcula <noreply@arcula.art>"),
         // The human path back: an invitation a recipient can answer. Empty is
         // deliberate and legal — an unset value sends no Reply-To header,
         // rather than an address nobody reads.

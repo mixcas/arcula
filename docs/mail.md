@@ -1,8 +1,8 @@
 # Mail
 
-Arcula sends four mails — password reset, address verification, an invitation
+Árcula sends four mails — password reset, address verification, an invitation
 and an ownership-transfer notice — composed by one module with one identity:
-`Arcula <noreply@arcula.art>` as the sender, `Arcula <hello@arcula.art>` as
+`Árcula <noreply@arcula.art>` as the sender, `Árcula <hello@arcula.art>` as
 Reply-To when `EMAIL_REPLY_TO` is set, the hosted wordmark, one call-to-action
 and the same URL in the text part, a line saying why the message arrived, and
 no tracking pixel. The configuration is in the root
@@ -11,14 +11,23 @@ shape is in [#75](https://github.com/mixcas/arcula/issues/75).
 
 The wordmark is `apps/web/public/arcula-name-logo.png` — the one the SPA
 serves, not a second copy. Vite serves it in dev and the Lambda that serves the
-SPA serves it in production; it is the only image a mail carries.
+SPA serves it in production; it is the only image a mail carries. It is drawn
+rather than exported by hand: `apps/api/scripts/wordmark.ts` renders the product
+name in Syne at three device pixels per CSS pixel (`bun run wordmark`), and the
+gate fails if the committed file is not that render.
 
 Dev sets `EMAIL_REPLY_TO` empty on purpose: dev has no monitored inbox, and the
-code never invents an address. Production sets `Arcula <hello@arcula.art>`.
+code never invents an address. Production sets `Árcula <hello@arcula.art>`.
 The invitation footer follows the configuration: it offers a reply only when a
 Reply-To is configured, and otherwise tells the recipient they can ignore the
 mail — it never promises a person on the other end of an address that is not
 monitored.
+
+A display name outside US-ASCII leaves as an RFC 2047 encoded-word
+(`=?UTF-8?Q?=C3=81rcula?= <noreply@arcula.art>`). That is the transport doing
+what the standard asks, not a bug to fix: a client that shows the raw form is
+showing its own decoding gap, and the address inside the angle brackets is
+always plain ASCII.
 
 This page records the two things that are deliberately **not** built. Both come
 from #75, and both are deferred because a code change cannot safely make them

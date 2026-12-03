@@ -1,5 +1,5 @@
 /**
- * The SQL that empties an Arcula database's application state, shared by
+ * The SQL that empties an Árcula database's application state, shared by
  * both reset paths: the local `db:reset` (over docker exec) and the dev
  * reset's `db-drop.ts` (over the environment's own connection string).
  *

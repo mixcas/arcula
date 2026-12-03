@@ -1,8 +1,8 @@
-# Arcula
+# Árcula
 
 Catalogue management for people who own, make and sell the work.
 
-Arcula is a web app for cataloguing art: your catalogues, the artworks in them,
+Árcula is a web app for cataloguing art: your catalogues, the artworks in them,
 and the details that make each one worth recording. A catalogue is a Portfolio
 (an artist's body of work), a Collection (what a collector owns) or an Inventory
 (what a gallery represents for sale). It is free and open source, self-hostable
@@ -11,11 +11,14 @@ galleries rather than institutions.
 
 ## Naming
 
-The product is **Arcula**, at [arcula.art](https://arcula.art). It was called
+The product is **Árcula**, at [arcula.art](https://arcula.art). The accent is
+orthography rather than styling: the name is read ÁR-cu-la, and a capital keeps
+it. It stops where a name is not prose — the domain, the mail addresses, the
+package scope (`@arcula/*`), the repository and the infrastructure names are
+ASCII, so searching for `arcula` still finds every one of them. It was called
 _Custodia_ until 28 September 2026, when the domain was bought and the
 user-visible name changed with it: page title, landing page, both nav bars, and
-the web app manifest. The packages (`@arcula/*`), the repository and the root
-package were renamed to match, so the name is the same everywhere now.
+the web app manifest.
 
 ## Why this exists
 
@@ -49,7 +52,7 @@ Spreadsheets do not fail at storing this. They fail silently. They let you
 flatten it, and then you lose the distinctions without noticing, because a
 spreadsheet never tells you that what you entered is worse than what you know.
 
-Arcula is built on the opposite assumption. The fields are the ones a collector
+Árcula is built on the opposite assumption. The fields are the ones a collector
 actually has, the types leave room for the awkward cases, and the data model
 refuses to treat an unset field and an empty field as the same thing. It is a
 web app, so it is not tied to one laptop, and it is open source, so the schema
@@ -151,7 +154,7 @@ decision, and the alternatives it rejected, are in
 
 ## Use from an agent
 
-Arcula hosts an MCP server at `/api/mcp` on the same origin as the app. A member
+Árcula hosts an MCP server at `/api/mcp` on the same origin as the app. A member
 adds `https://arcula.art/api/mcp` (or `https://dev.arcula.art/api/mcp`) to a
 remote MCP client, signs in once and approves a Connection. The account profile
 lists every Connection under **Connected apps**, and Revoke ends one without
@@ -163,14 +166,14 @@ CIMD, the tools and disconnecting.
 
 ## Mail
 
-Every mail Arcula sends is composed in one place, so the four that exist —
+Every mail Árcula sends is composed in one place, so the four that exist —
 password reset, address verification, an invitation and an ownership-transfer
 notice — arrive with one identity:
 
-- **Sender.** `Arcula <noreply@arcula.art>`, read from `EMAIL_FROM`. A bare
+- **Sender.** `Árcula <noreply@arcula.art>`, read from `EMAIL_FROM`. A bare
   address is normalised to that form, so a configuration slip cannot send an
   anonymous-looking message.
-- **Reply-To.** `Arcula <hello@arcula.art>` in production, read from
+- **Reply-To.** `Árcula <hello@arcula.art>` in production, read from
   `EMAIL_REPLY_TO`. The variable is optional; when it is unset, no Reply-To
   header is sent.
 - **Body.** The hosted black wordmark on a white header, one call-to-action
@@ -187,7 +190,7 @@ which points back to [#75](https://github.com/mixcas/arcula/issues/75).
 
 ## Architecture
 
-Arcula is a **Bun workspaces monorepo**. One product, a few packages, and two
+Árcula is a **Bun workspaces monorepo**. One product, a few packages, and two
 environments of the same deploy shape — one Lambda behind one HTTP API:
 
 - **`apps/web`** — the React 19 + Vite single-page app (Mantine v9), including
@@ -284,8 +287,9 @@ cd arcula
 bun install
 ```
 
-Config comes from a single `.env` at the repo root. The values the local stack
-needs:
+Config comes from a `.env` at the repo root (gitignored). CI does not use your
+local file: it copies the committed, test-only `.env.ci` to `.env` before the
+suites run. The values the local stack needs:
 
 ```env
 # Database (the local Postgres container)
@@ -309,10 +313,10 @@ S3_FORCE_PATH_STYLE=true
 EMAIL_PROVIDER=mailpit
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
-EMAIL_FROM=Arcula <noreply@arcula.test>
+EMAIL_FROM=Árcula <noreply@arcula.test>
 # Optional: the monitored inbox a recipient can answer. Unset sends no
 # Reply-To header, and the code never invents an address.
-# EMAIL_REPLY_TO=Arcula <hello@arcula.test>
+# EMAIL_REPLY_TO=Árcula <hello@arcula.test>
 
 # The seed account (`bun run db:seed`)
 SEED_EMAIL=owner@example.test
@@ -400,17 +404,18 @@ subset only (`sh scripts/stack-up.sh s3 mailpit`):
 
 All from the repo root:
 
-| Command                                                     | Description                                                                                                  |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `bun run dev`                                               | Bring up the stack, then the API (`:8000`) and web (`:3000`)                                                 |
-| `bun run stack:up` / `stack:down`                           | The local stack alone                                                                                        |
-| `bun run build`                                             | Build the web app                                                                                            |
-| `bun run preview`                                           | Preview the production web build                                                                             |
-| `bun run check`                                             | Typecheck every package and `scripts` + ESLint + Prettier + `check:docs` + `knip` — **the gate before a PR** |
-| `bun run lint` / `lint:fix`                                 | ESLint, with type-aware rules                                                                                |
-| `bun run format` / `format:check`                           | Prettier                                                                                                     |
-| `bun run test`                                              | All suites: `test:shared`, `test:db`, `test:api`, `test:web`, `test:cdk`, `test:scripts`                     |
-| `bun run db:migrate` / `db:reset` / `db:seed` / `db:studio` | Drizzle against the local DB                                                                                 |
+| Command                                                     | Description                                                                                                                     |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`                                               | Bring up the stack, then the API (`:8000`) and web (`:3000`)                                                                    |
+| `bun run stack:up` / `stack:down`                           | The local stack alone                                                                                                           |
+| `bun run build`                                             | Build the web app                                                                                                               |
+| `bun run preview`                                           | Preview the production web build                                                                                                |
+| `bun run check`                                             | Typecheck every package and `scripts` + ESLint + Prettier + `check:docs` + `check:wordmark` + `knip` — **the gate before a PR** |
+| `bun run wordmark`                                          | Redraw the mail wordmark PNG from `PRODUCT_NAME`                                                                                |
+| `bun run lint` / `lint:fix`                                 | ESLint, with type-aware rules                                                                                                   |
+| `bun run format` / `format:check`                           | Prettier                                                                                                                        |
+| `bun run test`                                              | All suites: `test:shared`, `test:db`, `test:api`, `test:web`, `test:cdk`, `test:scripts`                                        |
+| `bun run db:migrate` / `db:reset` / `db:seed` / `db:studio` | Drizzle against the local DB                                                                                                    |
 
 `bun run test:api` and `bun run test:web` need the local stack; `test:web` also
 starts an API automatically.
@@ -600,10 +605,15 @@ own catalogue, that is a bug worth reporting.
 
 Before opening a PR, `bun run check` must pass. It runs `tsc` over every package
 and `scripts`, ESLint with type-aware rules, Prettier, the documentation-pointer
-check (`check:docs`) and the dead-code check (`knip`), so a type error, a lint
-warning, a formatting diff, a broken documentation pointer or an unused export
-will each fail it. CI runs the same command, so green locally means green in
-the pipeline.
+check (`check:docs`), the wordmark check (`check:wordmark`) and the dead-code
+check (`knip`), so a type error, a lint warning, a formatting diff, a broken
+documentation pointer, a stale wordmark or an unused export will each fail it.
+CI runs the same command, so green locally means green in the pipeline.
+
+A second required job runs the suites the static check cannot: the API and web
+suites against a real Postgres, object store and mail sink, so a broken API or
+web test blocks the merge just as a type error does. How it starts them is in
+[docs/testing.md](docs/testing.md).
 
 A change reaches production only by release: a pull request from `dev` into
 `main`, merged by the maintainer. The working rules — branch model, the two

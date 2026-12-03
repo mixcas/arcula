@@ -17,7 +17,7 @@
  *   it: the layout stays the skin's, the record stays the member's, and the
  *   skin can only present the fields the Catalogue already has.
  *
- * `showPoweredBy` used to gate the footer's "Powered by Arcula" line. It is
+ * `showPoweredBy` used to gate the footer's "Powered by Árcula" line. It is
  * gone: that text moved into the nav's right-hand slot, where what belongs is
  * decided by *who is looking* — the catalogue's owner gets a link to the manage
  * side, anyone else gets the attribution. That is a property of the viewer, not

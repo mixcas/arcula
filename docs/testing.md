@@ -71,9 +71,15 @@ neighbours of deleted ones.
 ## What the gate catches
 
 `bun run check` runs the type checker over every package and `scripts`, then
-ESLint, Prettier, `check:docs` and `knip`; CI runs that command verbatim before
-the suites that need no services. Two of those steps are checks rather than
-formatters.
+ESLint, Prettier, `check:docs`, `check:wordmark` and `knip`; CI runs that
+command verbatim before the suites that need no services. Three of those steps
+are checks rather than formatters.
+
+The pull-request workflow adds a second required job, `service-suites`, which
+runs the API and web suites against the started services; the mechanics are in
+"Test mechanics" below. The deploy workflows' pre-deploy gate still runs the
+service-free action above, so a deploy does not start a database to build a
+Lambda.
 
 `knip` reports a module nothing reaches, a dependency nothing imports, an import
 of a dependency the package does not declare, a duplicate export, and an export
@@ -85,6 +91,10 @@ package instruction files (`apps/api`, `apps/web`, `packages/db` and
 `infra/cdk`) — that resolves to nothing, naming the file and the line. Its
 pointers are markdown links and inline-code spans anchored by a leading `/`,
 `./` or `../` or by a known top-level directory.
+
+`check:wordmark` redraws the mail wordmark from the product name and fails when
+the committed PNG is not that image, so the one brand asset in the repository
+cannot go stale behind a rename.
 
 Both leave a gap, and both gaps are deliberate. `knip` does not report a symbol
 exported only for its own test, because test usage counts as usage, nor a dead
@@ -145,7 +155,11 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   services and a running API: the root script runs `stack-up.sh`, then
   `scripts/ensure-api.sh`, which leaves an API of this checkout already
   listening on `PORT` alone, refuses one from another checkout, and otherwise
-  starts this checkout's and polls `/api/health`.
+  starts this checkout's and polls `/api/health`. In CI the `service-suites`
+  job starts the same three services from `docker-compose.ci.yml` and sets
+  `ARCULA_STACK_EXTERNAL=1`, which makes `stack-up.sh` wait for those
+  addresses instead of starting anything and ensure the media bucket the
+  suites write into.
 - **The API suite seeds the provider's `oauthResource` row before workers
   fork.** `@better-auth/oauth-provider` inserts that row at auth-context init
   with a find-then-create whose duplicate-key catch reads the error message for

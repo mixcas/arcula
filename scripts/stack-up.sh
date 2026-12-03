@@ -10,6 +10,10 @@
 # stand-in (SeaweedFS) and Mailpit run natively: seaweedfs as a nohup'd
 # binary, mailpit as a brew service. Credentials come from the repo-root
 # .env (sourced and exported below). Nothing in this file is production.
+#
+# ARCULA_STACK_EXTERNAL=1 says the services are already running somewhere
+# this script does not own — CI starts all three from docker-compose.ci.yml.
+# It then waits for the usual addresses and starts nothing.
 
 set -eu
 
@@ -33,6 +37,46 @@ set -a
 . "$ENV_FILE"
 set +a
 
+# The readiness probes for the two services the stack does not reach through
+# compose. One definition each, so the external mode and the local starters
+# cannot ask different questions about the same service.
+S3_PROBE='curl -s --noproxy "*" -o /dev/null --max-time 2 -w "%{http_code}" http://127.0.0.1:9000/ | grep -q 200'
+MAILPIT_PROBE="node \"$ROOT/scripts/port-open.js\" 1025"
+
+# SeaweedFS starts with no buckets and the suites write objects, so the S3
+# service is not usable until one exists. The name and endpoint are the
+# application's own values from the sourced environment. A 409 is "already
+# owned", which a re-run answers; anything else means the stack is not what
+# this checkout expects.
+ensure_bucket() {
+  bucket=${S3_BUCKET:-arcula}
+  endpoint=${S3_ENDPOINT:-http://127.0.0.1:9000}
+  case "$(curl -s --noproxy "*" -o /dev/null --max-time 5 -w "%{http_code}" -X PUT "${endpoint%/}/$bucket")" in
+    200) echo "s3: created bucket $bucket" ;;
+    409) echo "s3: bucket $bucket already exists" ;;
+    *)
+      echo "s3: could not ensure bucket $bucket at $endpoint" >&2
+      return 1
+      ;;
+  esac
+}
+
+# The external mode's contract is the address, not how the process got there:
+# the suites reach every service on the ports below, and a service missing
+# from the runner fails the wait rather than being silently started as a
+# second stack. Nothing is started (or later stopped) here.
+if [ "${ARCULA_STACK_EXTERNAL:-}" = "1" ]; then
+  for s in $WANT; do
+    case "$s" in
+      postgres) wait_ready "node \"$ROOT/scripts/port-open.js\" 5432" 60 postgres ;;
+      s3) wait_ready "$S3_PROBE" 60 "s3 (SeaweedFS)"; ensure_bucket ;;
+      mailpit) wait_ready "$MAILPIT_PROBE" 60 mailpit ;;
+    esac
+  done
+  echo "stack up (external): $WANT"
+  exit 0
+fi
+
 ensure_postgres() {
   if docker-compose exec -T postgres pg_isready -U arcula -d arcula >/dev/null 2>&1; then
     echo "postgres: already up (5432)"
@@ -46,8 +90,9 @@ ensure_postgres() {
 ensure_s3() {
   # Unauthenticated SeaweedFS answers the S3 ListAllMyBuckets request at
   # the service root — 200 means the S3 API is up.
-  if [ "$(curl -s --noproxy "*" -o /dev/null --max-time 2 -w '%{http_code}' http://127.0.0.1:9000/)" = "200" ]; then
+  if sh -c "$S3_PROBE" 2>/dev/null; then
     echo "s3 (SeaweedFS): already up (9000)"
+    ensure_bucket
     return 0
   fi
   WEED_BIN=$(command -v weed) || {
@@ -68,11 +113,12 @@ ensure_s3() {
     -volume.port 8090 \
     >"$STACK_STATE/logs/seaweedfs.log" 2>&1 &
   echo $! >"$STACK_STATE/seaweedfs.pid"
-  wait_ready 'curl -s --noproxy "*" -o /dev/null --max-time 2 -w "%{http_code}" http://127.0.0.1:9000/ | grep -q 200' 30 "s3 (SeaweedFS)"
+  wait_ready "$S3_PROBE" 30 "s3 (SeaweedFS)"
+  ensure_bucket
 }
 
 ensure_mailpit() {
-  if node "$ROOT/scripts/port-open.js" 1025 2>/dev/null; then
+  if sh -c "$MAILPIT_PROBE" 2>/dev/null; then
     echo "mailpit: already up (1025 SMTP / 8025 UI)"
     return 0
   fi
@@ -82,7 +128,7 @@ ensure_mailpit() {
   }
   echo "mailpit: starting (brew service)..."
   brew services start mailpit
-  wait_ready "node \"$ROOT/scripts/port-open.js\" 1025" 30 mailpit
+  wait_ready "$MAILPIT_PROBE" 30 mailpit
 }
 
 for s in $WANT; do

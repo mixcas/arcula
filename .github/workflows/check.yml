@@ -1,13 +1,20 @@
-# Every pull request into a long-lived branch is checked, and this check is
-# required on both branches, so a red gate blocks the merge rather than
+# Every pull request into a long-lived branch is checked by two jobs, and both
+# are required on `dev` and `main`, so a red gate blocks the merge rather than
 # being noticed afterwards.
 #
-# The job is named `check` and that name is the required context: a check
-# run is named after its job, and no other workflow here reuses it.
+# `check` is the static gate — typecheck, lint, format, docs and the suites
+# that need no services. `service-suites` starts Postgres, SeaweedFS and
+# Mailpit and runs the API and web suites against them, which is the half a
+# laptop used to own (#369).
+#
+# A check run is named after its job, so the job ids are the branch-protection
+# contexts: `check` and `service-suites`. No other workflow here may reuse
+# either name — the deploy workflows call their gate `gate` for that reason.
 #
 # The plain `pull_request` event, never `pull_request_target`: the repository
-# is public, and the fork-exposing variant would hand a fork the repository's
-# secrets. This workflow needs none — it reads the PR's code and nothing else.
+# is public, and the fork-exposing variant would hand a fork the workflow's
+# token. Neither job needs a repository secret; the stack's connection values
+# are test-only and live in .env.ci.
 name: Check
 
 on:
@@ -23,3 +30,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/check
+
+  service-suites:
+    # Why this is a second job rather than more steps in the composite action:
+    # the deploy workflows reuse that action as their pre-deploy gate, and they
+    # must not spin up a database to build a Lambda. Keeping the services here
+    # also makes a service failure distinguishable from a type or lint failure
+    # at a glance: they report as different checks.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The stack is docker-compose.ci.yml below, not this runner's laptop
+      # scripts: stack-up.sh verifies the addresses instead of starting native
+      # binaries and a compose project it does not own.
+      ARCULA_STACK_EXTERNAL: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # The same toolchain pins the composite action uses, repeated rather
+      # than extracted: this job installs the workspaces itself, and the
+      # action's other steps (check, service-free suites) do not belong here.
+      - name: Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the workspaces
+        shell: bash
+        run: bun install --frozen-lockfile
+      # The scripts source `.env`; the values are test-only and point at the
+      # ports the compose file publishes. The signing key is generated per
+      # run, never committed — a literal in the repository is secret-shaped
+      # even when the instance it signs for is a discarded runner.
+      - name: Write the test environment
+        shell: bash
+        run: |
+          cp .env.ci .env
+          echo "AUTH_SECRET=$(openssl rand -hex 32)" >> .env
+      # The runner ships the v2 plugin only (`docker compose`); the local
+      # scripts' hyphenated `docker-compose` is not installed here.
+      - name: Start the stack
+        shell: bash
+        run: docker compose -f docker-compose.ci.yml up -d --wait
+      - name: Migrate the database
+        shell: bash
+        run: bun run db:migrate
+      # `test:api` waits for the other two services and ensures the media
+      # bucket through stack-up.sh, so this job does not repeat either.
+      - name: API suite
+        shell: bash
+        run: bun run test:api
+      # `test:web` starts this checkout's API on :8000 through ensure-api.sh
+      # and drives the real stack through the same proxy the browser uses.
+      - name: Web suite
+        shell: bash
+        run: bun run test:web

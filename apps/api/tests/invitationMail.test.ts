@@ -23,7 +23,7 @@ describe("invitation mail", () => {
     });
 
     expect(mail.subject).toBe(
-      "Carlos invited you to Summer in Lisbon on Arcula",
+      "Carlos invited you to Summer in Lisbon on Árcula",
     );
     for (const part of [mail.text, mail.html]) {
       expect(part).toContain("Carlos");
@@ -80,7 +80,7 @@ describe("invitation mail", () => {
     });
 
     expect(mail.subject).toBe(
-      `Carlos Bcc: evil@example.test invited you to ${"A".repeat(39)}… on Arcula`,
+      `Carlos Bcc: evil@example.test invited you to ${"A".repeat(39)}… on Árcula`,
     );
     expect(mail.subject).not.toMatch(/[\r\n]/);
     // The body has the whole name, not the shortened one.
@@ -98,7 +98,7 @@ describe("invitation mail", () => {
     });
 
     expect(html).toContain(
-      `<img src="${ORIGIN}/arcula-name-logo.png" width="160" height="42" alt="Arcula"`,
+      `<img src="${ORIGIN}/arcula-name-logo.png" width="240" height="42" alt="Árcula"`,
     );
     expect(html).toContain(`href="${INVITE_URL}"`);
     expect(html).toContain(`>${INVITE_URL}</a>`);
@@ -120,14 +120,14 @@ describe("invitation mail", () => {
     const unreachable = invitationMail({ ...facts, hasReplyPath: false });
 
     for (const part of [reachable.text, reachable.html]) {
-      expect(part).toContain("asked Arcula to send");
+      expect(part).toContain("asked Árcula to send");
       expect(part).toContain("reply to this email");
       expect(part).not.toMatch(/unsubscribe|opt[\s-]?out|email preferences/i);
     }
     // The kill-switch case: no Reply-To, so no promise of a human on the other
     // end. The reason line is still there.
     for (const part of [unreachable.text, unreachable.html]) {
-      expect(part).toContain("asked Arcula to send");
+      expect(part).toContain("asked Árcula to send");
       expect(part).not.toContain("reply to this email");
       expect(part).not.toMatch(/unsubscribe|opt[\s-]?out|email preferences/i);
     }

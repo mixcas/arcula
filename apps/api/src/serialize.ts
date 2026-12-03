@@ -483,7 +483,7 @@ export const displayName = (name: string | null, email: string): string => {
  *  preview. */
 export const inviterDisplayName = (name: string | null): string => {
   const trimmed = name?.trim();
-  return trimmed ? trimmed : "An Arcula member";
+  return trimmed ? trimmed : "An Árcula member";
 };
 
 /** One account with access, as the access read names it. */

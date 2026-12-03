@@ -1,4 +1,4 @@
-# Arcula
+# Árcula
 
 The vocabulary of a catalogue of artworks, as this product uses it. A term's
 meaning here is the meaning it carries in an issue, a commit message and a test
@@ -15,7 +15,7 @@ One of the three a Catalogue can belong to.
 _Avoid_: User, customer
 
 **Account**:
-A person's identity in Arcula — the email and password they sign in with.
+A person's identity in Árcula — the email and password they sign in with.
 An account owns Catalogues and may collaborate on others.
 _Avoid_: User, profile, tenant
 

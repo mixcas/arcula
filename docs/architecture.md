@@ -177,7 +177,9 @@ while enabled — the structured query's whole pure contract (the parse of the r
 parameters, the per-field filter predicate, the total order and the facet
 counts), its caps, the query suffix helper and `normalizeSearchText`,
 which Artist Name suggestions also collapse on), `caps.ts` (file caps + accepted
-types), `stagedUpload.ts` (the headers a staged presigned PUT signs — the list
+types), `brand.ts` (`PRODUCT_NAME`, the accented name every place it stands alone
+reads from — the wordmark, the mail sender and the drawn mail wordmark; the
+domain and identifiers stay ASCII), `stagedUpload.ts` (the headers a staged presigned PUT signs — the list
 the media bucket's CORS rule must allow, read by path from `infra/cdk`'s test
 because that package is not a workspace member), `limits.ts` (the
 per-tier catalogue cap), `pdfFallback.ts` (the Catalogue PDF fallback face's

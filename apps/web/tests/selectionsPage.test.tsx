@@ -152,6 +152,13 @@ describe("SelectionsPage", () => {
     expect(
       screen.getByRole("button", { name: "Create your first selection" }),
     ).toBeInTheDocument();
+    // The panel sits outside the datatable: its `emptyState` is an overlay the
+    // library's stylesheet makes `pointer-events: none` (apps/web/AGENTS.md).
+    expect(
+      screen
+        .getByRole("button", { name: "Create your first selection" })
+        .closest(".mantine-datatable"),
+    ).toBeNull();
   });
 
   it("lists each Selection's name, visibility, work count and last change", async () => {

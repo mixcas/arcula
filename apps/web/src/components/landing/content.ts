@@ -10,6 +10,7 @@
  * it.
  */
 
+import { PRODUCT_NAME } from "@arcula/shared";
 import type { CatalogueKind } from "@arcula/shared";
 
 /**
@@ -49,7 +50,7 @@ export interface LandingHeroContent {
 
 export const LANDING_HERO: LandingHeroContent = {
   headline: "Your art deserves a better record.",
-  lede: "Arcula is catalogue management for people who own, make and sell art. Keep the work, the details that make it singular, and the people you share it with in one place — then decide what the world sees.",
+  lede: "Árcula is catalogue management for people who own, make and sell art. Keep the work, the details that make it singular, and the people you share it with in one place — then decide what the world sees.",
   actions: {
     signedOut: {
       label: "Create your first catalogue",
@@ -60,7 +61,7 @@ export const LANDING_HERO: LandingHeroContent = {
       href: "/manage",
     },
     secondary: {
-      label: "See what Arcula does",
+      label: "See what Árcula does",
       anchor: "whatItDoes",
     },
   },
@@ -259,9 +260,9 @@ export const LANDING_GETTING_STARTED: LandingGettingStartedContent = {
  * is declared, because none exists.
  */
 export const LANDING_METADATA = {
-  title: "Arcula — Art catalogue management",
+  title: "Árcula — Art catalogue management",
   description:
-    "Arcula is catalogue management for people who own, make and sell art — keep the work, the details that make it singular, and the people you share it with in one place.",
+    "Árcula is catalogue management for people who own, make and sell art — keep the work, the details that make it singular, and the people you share it with in one place.",
   url: "https://arcula.art/",
   type: "website",
 } as const;
@@ -284,7 +285,7 @@ export interface LandingFeaturesContent {
 /**
  * What the product actually does, in six capabilities.
  *
- * The lede says what Arcula is not, because the market's alternatives are a
+ * The lede says what Árcula is not, because the market's alternatives are a
  * CRM, a website builder and an accounting system; naming them costs one
  * sentence and stops the visitor guessing. The items are concrete so the page
  * never has to claim a feature the product does not have.
@@ -292,7 +293,7 @@ export interface LandingFeaturesContent {
 export const LANDING_FEATURES: LandingFeaturesContent = {
   label: "04 — What it does",
   heading: "Built around the record, not around a sales pipeline.",
-  lede: "Arcula does the work of a catalogue. It is not a CRM, a website builder or an accounting system.",
+  lede: "Árcula does the work of a catalogue. It is not a CRM, a website builder or an accounting system.",
   items: [
     {
       name: "A public page",
@@ -384,13 +385,13 @@ export const LANDING_QUESTIONS: LandingQuestionsContent = {
   heading: "A few honest answers.",
   items: [
     {
-      question: "Who is Arcula for?",
+      question: "Who is Árcula for?",
       answer:
         "Independent collectors, artists and galleries: people who own, make or sell art and want a proper record of it. It is not built for institutional museum cataloguing.",
     },
     {
-      question: "Is Arcula free?",
-      answer: "Yes — Arcula is 100% free… for now.",
+      question: "Is Árcula free?",
+      answer: "Yes — Árcula is 100% free… for now.",
     },
     {
       question: "Can I import my spreadsheet?",
@@ -484,11 +485,11 @@ export interface LandingFooterContent {
  * a new tab; the address is assembled on click so a question needs no form.
  */
 export const LANDING_FOOTER: LandingFooterContent = {
-  name: "Arcula",
+  name: PRODUCT_NAME,
   tagline: "Catalogue management for people who own, make and sell the work.",
   github: { label: "GitHub", href: "https://github.com/mixcas/arcula" },
   login: { label: "Log in", href: "/login" },
   contact: { user: "hello", domain: "arcula.art" },
   easterEgg: "stan loona",
-  copyright: "© 2026 Arcula.",
+  copyright: "© 2026 Árcula.",
 };

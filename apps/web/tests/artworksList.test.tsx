@@ -591,6 +591,20 @@ describe("ArtworksList", () => {
     },
   );
 
+  it("renders an empty catalogue's panel outside the datatable in the Table view", () => {
+    startInTable();
+    renderList({ artworks: [] });
+
+    // The Table view's empty state is a panel of its own: the datatable's
+    // `emptyState` is an overlay its stylesheet makes `pointer-events: none`
+    // (apps/web/AGENTS.md).
+    expect(
+      screen
+        .getByRole("link", { name: /add your first artwork/i })
+        .closest(".mantine-datatable"),
+    ).toBeNull();
+  });
+
   it.each<[string, Partial<ListProps>]>([
     ["before the first read answers", { listSettled: false }],
     ["while a search is running", { searchQuery: "picasso", fetching: true }],

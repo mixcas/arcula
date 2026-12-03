@@ -1,4 +1,4 @@
-// deploy-verify.ts — the end-to-end pass against a deployed Arcula.
+// deploy-verify.ts — the end-to-end pass against a deployed Árcula.
 // Usage: cd apps/api && bun scripts/deploy-verify.ts <base-url>
 //
 // It is the end-to-end pass, executable: health, the SPA (shell + deep

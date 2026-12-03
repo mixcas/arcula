@@ -1,6 +1,6 @@
 # @arcula/api
 
-The Arcula backend: a Hono app that runs on Bun in development and on a Node 24
+The Árcula backend: a Hono app that runs on Bun in development and on a Node 24
 Lambda in production. It owns the resource API, Better Auth, the server-side
 media pipeline, and — in production — serving the built SPA.
 

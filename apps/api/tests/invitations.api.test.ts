@@ -28,6 +28,7 @@ import { hashInvitationToken, mintInvitationToken } from "../src/invitations";
 import { err, freshUser, json, req, sessionCookies, uuid } from "./helpers/api";
 import { makeCatalogue } from "./helpers/fixtures";
 import {
+  configuredSenderName,
   linkIn,
   mailpitMessage,
   mailpitText,
@@ -165,7 +166,7 @@ describe("POST /catalogues/{cid}/invitations", () => {
     expect(row.email).toBe(invited.toLowerCase());
   });
 
-  it("delivers both parts under Arcula's identity, with the branded links", async () => {
+  it("delivers both parts under Árcula's identity, with the branded links", async () => {
     const email = uniqueEmail("Wire");
     const body = await json<CreateResponse>(await invite(owner.cookies, email));
     const token = await tokenFromMail(body.invitation.email);
@@ -177,9 +178,9 @@ describe("POST /catalogues/{cid}/invitations", () => {
     // both delivered parts, and copy that follows the configured reply path.
     // The layout's own rules (wordmark, expiry, escaping) are the composer
     // suite's job, not this one's.
-    expect(message.From.Name).toBe("Arcula");
+    expect(message.From.Name).toBe(configuredSenderName());
     expect(message.Subject).toBe(
-      "InviteOwner Test invited you to Invitation Wall on Arcula",
+      "InviteOwner Test invited you to Invitation Wall on Árcula",
     );
     expect(message.Text).toContain(
       `Accept invitation: http://localhost:3000/invite/${token}`,
@@ -211,7 +212,7 @@ describe("POST /catalogues/{cid}/invitations", () => {
     // still carries the (flattened, shortened) name. The composer suite owns
     // what the body does with the same value.
     expect(message.Subject).toBe(
-      "InviteOwner Test invited you to Hostile Bcc: evil@example.test <script>… on Arcula",
+      "InviteOwner Test invited you to Hostile Bcc: evil@example.test <script>… on Árcula",
     );
     expect(controlChars(message.Subject)).toEqual([]);
   });
