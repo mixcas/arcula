@@ -21,7 +21,7 @@ runs:
       with:
         bun-version-file: .bun-version
     - name: Node
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
         node-version: 24
     # The CDK app is deliberately not a workspace member and installs its
