@@ -25,7 +25,10 @@ import {
 
 import PdfImportPage from "@/components/manage/import/pdf/PdfImportPage";
 import { PdfExtractError } from "@/components/manage/import/pdf/pdfProtocol";
-import { extractPdf as extractPdfModule } from "@/components/manage/import/pdf/pdfExtractClient";
+import {
+  extractPdf as extractPdfModule,
+  type PdfExtraction,
+} from "@/components/manage/import/pdf/pdfExtractClient";
 import { catalogueService } from "@/services/catalogueService";
 import { pdfImportService } from "@/services/pdfImportService";
 
@@ -52,6 +55,8 @@ vi.mock("@/services/pdfImportService", () => ({
   pdfImportService: {
     create: vi.fn(),
     get: vi.fn(),
+    presignCandidates: vi.fn(),
+    stageCandidates: vi.fn(),
     analyze: vi.fn(),
     confirm: vi.fn(),
   },
@@ -87,6 +92,7 @@ vi.spyOn(console, "error").mockImplementation(() => undefined);
 const getCatalogue = vi.mocked(catalogueService.getCatalogue);
 const createJob = vi.mocked(pdfImportService.create);
 const getJob = vi.mocked(pdfImportService.get);
+const stageCandidates = vi.mocked(pdfImportService.stageCandidates);
 const analyzeJob = vi.mocked(pdfImportService.analyze);
 const confirmJob = vi.mocked(pdfImportService.confirm);
 const extractPdf = vi.mocked(extractPdfModule);
@@ -172,6 +178,45 @@ const pdfFile = new File(["%PDF-1.4\n"], "archive.pdf", {
   type: "application/pdf",
 });
 
+const EXTRACTED_TRANSCRIPT = "--- page 1 ---\nStudy in Red | 1985";
+const EXTRACTED_CANDIDATE = {
+  entryId: "candidate1",
+  name: "Photo 1",
+  page: 1,
+  pages: [1],
+  bounds: { x: 72, y: 162, width: 200, height: 150 },
+  width: 400,
+  height: 300,
+  fullPage: false,
+};
+const EXTRACTED_PAGE_TEXT = [
+  {
+    page: 1,
+    width: 612,
+    height: 792,
+    lines: [
+      { text: "Study in Red | 1985", x: 72, y: 74, width: 180, height: 18 },
+    ],
+  },
+];
+
+const extraction = (overrides: Partial<PdfExtraction> = {}): PdfExtraction => ({
+  transcript: EXTRACTED_TRANSCRIPT,
+  pageCount: 4,
+  pageText: EXTRACTED_PAGE_TEXT,
+  candidates: [EXTRACTED_CANDIDATE],
+  uploads: [
+    {
+      candidate: EXTRACTED_CANDIDATE,
+      original: new Blob(["photo"], { type: "image/jpeg" }),
+      thumbnail: new Blob(["thumb"], { type: "image/webp" }),
+    },
+  ],
+  droppedCandidateCount: 0,
+  scannedPages: [],
+  ...overrides,
+});
+
 const LocationProbe: React.FC = () => {
   const location = useLocation();
   return <div data-testid="location">{location.pathname}</div>;
@@ -251,12 +296,11 @@ const readToReview = async (
   chunks: PdfImportRead["chunks"] = [
     { index: 0, fromPage: 1, toPage: 4, status: "pending" },
   ],
+  extracted: PdfExtraction = extraction(),
 ) => {
-  extractPdf.mockResolvedValue({
-    transcript: "--- page 1 ---\nStudy in Red | 1985",
-    pageCount: 4,
-  });
+  extractPdf.mockResolvedValue(extracted);
   createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+  stageCandidates.mockResolvedValue([]);
   analyzeJob.mockResolvedValue(job({ status: "analyzing", chunks }));
   getJob.mockResolvedValue(readyJob(rows));
 
@@ -270,6 +314,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getCatalogue.mockResolvedValue(CATALOGUE);
   getJob.mockResolvedValue(readyJob());
+  stageCandidates.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -355,24 +400,23 @@ describe("the read step", () => {
         chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
       }),
     );
-    let resolveExtraction!: (value: {
-      transcript: string;
-      pageCount: number;
-    }) => void;
+    let resolveExtraction!: (value: PdfExtraction) => void;
     extractPdf.mockImplementation(
       (_file, onProgress) =>
         new Promise((resolve) => {
           resolveExtraction = resolve;
-          onProgress?.({ page: 1, pageCount: 4 });
+          onProgress?.({ page: 1, pageCount: 4, candidates: 2 });
         }),
     );
 
     await chooseFile(pdfFile);
     await next();
 
-    expect(await screen.findByText(/Reading page 1 of 4…/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Reading page 1 of 4 · 2 candidate photos…/),
+    ).toBeInTheDocument();
 
-    resolveExtraction({ transcript: "--- page 1 ---\nA", pageCount: 4 });
+    resolveExtraction(extraction());
 
     expect(
       await screen.findByText(/Reading details: pages 1–4 of 4…/),
@@ -382,7 +426,7 @@ describe("the read step", () => {
     ).toBe(screen.getByRole("button", { name: /Confirm 1 artwork/ }));
   });
 
-  it("sends the transcript and never the source PDF", async () => {
+  it("sends the transcript, candidate metadata and page text, never the source PDF", async () => {
     await readToReview();
     await screen.findByRole("button", { name: /Confirm 1 artwork/ });
 
@@ -391,14 +435,21 @@ describe("the read step", () => {
       fileName: "archive.pdf",
       pageCount: 4,
     });
+    expect(stageCandidates).toHaveBeenCalledTimes(1);
+    const stagedUploads = stageCandidates.mock.calls[0]?.[2];
+    expect(stagedUploads).toHaveLength(1);
+    expect(stagedUploads?.[0]?.candidate).toEqual(EXTRACTED_CANDIDATE);
     expect(analyzeJob).toHaveBeenCalledTimes(1);
     expect(analyzeJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, {
-      transcript: "--- page 1 ---\nStudy in Red | 1985",
+      transcript: EXTRACTED_TRANSCRIPT,
+      candidates: [EXTRACTED_CANDIDATE],
+      pageText: EXTRACTED_PAGE_TEXT,
     });
 
     const bodies = JSON.stringify([
       createJob.mock.calls[0]?.[1],
       analyzeJob.mock.calls[0]?.[2],
+      stagedUploads?.map((upload) => upload.candidate),
     ]);
     expect(bodies).not.toContain("%PDF");
     expect(bodies).not.toContain("archive.pdf%");
@@ -471,6 +522,25 @@ describe("the review step", () => {
         screen.getByRole("button", { name: "Confirm 2 artworks" }),
       ).toBeEnabled(),
     );
+  });
+
+  it("warns when the 300-candidate cap left photos out", async () => {
+    await readToReview(
+      [validRow],
+      undefined,
+      extraction({ droppedCandidateCount: 5 }),
+    );
+
+    expect(
+      await screen.findByText(/Some candidate photos were left out/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/5 candidate photos were left out/),
+    ).toBeInTheDocument();
+    // The warning never blocks the batch.
+    expect(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
   });
 
   it("keeps a possible duplicate and a failed page range as warnings", async () => {
