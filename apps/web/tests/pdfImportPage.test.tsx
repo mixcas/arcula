@@ -1080,6 +1080,17 @@ describe("the review photos", () => {
     expect(within(manager).queryByText(/Row \d/)).not.toBeInTheDocument();
   });
 
+  it("falls back to the row number when the work has no title", async () => {
+    const rows = [
+      photoRow("row-0", ["c1"], { title: "", artistName: "Alfredo Ramos" }),
+    ];
+
+    await renderJob(readyPhotoJob(rows, [c1]));
+    const manager = await openPhotoManager("row-0");
+
+    expect(manager).toHaveAccessibleName("Photos on Row 1");
+  });
+
   it("shows the primary photo from this session's staged preview", async () => {
     const rows = [photoRow("row-0", ["c1"])];
 

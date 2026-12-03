@@ -169,13 +169,16 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
     () => scans.map((scan) => scan.page).sort((left, right) => left - right),
     [scans],
   );
-  // A row is named by the work, never by its table position: "Move to Study
-  // in Red" reads as the artwork, while "Row 1" is table plumbing the member
-  // never sees anywhere else.
+  // A row is named by the work when it has one. The table position is only a
+  // fallback for an untitled row, where "Row 2" is the one handle the member
+  // has; "Untitled" could be any of several rows.
   const rowLabels = useMemo(
     () =>
       new Map(
-        rows.map((row) => [row.rowId, row.values.title.trim() || "Untitled"]),
+        rows.map((row, index) => [
+          row.rowId,
+          row.values.title.trim() || `Row ${index + 1}`,
+        ]),
       ),
     [rows],
   );
