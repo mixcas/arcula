@@ -1751,6 +1751,25 @@ describe("expiry and terminal phases", () => {
     ).toBeNull();
   });
 
+  it("shows a human read error for a failed analysis, not the raw complaint", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "failed",
+        error:
+          '[{"path":["artworks",0,"title"],"message":"Too small: expected string to have >=1 characters"}]',
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    expect(
+      await screen.findByText(
+        "The document could not be read. Nothing was imported — try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Too small/)).not.toBeInTheDocument();
+  });
+
   it("renders a failed confirm in the import step, not the read step", async () => {
     getJob.mockResolvedValue(
       job({

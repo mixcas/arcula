@@ -70,6 +70,18 @@ const readErrorMessage = (error: unknown): string => {
 };
 
 /**
+ * A failed job's stored error is diagnostic (a chunk's validator complaint or
+ * a transport message), not copy for a person. Keep the one actionable case
+ * and give everything else the system-error shape.
+ */
+const jobReadErrorMessage = (error: string | undefined): string => {
+  if (error?.includes("OpenRouter is not configured")) {
+    return "The document reader is not configured on this server, so nothing was imported. Ask the site owner to set the OpenRouter key.";
+  }
+  return "The document could not be read. Nothing was imported — try again.";
+};
+
+/**
  * The PDF bulk-import flow for a catalogue, at
  * `/manage/catalogue/:catalogueId/import/pdf[/:jobId]`.
  *
@@ -318,10 +330,8 @@ const PdfImportPage: React.FC = () => {
             advance(3);
           } else {
             setReadPhase("error");
-            setReadError(
-              loaded.error ??
-                "The document could not be read. Nothing was imported.",
-            );
+            console.error("[pdf-import] analysis failed", loaded.error);
+            setReadError(jobReadErrorMessage(loaded.error));
             advance(1);
           }
         } else if (loaded.status === "uploading") {
@@ -402,10 +412,8 @@ const PdfImportPage: React.FC = () => {
               return;
             }
             setReadPhase("error");
-            setReadError(
-              current.error ??
-                "The document could not be read. Nothing was imported.",
-            );
+            console.error("[pdf-import] analysis failed", current.error);
+            setReadError(jobReadErrorMessage(current.error));
           }
         } catch (error) {
           console.error("Could not read PDF import progress:", error);
