@@ -242,6 +242,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
               gap={4}
               wrap="nowrap"
               align="flex-start"
+              w="100%"
               data-field={field}
               data-row-id={row.rowId}
             >
@@ -460,6 +461,9 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         idAccessor="rowId"
         records={pageRecords}
         columns={columns}
+        // Tighter cells: the default is 10px each side, and the 4px saved per
+        // side goes to the field inputs, which flex to fill the cell.
+        horizontalSpacing={6}
         // Versioned so a stored width from the old, wider Photos column does
         // not override the current column definition on the next visit.
         storeColumnsKey="artwork-pdf-import-fields-v2"

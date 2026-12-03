@@ -96,7 +96,9 @@ const EditableCell: React.FC<EditableCellProps> = ({
       placeholder: "—",
       "aria-label": label ?? "Edit value",
       size: "xs" as const,
-      styles: { root: { minWidth: 120 } },
+      // Fill the cell: the review table's padding is deliberately tight, and
+      // the reclaimed width belongs to the input rather than the gap.
+      styles: { root: { minWidth: 120, flex: 1 } },
     };
 
     return multiline ? (
