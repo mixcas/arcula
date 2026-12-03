@@ -24,7 +24,8 @@ media pipeline, and — in production — serving the built SPA.
 - `src/mcp/` — the agent surface: `guard.ts` verifies the access token and the
   Connection's consent row, `server.ts` is the per-request MCP transport,
   `dispatcher.ts` runs a tool by name with a verified subject, `tool.ts`
-  declares one, and `registry.ts` lists the tool groups under `tools/`.
+  declares one, and `registry.ts` lists the tool groups under `tools/`
+  (`catalogues`, `artworks`, `media` and `import`).
 
 ## Routes
 
@@ -98,10 +99,22 @@ from — `oauthConsent.updatedAt` is touched at most once a minute.
 A tool is a `defineTool` declaration in `src/mcp/tools/`, listed in
 `registry.ts`. Its `call` receives the Zod-parsed arguments and the verified
 user id, and throws the app's `ApiError`; `server.ts` answers it as an MCP error
-result whose text is `code: message`. No tool sees the access token, and no
-tool takes a Hono `Context` — the user-id-taking cores in `authorize.ts`
-(`memberCatalogueFor`, `memberArtworkFor`, `readableCatalogueFor`) are how a
-write asks the app's own authorization question.
+result whose text is `code: message`. One success path is an image:
+`get_artwork_photo` returns a neutral image result — bytes, a media type and a
+caption — and the transport turns it into an image content block with the
+caption beside it. No tool sees the access token, and no tool takes a Hono
+`Context` — the user-id-taking cores in `authorize.ts` (`memberCatalogueFor`,
+`memberArtworkFor`, `readableCatalogueFor`) are how a write asks the app's own
+authorization question.
+
+The media tools attach a photo to an existing Artwork by reference:
+`start_photo_upload` reserves a presigned `PUT` with a 300-second lifetime,
+`complete_photo_upload` validates the stored object, generates its Variants and
+appends it last, and `add_photo_from_url` fetches one direct public `https:`
+image through the guarded path and runs the same pipeline. `get_artwork_photo`
+reads one Variant back as an image under `get_artwork`'s verdict. The
+reservation and the read are unmetered; completion and the URL attach each
+spend one write.
 
 The consent screen is app-owned; `GET /api/v1/connections/request` verifies the
 signed authorize query the provider redirected with (`verifyConsentQuery`
@@ -349,6 +362,19 @@ would have admitted the photo; documents ignore the scope and stay members-only.
 - `media/populations.ts` — what differs between Photos and documents in one
   record: caps, accepted types, the entry table, the variant specs, the key
   shape and whether a non-image is admissible.
+- `media/remoteImagePolicy.ts` — the pure SSRF policy for the URL attach:
+  `https:` only, the address classes both families refuse, the redirect and
+  content-type rules and the 10 MiB cap. It takes no socket and no config; the
+  fetch injects the resolver so the local HTTPS fixture can use loopback.
+- `artworkMedia.ts` — the staged-media cores the routes and the agent's photo
+  tools share: reservation (presign), process and discard as functions of a
+  user id.
+- `photoAppend.ts` — the agent's photo reservation, completion and append core:
+  the ten-photo cap, the retry no-op, the global entry-id rule and the sequence
+  writer.
+- `remoteImage.ts` — the guarded remote-image fetch and the URL attach core:
+  one resolution with every answer checked, a pinned connection, at most three
+  re-validated redirects, a byte cap and a ten-second deadline.
 - `storage.ts` — the single S3 client. `S3_ENDPOINT` is required (it refuses to
   fall through to AWS's default); credentials come from `S3_ACCESS_KEY`/
   `S3_SECRET_KEY` in dev and the Lambda's IAM role in production.

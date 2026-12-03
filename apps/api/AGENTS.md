@@ -15,6 +15,11 @@ file carries only what those do not.
   `artworkWrite.ts` and `artworkImport.ts` are the write cores a route and an
   MCP tool share, and none imports a Hono type. Keep the status code and the
   envelope in `routes/`, and test the core directly.
+- **The media cores take a user id too.** `artworkMedia.ts`, `photoAppend.ts`
+  and `remoteImage.ts` are the cores the photo routes and tools share; none
+  imports a Hono type. `media/remoteImagePolicy.ts` is pure and takes the
+  address resolver as an injected function, so the local HTTPS fixture can
+  serve loopback without weakening production's verdict.
 - **No MCP type in a tool signature.** `src/mcp/dispatcher.ts` takes
   `{ userId, name, args }`, and `tool.ts` declares `call(args, userId)`. A new
   tool is a file under `src/mcp/tools/` plus its line in `registry.ts`; the
