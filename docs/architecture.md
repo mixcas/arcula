@@ -312,6 +312,18 @@ the source Catalogue's resolved options — never a link to the Catalogue.
 not-found for a refused Selection or an uncurated work, and the skin's
 `selection` view with a one-element `artworks` array.
 
+`components/manage/import/pdf/` is the PDF import: `PdfImportPage.tsx` is the
+lazy four-stage stepper (select a PDF, read it, review, import) at
+`/manage/catalogue/{cid}/import/pdf[/{jobId}]`, and `steps/` are its four
+panels. `pdfExtract.worker.ts` is the dedicated module worker, and only it
+dynamically imports `pdfjs-dist`; `transcript.ts` is the pure positioned-text
+fold (baseline order, `|` column gaps, running-header strip, `--- page N ---`
+markers) that the worker's thin pdf.js adapter feeds. `pdfRowModel.ts` attaches
+live validation with the CSV pipeline's own `validateImportRow` while keeping a
+row's `sourcePages` and non-blocking `possibleDuplicate`, and
+`services/pdfImportService.ts` owns create/read/analyze/confirm — the source PDF
+itself never crosses the wire.
+
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather
 than clearing it, so a hidden value survives. Availability is one of those

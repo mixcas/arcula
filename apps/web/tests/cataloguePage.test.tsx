@@ -154,6 +154,14 @@ const renderPage = (initialEntry: string = CANONICAL_PATH) =>
             path="/manage/catalogue/:catalogueId/settings"
             element={<div />}
           />
+          <Route
+            path="/manage/catalogue/:catalogueId/import/csv"
+            element={<div />}
+          />
+          <Route
+            path="/manage/catalogue/:catalogueId/import/pdf"
+            element={<div />}
+          />
         </Routes>
       </MemoryRouter>
     </MantineProvider>,
@@ -185,7 +193,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("a catalogue's nav bar", () => {
-  it("keeps Add artwork a link and folds Deleted and Settings into one menu", async () => {
+  it("keeps Add artwork a link and folds the page destinations into one menu", async () => {
     renderPage();
 
     await waitFor(() =>
@@ -217,6 +225,8 @@ describe("a catalogue's nav bar", () => {
   });
 
   it.each([
+    ["Import from CSV", "import/csv"],
+    ["Import from PDF", "import/pdf"],
     ["Deleted", "deleted"],
     ["Settings", "settings"],
   ])("opens %s from the menu at its existing address", async (name, path) => {
@@ -280,7 +290,7 @@ describe("a catalogue's nav bar", () => {
     );
   });
 
-  it("leaves the search out of the Deleted and Settings destinations", async () => {
+  it("leaves the search out of all four menu destinations", async () => {
     getCatalogueArtworks.mockResolvedValue([picasso]);
     renderPage(`${CANONICAL_PATH}?q=picasso`);
 
@@ -289,8 +299,8 @@ describe("a catalogue's nav bar", () => {
       await screen.findByRole("button", { name: /catalogue actions/i }),
     );
 
-    // Both items in one query: they render together, and reading them from a
-    // single snapshot keeps a transition from closing the menu between reads.
+    // All four items in one query: they render together, and reading them from
+    // a single snapshot keeps a transition from closing the menu between reads.
     // Sorted, because the menu's order is a presentation choice and not this
     // test's subject.
     const hrefs = (await screen.findAllByRole("menuitem"))
@@ -299,7 +309,12 @@ describe("a catalogue's nav bar", () => {
     // Those pages do not search; carrying `q` would pretend they do. Back
     // still restores the results because the commit left a history entry.
     expect(hrefs).toEqual(
-      [`${CANONICAL_PATH}/deleted`, `${CANONICAL_PATH}/settings`].sort(),
+      [
+        `${CANONICAL_PATH}/deleted`,
+        `${CANONICAL_PATH}/import/csv`,
+        `${CANONICAL_PATH}/import/pdf`,
+        `${CANONICAL_PATH}/settings`,
+      ].sort(),
     );
   });
 });
