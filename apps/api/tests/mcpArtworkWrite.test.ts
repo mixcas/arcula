@@ -19,7 +19,12 @@ import {
   catalogueCollaborators as collaboratorsTable,
   catalogues as cataloguesTable,
 } from "@arcula/db";
-import { MINTED_ID_RE, type ArtworkRead } from "@arcula/shared";
+import {
+  ARTWORK_FIELD_KEYS,
+  MINTED_ID_RE,
+  type ArtworkFieldDeviations,
+  type ArtworkRead,
+} from "@arcula/shared";
 import { eq } from "drizzle-orm";
 import { AGENT_WRITE_CAPACITY } from "../src/agentLimiter";
 import { closeDb, db } from "../src/db";
@@ -82,16 +87,11 @@ beforeAll(async () => {
   owner = await freshUser("ArtworkOwner");
   collaborator = await freshUser("ArtworkCollaborator");
   stranger = await freshUser("ArtworkStranger");
-  // The Kind's defaults are minimal; these cases record the Add form's whole
-  // set, so both Catalogues switch the remaining fields on.
-  const fullWorkFields = {
-    acquisitionDate: true,
-    acquisitionPrice: true,
-    serie: true,
-    editions: true,
-    condition: true,
-    currentValue: true,
-  };
+  // These cases record the Add form's whole set, so each Catalogue declares
+  // every field on rather than inheriting whatever a Kind's defaults say.
+  const fullWorkFields: ArtworkFieldDeviations = Object.fromEntries(
+    ARTWORK_FIELD_KEYS.map((field) => [field, true]),
+  );
   inventoryId = await makeCatalogue(owner.userId, {
     name: "Agent Inventory",
     kind: "inventory",
@@ -228,7 +228,7 @@ describe("update_artwork", () => {
     const catalogueId = await makeCatalogue(owner.userId, {
       name: "Fields Turned Off",
       kind: "collection",
-      artworkFields: { serie: true },
+      artworkFields: { serie: true, medium: true },
     });
     const created = await create(owner.userId, {
       catalogueId,
