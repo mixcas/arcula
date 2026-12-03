@@ -252,6 +252,8 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
               <EditableCell
                 value={row.values[field] ?? ""}
                 multiline={meta.kind === "multiline"}
+                alwaysEditing
+                label={meta.label}
                 errorMessage={fieldIssue?.message}
                 onCommit={(value) => onEditCell(row.rowId, field, value)}
               />

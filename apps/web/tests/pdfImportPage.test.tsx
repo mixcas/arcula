@@ -394,12 +394,11 @@ const cell = (rowId: string, field: string): HTMLElement => {
 
 const editCell = async (rowId: string, field: string, value: string) => {
   const target = cell(rowId, field);
-  const box =
-    target.querySelector<HTMLElement>('[aria-label^="empty value"]') ??
-    target.querySelector<HTMLElement>("[aria-label]");
-  if (box === null) throw new Error(`No editable box in ${field}`);
-  await userEvent.click(box);
-  const input = screen.getByRole("textbox");
+  const input = target.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+    "input, textarea",
+  );
+  if (input === null) throw new Error(`No editable input in ${field}`);
+  await userEvent.click(input);
   await userEvent.clear(input);
   await userEvent.type(input, value);
   await userEvent.keyboard("{Enter}");
@@ -830,7 +829,9 @@ describe("retrying failed pages", () => {
       await screen.findByRole("button", { name: "Confirm 2 artworks" }),
     ).toBeEnabled();
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
-    expect(screen.getByText("Blue Nude")).toBeInTheDocument();
+    expect(
+      within(cell("row-2", "title")).getByDisplayValue("Blue Nude"),
+    ).toBeInTheDocument();
     // Existing rows keep their ids; the new work appends.
     expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
     expect(screen.getByTestId("photos-cell-row-2")).toBeInTheDocument();
@@ -1522,7 +1523,7 @@ describe("reloading a review", () => {
 
     // The saved row's edited value wins over the server's.
     expect(
-      within(cell("row-0", "title")).getByText("Study in Red (1985)"),
+      within(cell("row-0", "title")).getByDisplayValue("Study in Red (1985)"),
     ).toBeInTheDocument();
     // Its move and reorder survive, with c2 now primary.
     const rowCell = screen.getByTestId("photos-cell-row-0");
@@ -1536,7 +1537,7 @@ describe("reloading a review", () => {
     // The member's added row is not in the server's result but is restored.
     expect(screen.getByTestId("photos-cell-added-row")).toBeInTheDocument();
     expect(
-      within(cell("added-row", "title")).getByText("Added by hand"),
+      within(cell("added-row", "title")).getByDisplayValue("Added by hand"),
     ).toBeInTheDocument();
     // The draft's selection is restored exactly: the added row exists but is
     // not ticked, so Confirm counts one artwork rather than two.
@@ -1576,7 +1577,9 @@ describe("reloading a review", () => {
     await screen.findByTestId("photos-cell-row-0");
 
     expect(screen.getByTestId("photos-cell-row-retry")).toBeInTheDocument();
-    expect(screen.getByText("Blue Nude")).toBeInTheDocument();
+    expect(
+      within(cell("row-retry", "title")).getByDisplayValue("Blue Nude"),
+    ).toBeInTheDocument();
   });
 
   it("drops a saved photo id the job's catalog no longer has", async () => {
