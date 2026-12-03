@@ -339,7 +339,7 @@ describe("PhotoUploader", () => {
     // is pinned rather than assumed.
     vi.mocked(mediaService.stagePhoto).mockRejectedValue(
       new ApiRequestError(400, "tooMany", "The file is too large", {
-        file: "The file is over 10 MB",
+        file: "The file is over 25 MB",
       }),
     );
     await renderHarness();
@@ -363,7 +363,7 @@ describe("PhotoUploader", () => {
     });
     expect(screen.getByText(/^notes\.pdf: /)).toBeInTheDocument();
     expect(
-      screen.getByText("scan.jpg: The file is over 10 MB"),
+      screen.getByText("scan.jpg: The file is over 25 MB"),
     ).toBeInTheDocument();
   });
 
@@ -373,7 +373,7 @@ describe("PhotoUploader", () => {
     // and `message` is the fallback when there is none.
     vi.mocked(mediaService.stagePhoto).mockRejectedValue(
       new ApiRequestError(400, "tooMany", "The file is too large", {
-        file: "The file is over 10 MB",
+        file: "The file is over 25 MB",
       }),
     );
     const user = userEvent.setup();
@@ -383,7 +383,7 @@ describe("PhotoUploader", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("scan.jpg: The file is over 10 MB"),
+        screen.getByText("scan.jpg: The file is over 25 MB"),
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole("img", { name: "scan.jpg" })).toBeNull();
