@@ -2,6 +2,7 @@
 import React, { StrictMode } from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -24,6 +25,7 @@ import {
   type PdfImportPresignResponse,
   type PdfImportRead,
   type PdfImportResult,
+  type PdfScanRender,
 } from "@arcula/shared";
 
 import PdfImportPage from "@/components/manage/import/pdf/PdfImportPage";
@@ -32,6 +34,7 @@ import {
   extractPdf as extractPdfModule,
   type PdfExtraction,
 } from "@/components/manage/import/pdf/pdfExtractClient";
+import type { PdfScanUpload } from "@/components/manage/import/pdf/scanRender";
 import { catalogueService } from "@/services/catalogueService";
 import { pdfImportService } from "@/services/pdfImportService";
 
@@ -60,7 +63,9 @@ vi.mock("@/services/pdfImportService", () => ({
     get: vi.fn(),
     presignCandidates: vi.fn(),
     stageCandidates: vi.fn(),
+    stageScans: vi.fn(),
     analyze: vi.fn(),
+    retry: vi.fn(),
     confirm: vi.fn(),
   },
 }));
@@ -96,7 +101,9 @@ const getCatalogue = vi.mocked(catalogueService.getCatalogue);
 const createJob = vi.mocked(pdfImportService.create);
 const getJob = vi.mocked(pdfImportService.get);
 const stageCandidates = vi.mocked(pdfImportService.stageCandidates);
+const stageScans = vi.mocked(pdfImportService.stageScans);
 const analyzeJob = vi.mocked(pdfImportService.analyze);
+const retryJob = vi.mocked(pdfImportService.retry);
 const confirmJob = vi.mocked(pdfImportService.confirm);
 const extractPdf = vi.mocked(extractPdfModule);
 /* eslint-enable @typescript-eslint/unbound-method */
@@ -119,11 +126,13 @@ const stamp = { seconds: 1, nanoseconds: 0 };
 const job = (overrides: Partial<PdfImportRead> = {}): PdfImportRead => ({
   id: JOB_ID,
   catalogueId: CATALOGUE_ID,
+  uploaderId: "u1",
   fileName: "archive.pdf",
   pageCount: 4,
   status: "analyzing",
   chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
   candidates: [],
+  scans: [],
   createdAt: stamp,
   updatedAt: stamp,
   expiresAt: { seconds: 90, nanoseconds: 0 },
@@ -201,6 +210,47 @@ const preview = (entryId: string): PdfImportPresignResponse[number] => ({
   expiresAt: "2030-01-01T00:00:00.000Z",
 });
 
+/** One textless page's staged render, as the job read returns it. */
+const scan = (entryId: string, page: number): PdfScanRender => ({
+  entryId,
+  page,
+  key: `staging/u1/${CATALOGUE_ID}/${JOB_ID}/${entryId}.jpg`,
+  width: 1236,
+  height: 1600,
+});
+
+const scanUpload = (entryId: string, page: number): PdfScanUpload => ({
+  entryId,
+  page,
+  width: 1236,
+  height: 1600,
+  original: new Blob(["scan"], { type: "image/jpeg" }),
+});
+
+const readyScanJob = (
+  rows: PdfImportResult["rows"],
+  scans: PdfScanRender[],
+  overrides: Partial<PdfImportResult> = {},
+): PdfImportRead =>
+  job({
+    status: "ready",
+    chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "succeeded" }],
+    scans,
+    result: result(rows, overrides),
+  });
+
+const failedJob = (rows: PdfImportResult["rows"], fromPage = 2) =>
+  job({
+    status: "ready",
+    chunks: [
+      { index: 0, fromPage: 1, toPage: 4, status: "succeeded" },
+      { index: 1, fromPage, toPage: fromPage, status: "failed" },
+    ],
+    result: result(rows, {
+      failedPageRanges: [{ fromPage, toPage: fromPage }],
+    }),
+  });
+
 const readyPhotoJob = (
   rows: PdfImportResult["rows"],
   candidates: PdfCandidate[] = [],
@@ -268,6 +318,7 @@ const extraction = (overrides: Partial<PdfExtraction> = {}): PdfExtraction => ({
       thumbnail: new Blob(["thumb"], { type: "image/webp" }),
     },
   ],
+  scans: [],
   droppedCandidateCount: 0,
   scannedPages: [],
   ...overrides,
@@ -355,10 +406,12 @@ const readToReview = async (
   extracted: PdfExtraction = extraction(),
   ready: PdfImportRead = readyJob(rows),
   staged: PdfImportPresignResponse = [],
+  stagedScans: PdfScanRender[] = [],
 ) => {
   extractPdf.mockResolvedValue(extracted);
   createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
   stageCandidates.mockResolvedValue(staged);
+  stageScans.mockResolvedValue(stagedScans);
   analyzeJob.mockResolvedValue(job({ status: "analyzing", chunks }));
   getJob.mockResolvedValue(ready);
 
@@ -413,6 +466,7 @@ beforeEach(() => {
   getCatalogue.mockResolvedValue(CATALOGUE);
   getJob.mockResolvedValue(readyJob());
   stageCandidates.mockResolvedValue([]);
+  stageScans.mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -542,6 +596,8 @@ describe("the read step", () => {
       transcript: EXTRACTED_TRANSCRIPT,
       candidates: [EXTRACTED_CANDIDATE],
       pageText: EXTRACTED_PAGE_TEXT,
+      scannedPages: [],
+      scannedPageRenders: [],
     });
 
     const bodies = JSON.stringify([
@@ -551,6 +607,213 @@ describe("the read step", () => {
     ]);
     expect(bodies).not.toContain("%PDF");
     expect(bodies).not.toContain("archive.pdf%");
+  });
+});
+
+describe("scanned pages", () => {
+  it("stages each render and sends it with the scanned pages, never as a candidate", async () => {
+    const renders = [scan("scan1", 2)];
+
+    await readToReview(
+      [validRow],
+      undefined,
+      extraction({
+        scans: [scanUpload("scan1", 2)],
+        scannedPages: [2],
+      }),
+      readyScanJob([validRow], renders),
+      [],
+      renders,
+    );
+    await screen.findByRole("button", { name: "Confirm 1 artwork" });
+
+    expect(stageScans).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, [
+      expect.objectContaining({ entryId: "scan1", page: 2 }),
+    ]);
+    expect(analyzeJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, {
+      transcript: EXTRACTED_TRANSCRIPT,
+      candidates: [EXTRACTED_CANDIDATE],
+      pageText: EXTRACTED_PAGE_TEXT,
+      scannedPages: [2],
+      scannedPageRenders: renders,
+    });
+    // The scan shares no entry id with the candidate population.
+    const stagedCandidates = stageCandidates.mock.calls[0]?.[2] ?? [];
+    expect(
+      stagedCandidates.some((upload) => upload.candidate.entryId === "scan1"),
+    ).toBe(false);
+  });
+
+  it("names the scanned pages and keeps the batch unblocked", async () => {
+    await renderJob(
+      readyScanJob(
+        [validRow],
+        [scan("s2", 2), scan("s3", 3), scan("s4", 4), scan("s7", 7)],
+      ),
+    );
+
+    expect(
+      await screen.findByText(
+        "Pages 2–4 and 7 were read as images, so their works may need a closer check.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
+  });
+
+  it("moves a scan from the tray into a row and confirms its entry id", async () => {
+    const rows = [photoRow("row-0", [])];
+    await renderJob(readyScanJob(rows, [scan("scan1", 4)]));
+
+    const tray = await openTray();
+    const item = within(tray).getByTestId("tray-photo-scan1");
+    expect(within(item).getByText("Page 4 scan")).toBeInTheDocument();
+    expect(
+      within(item).getByRole("img", { name: "Page 4 scan" }),
+    ).toHaveAttribute(
+      "src",
+      `/api/v1/media?key=${encodeURIComponent(
+        `staging/u1/${CATALOGUE_ID}/${JOB_ID}/scan1.jpg`,
+      )}`,
+    );
+
+    await userEvent.click(
+      within(tray).getByRole("button", {
+        name: "Move Page 4 scan to an artwork",
+      }),
+    );
+    await chooseMenuItem("Move to Row 1: Study in Red");
+
+    const cell = screen.getByTestId("photos-cell-row-0");
+    expect(within(cell).getByTestId("photo-scan1")).toBeInTheDocument();
+    expect(screen.getByTestId("photo-count-row-0")).toHaveTextContent(
+      "1 of 10",
+    );
+    expect(screen.queryByTestId("tray-photo-scan1")).not.toBeInTheDocument();
+
+    confirmJob.mockResolvedValue(
+      importedJob({ completed: 1, total: 1, inserted: 1, rejected: 0 }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    );
+    await screen.findByText("1 artwork imported");
+
+    expect(confirmJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, [
+      expect.objectContaining({
+        rowId: "row-0",
+        photos: [{ entryId: "scan1" }],
+      }),
+    ]);
+  });
+});
+
+describe("retrying failed pages", () => {
+  it("calls the retry route, disables the button and refreshes rows from the job", async () => {
+    const initial = failedJob([validRow]);
+    await renderJob(initial);
+    expect(
+      await screen.findByText(/Page 2 could not be read/),
+    ).toBeInTheDocument();
+
+    let resolvePoll!: (value: PdfImportRead) => void;
+    getJob.mockReset();
+    getJob.mockImplementation(
+      () =>
+        new Promise<PdfImportRead>((resolve) => {
+          resolvePoll = resolve;
+        }),
+    );
+    retryJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        result: initial.result,
+        chunks: initial.chunks,
+      }),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retry failed pages" }),
+    );
+
+    expect(retryJob).toHaveBeenCalledTimes(1);
+    expect(retryJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID);
+    expect(
+      await screen.findByRole("button", { name: "Retrying…" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByLabelText("Retrying the unread pages"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(resolvePoll).toBeTypeOf("function"));
+
+    act(() => {
+      resolvePoll(
+        readyJob([
+          validRow,
+          reviewRow("row-2", { title: "Blue Nude", artistName: "Marta Cas" }),
+        ]),
+      );
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
+    expect(screen.getByText("Blue Nude")).toBeInTheDocument();
+    // Existing rows keep their ids; the new work appends.
+    expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
+    expect(screen.getByTestId("photos-cell-row-2")).toBeInTheDocument();
+  });
+
+  it("keeps the reviewed rows and the banner when the retry request fails", async () => {
+    const initial = failedJob([validRow]);
+    await renderJob(initial);
+    await screen.findByText(/Page 2 could not be read/);
+
+    retryJob.mockRejectedValue(new Error("conflict"));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retry failed pages" }),
+    );
+
+    expect(
+      await screen.findByText(/The pages could not be retried/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 could not be read/)).toBeInTheDocument();
+    expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
+    expect(screen.queryByText(/quota/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the reviewed rows and the banner when the ranges fail again", async () => {
+    const initial = failedJob([validRow]);
+    await renderJob(initial);
+    await screen.findByText(/Page 2 could not be read/);
+
+    // The retry reaches `ready` with the same unread range: nothing was lost.
+    getJob.mockResolvedValue(initial);
+    retryJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        result: initial.result,
+        chunks: initial.chunks,
+      }),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Retry failed pages" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Retry failed pages" }),
+    ).toBeEnabled();
+    expect(screen.getByText(/Page 2 could not be read/)).toBeInTheDocument();
+    expect(screen.getByTestId("photos-cell-row-0")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
+    // A retry was already paid for; no quota message belongs here.
+    expect(screen.queryByText(/quota/i)).not.toBeInTheDocument();
   });
 });
 

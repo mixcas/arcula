@@ -31,6 +31,7 @@ import {
   newPdfRow,
   removePdfPhoto,
   reorderPdfPhoto,
+  reviewPhotoCatalog,
   type PdfPhotoMoveStatus,
   type PdfReviewRow,
 } from "./pdfRowModel";
@@ -101,6 +102,8 @@ const PdfImportPage: React.FC = () => {
   const [rows, setRows] = useState<PdfImportRow[]>([]);
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
   const [skippedFields, setSkippedFields] = useState<string[]>([]);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
 
   const [active, setActive] = useState(0);
   const [highestStepVisited, setHighestStepVisited] = useState(0);
@@ -250,8 +253,20 @@ const PdfImportPage: React.FC = () => {
           setJob(current);
           if (current.status === "ready") {
             applyRows(current);
+            if (retrying) {
+              setRetrying(false);
+              setRetryError(null);
+              return;
+            }
             advance(2);
           } else if (current.status === "failed") {
+            if (retrying) {
+              setRetrying(false);
+              setRetryError(
+                "The pages could not be retried. The reviewed rows are unchanged — try again.",
+              );
+              return;
+            }
             setReadPhase("error");
             setReadError(
               current.error ??
@@ -261,6 +276,13 @@ const PdfImportPage: React.FC = () => {
         } catch (error) {
           console.error("Could not read PDF import progress:", error);
           if (cancelled) return;
+          if (retrying) {
+            setRetrying(false);
+            setRetryError(
+              "Could not read the retry's progress. The reviewed rows are unchanged — reopen this import to check.",
+            );
+            return;
+          }
           setReadPhase("error");
           setReadError(
             "Could not read the import progress. Nothing was imported — try again.",
@@ -273,7 +295,7 @@ const PdfImportPage: React.FC = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [job, catalogueId, applyRows, advance]);
+  }, [job, catalogueId, applyRows, advance, retrying]);
 
   // --- step 1 → 2: read the file -------------------------------------------
 
@@ -332,6 +354,15 @@ const PdfImportPage: React.FC = () => {
         }
         setCandidatePreviews(previews);
 
+        // A textless page is staged as its own original, never as a candidate:
+        // the worker reads it as vision input and Review can move it in by
+        // hand. It gets no `square_sm` variant because it is not a thumbnail.
+        const scannedPageRenders = await pdfImportService.stageScans(
+          catalogueId,
+          created.id,
+          extracted.scans,
+        );
+
         setReadPhase("analyzing");
         const analyzed = await pdfImportService.analyze(
           catalogueId,
@@ -340,6 +371,8 @@ const PdfImportPage: React.FC = () => {
             transcript: extracted.transcript,
             candidates: extracted.candidates,
             pageText: extracted.pageText,
+            scannedPages: extracted.scannedPages,
+            scannedPageRenders,
           },
         );
         setJob(analyzed);
@@ -373,6 +406,8 @@ const PdfImportPage: React.FC = () => {
     setExtraction(null);
     setCandidatePreviews({});
     setDroppedCandidateCount(0);
+    setRetrying(false);
+    setRetryError(null);
     readStartedRef.current = false;
     stepRef.current = 0;
     setActive(0);
@@ -427,12 +462,23 @@ const PdfImportPage: React.FC = () => {
           job === null
             ? null
             : {
-                uploaderId: catalogue?.userId ?? null,
+                uploaderId: job.uploaderId ?? catalogue?.userId ?? null,
                 catalogueId: catalogueId ?? "",
                 jobId: job.id,
               },
       }),
     [candidatePreviews, job, catalogue?.userId, catalogueId],
+  );
+
+  /**
+   * Every assignable photo: the candidates in rank order, then each scan by
+   * page. One catalog is what makes the move gate and the confirm payload
+   * indifferent to which population an entry id came from.
+   */
+  const photosById = useMemo(
+    () =>
+      reviewPhotoCatalog(job?.candidates ?? [], job?.scans ?? [], previewFor),
+    [job?.candidates, job?.scans, previewFor],
   );
 
   const handleMovePhoto = useCallback(
@@ -441,9 +487,9 @@ const PdfImportPage: React.FC = () => {
       toRowId: string,
       atIndex?: number,
     ): PdfPhotoMoveStatus => {
-      // Only an id this import extracted may join a row: a stale or forged
-      // entry id is refused the same way a missing row is.
-      if (!(job?.candidates ?? []).some((c) => c.entryId === entryId)) {
+      // Only an id this import extracted or rendered may join a row: a stale
+      // or forged entry id is refused the same way a missing row is.
+      if (!photosById.has(entryId)) {
         return "missing";
       }
       const moved = movePdfPhoto(rows, entryId, toRowId, atIndex);
@@ -452,7 +498,7 @@ const PdfImportPage: React.FC = () => {
       }
       return moved.status;
     },
-    [job, rows],
+    [photosById, rows],
   );
 
   const handleRemovePhoto = useCallback(
@@ -470,6 +516,35 @@ const PdfImportPage: React.FC = () => {
     },
     [rows],
   );
+
+  /**
+   * Re-run only the failed chunks.
+   *
+   * The route claims no analysis from the day's allowance, so this is not a
+   * second import. It answers `analyzing`; the poll above then either refreshes
+   * the rows (a `ready` job, where the server kept every existing row and
+   * appended the new works) or says the unread ranges are still unread. The
+   * reviewed rows are never discarded on the way.
+   */
+  const handleRetryFailedPages = useCallback(async () => {
+    if (job === null || retrying) return;
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      const started = await pdfImportService.retry(catalogueId, job.id);
+      setJob(started);
+      if (started.status === "ready") {
+        applyRows(started);
+        setRetrying(false);
+      }
+    } catch (error) {
+      console.error("PDF import retry failed:", error);
+      setRetrying(false);
+      setRetryError(
+        "The pages could not be retried. The reviewed rows are unchanged — try again.",
+      );
+    }
+  }, [job, retrying, catalogueId, applyRows]);
 
   const viewSource = useCallback(
     (picked?: File) => {
@@ -564,12 +639,15 @@ const PdfImportPage: React.FC = () => {
             onConfirm={() => advance(3)}
             skippedFields={skippedFields}
             failedPageRanges={job?.result?.failedPageRanges ?? []}
-            candidates={job?.candidates ?? []}
-            previewFor={previewFor}
+            scans={job?.scans ?? []}
+            photosById={photosById}
             pageCount={job?.pageCount ?? 1}
             onMovePhoto={handleMovePhoto}
             onRemovePhoto={handleRemovePhoto}
             onReorderPhoto={handleReorderPhoto}
+            onRetryFailedPages={() => void handleRetryFailedPages()}
+            retrying={retrying}
+            retryError={retryError}
             droppedCandidateCount={droppedCandidateCount}
             hasSourceFile={file !== null}
             onViewSource={viewSource}

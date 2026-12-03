@@ -1,21 +1,28 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, Badge, Button, Group, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Progress, Text } from "@mantine/core";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
-import { IconFileTypePdf, IconPhotoPlus, IconPlus } from "@tabler/icons-react";
+import {
+  IconFileTypePdf,
+  IconPhotoPlus,
+  IconPlus,
+  IconRefresh,
+} from "@tabler/icons-react";
 import {
   IMPORT_FIELD_BY_KEY,
   MAX_ARTWORK_PHOTOS,
   type ImportFieldKey,
-  type PdfCandidate,
   type PdfFailedPageRange,
+  type PdfScanRender,
 } from "@arcula/shared";
 import EditableCell from "../../cells/EditableCell";
 import {
   pdfPhotoGate,
-  unassignedCandidates,
+  unassignedPhotos,
   type PdfPhotoMoveStatus,
+  type PdfReviewPhoto,
   type PdfReviewRow,
 } from "../pdfRowModel";
+import { scanNotice } from "../pageRanges";
 import PhotoCell from "../photos/PhotoCell";
 import PhotoManagerModal from "../photos/PhotoManagerModal";
 import CandidateTray from "../photos/CandidateTray";
@@ -38,10 +45,10 @@ interface PdfReviewStepProps {
   skippedFields: string[];
   /** Page ranges whose chunks failed; their works are absent, not broken. */
   failedPageRanges: PdfFailedPageRange[];
-  /** Every candidate photo the import extracted, in rank order. */
-  candidates: PdfCandidate[];
-  /** The review thumbnail URL for one candidate, or null for a placeholder. */
-  previewFor: (entryId: string) => string | null;
+  /** The textless pages whose renders were staged and read as images. */
+  scans: PdfScanRender[];
+  /** Every assignable photo: candidates plus scans, by entry id. */
+  photosById: Map<string, PdfReviewPhoto>;
   /** The document's page count, for the tray's page filter. */
   pageCount: number;
   /**
@@ -56,6 +63,12 @@ interface PdfReviewStepProps {
   /** Take a photo off its row; the derived tray shows it again. */
   onRemovePhoto: (entryId: string) => void;
   onReorderPhoto: (rowId: string, fromIndex: number, toIndex: number) => void;
+  /** Re-run only the chunks that failed, without another analysis quota. */
+  onRetryFailedPages: () => void;
+  /** True from the retry POST until the job is ready (or failed) again. */
+  retrying: boolean;
+  /** A retry's own failure, kept apart from the review's warnings. */
+  retryError: string | null;
   /** Candidates the cap, or an unencodable one, left out. */
   droppedCandidateCount: number;
   /** Whether this session still holds the chosen File. */
@@ -75,11 +88,16 @@ interface PdfReviewStepProps {
  *
  * The non-field Photos column shows the linker's assignments in order, the
  * first as primary. The manage list reorders, removes and moves them
- * move-only, and the derived tray holds every candidate still unassigned with
- * a page filter. Two photo facts block Confirm because they cannot be
- * represented in a save: one entry id on two artworks, and more than ten
- * photos on one. A failed move past the cap is an action's refusal, not the
+ * move-only, and the derived tray holds every candidate and scan still
+ * unassigned with a page filter. Two photo facts block Confirm because they
+ * cannot be represented in a save: one entry id on two artworks, and more than
+ * ten photos on one. A failed move past the cap is an action's refusal, not the
  * batch's.
+ *
+ * A scanned page's render is staged beside the candidates and named by its
+ * page; the notice says those works were read as images so the member checks
+ * them more closely. A failed chunk's banner names the unread ranges and
+ * retries only those, refreshing the rows the server already merged.
  *
  * The source PDF button opens the File this tab still holds. After a refresh
  * the File is gone (it was never uploaded), so the button asks for it again
@@ -96,12 +114,15 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   onConfirm,
   skippedFields,
   failedPageRanges,
-  candidates,
-  previewFor,
+  scans,
+  photosById,
   pageCount,
   onMovePhoto,
   onRemovePhoto,
   onReorderPhoto,
+  onRetryFailedPages,
+  retrying,
+  retryError,
   droppedCandidateCount,
   hasSourceFile,
   onViewSource,
@@ -140,13 +161,12 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
     selectedRows.length === 0 || blockedCount > 0 || photoBlocked;
 
   const tray = useMemo(
-    () => unassignedCandidates(candidates, rows),
-    [candidates, rows],
+    () => unassignedPhotos(photosById, rows),
+    [photosById, rows],
   );
-  const candidatesById = useMemo(
-    () =>
-      new Map(candidates.map((candidate) => [candidate.entryId, candidate])),
-    [candidates],
+  const scanPages = useMemo(
+    () => scans.map((scan) => scan.page).sort((left, right) => left - right),
+    [scans],
   );
   const rowLabels = useMemo(
     () =>
@@ -193,8 +213,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         <PhotoCell
           rowId={row.rowId}
           photos={row.photos}
-          candidatesById={candidatesById}
-          previewFor={previewFor}
+          photosById={photosById}
           rowLabel={rowLabels.get(row.rowId) ?? "this artwork"}
           onManage={() => setManagingRowId(row.rowId)}
           onReorder={(from, to) => onReorderPhoto(row.rowId, from, to)}
@@ -238,15 +257,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
     });
 
     return [photoColumn, ...fieldColumns];
-  }, [
-    fields,
-    onEditCell,
-    candidatesById,
-    previewFor,
-    rowLabels,
-    onReorderPhoto,
-    movePhoto,
-  ]);
+  }, [fields, onEditCell, photosById, rowLabels, onReorderPhoto, movePhoto]);
 
   const pageRecords = useMemo(
     () =>
@@ -304,6 +315,12 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         </Alert>
       ) : null}
 
+      {scanPages.length > 0 ? (
+        <Alert color="blue" mb="md" title="Some pages were read as images">
+          <Text size="sm">{scanNotice(scanPages)}</Text>
+        </Alert>
+      ) : null}
+
       {failedPageRanges.length > 0 ? (
         <Alert color="yellow" mb="md" title="Some pages could not be read">
           <Text size="sm">
@@ -316,6 +333,30 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
               .join(", ")}{" "}
             could not be read. Their works are missing from this list.
           </Text>
+          <Button
+            variant="default"
+            size="compact-sm"
+            mt="sm"
+            leftSection={<IconRefresh size={16} />}
+            onClick={onRetryFailedPages}
+            disabled={retrying}
+            loading={retrying}
+          >
+            {retrying ? "Retrying…" : "Retry failed pages"}
+          </Button>
+          {retrying ? (
+            <Progress
+              value={50}
+              animated
+              mt="sm"
+              aria-label="Retrying the unread pages"
+            />
+          ) : null}
+          {retryError !== null ? (
+            <Text size="sm" c="red" mt="xs">
+              {retryError}
+            </Text>
+          ) : null}
         </Alert>
       ) : null}
 
@@ -429,10 +470,9 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
       <CandidateTray
         opened={trayOpen}
         onClose={() => setTrayOpen(false)}
-        candidates={tray}
+        photos={tray}
         pageCount={pageCount}
         rowLabels={rowLabels}
-        previewFor={previewFor}
         onMoveToRow={movePhoto}
       />
 
@@ -441,8 +481,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
         onClose={() => setManagingRowId(null)}
         row={managingRow}
         rowLabels={rowLabels}
-        candidatesById={candidatesById}
-        previewFor={previewFor}
+        photosById={photosById}
         onReorder={(from, to) =>
           managingRow === null
             ? undefined

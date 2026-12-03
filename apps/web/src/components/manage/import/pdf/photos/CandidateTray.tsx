@@ -16,18 +16,17 @@ import {
   IconPhotoOff,
   IconPhotoPlus,
 } from "@tabler/icons-react";
-import type { PdfCandidate } from "@arcula/shared";
+import type { PdfReviewPhoto } from "../pdfRowModel";
 import CandidateThumbnail from "./CandidateThumbnail";
 
 interface CandidateTrayProps {
   opened: boolean;
   onClose: () => void;
-  /** Every candidate no row holds, in the linker's rank order. */
-  candidates: PdfCandidate[];
+  /** Every catalog photo no row holds: candidates, then scans by page. */
+  photos: PdfReviewPhoto[];
   pageCount: number;
   /** What each row is called in the move menu. */
   rowLabels: Map<string, string>;
-  previewFor: (entryId: string) => string | null;
   onMoveToRow: (entryId: string, toRowId: string) => void;
 }
 
@@ -40,23 +39,24 @@ const pageOf = (filter: PageFilter): number | null => {
 };
 
 /**
- * The unassigned photos tray: every extracted candidate no row holds, each
+ * The unassigned photos tray: every candidate and scan no row holds, each
  * with its page, and one move control per photo.
  *
  * The tray is derived, never stored — removing a photo from a row puts it
- * back here and moving it out takes it away, with no copy anywhere. The page
- * filter is the document's page number: a large catalogue's tray is hundreds
- * of thumbnails, and Review's job is to match one page's photos to that page's
+ * back here and moving it out takes it away, with no copy anywhere. A scan is
+ * a whole textless page, named `Page N scan`; it is never auto-assigned and
+ * only appears here until the member moves it onto a work. The page filter is
+ * the document's page number: a large catalogue's tray is hundreds of
+ * thumbnails, and Review's job is to match one page's photos to that page's
  * works. "Pages with unassigned photos" is the tray itself, so it differs from
  * All pages only in intent; a specific page can be empty, and says so.
  */
 const CandidateTray: React.FC<CandidateTrayProps> = ({
   opened,
   onClose,
-  candidates,
+  photos,
   pageCount,
   rowLabels,
-  previewFor,
   onMoveToRow,
 }) => {
   const [filter, setFilter] = useState<PageFilter>("all");
@@ -75,9 +75,7 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
 
   const page = pageOf(filter);
   const shown =
-    page === null
-      ? candidates
-      : candidates.filter((candidate) => candidate.page === page);
+    page === null ? photos : photos.filter((photo) => photo.page === page);
 
   const rows = [...rowLabels.entries()];
 
@@ -85,7 +83,7 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
     <Modal
       opened={opened}
       onClose={onClose}
-      title={`Unassigned photos (${candidates.length})`}
+      title={`Unassigned photos (${photos.length})`}
       size="xl"
     >
       <Stack gap="md">
@@ -102,44 +100,49 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
           <Group gap="xs" align="center">
             <IconPhotoOff size={18} aria-hidden />
             <Text size="sm" c="dimmed">
-              {candidates.length === 0
-                ? "No unassigned photos. Every extracted photo is on an artwork."
+              {photos.length === 0
+                ? "No unassigned photos. Every extracted photo and scan is on an artwork."
                 : `No unassigned photos on page ${page ?? ""}.`}
             </Text>
           </Group>
         ) : (
           <ScrollArea.Autosize mah={480} type="auto">
             <Stack gap="xs">
-              {shown.map((candidate, index) => (
-                <React.Fragment key={candidate.entryId}>
+              {shown.map((photo, index) => (
+                <React.Fragment key={photo.entryId}>
                   {index > 0 ? <Divider /> : null}
                   <Group
                     justify="space-between"
                     wrap="nowrap"
                     align="center"
-                    data-testid={`tray-photo-${candidate.entryId}`}
+                    data-testid={`tray-photo-${photo.entryId}`}
                   >
                     <Group gap="sm" wrap="nowrap" align="center">
                       <CandidateThumbnail
-                        src={previewFor(candidate.entryId)}
-                        name={candidate.name}
+                        src={photo.preview}
+                        name={photo.name}
                         size={56}
                       />
                       <Stack gap={2}>
-                        <Text size="sm">{candidate.name}</Text>
+                        <Text size="sm">{photo.name}</Text>
                         <Group gap={4}>
                           <Badge size="xs" variant="light" color="gray">
-                            Page {candidate.page}
+                            Page {photo.page}
                           </Badge>
-                          {candidate.fullPage ? (
+                          {photo.scan ? (
+                            <Badge size="xs" variant="light" color="blue">
+                              Scanned page
+                            </Badge>
+                          ) : null}
+                          {photo.fullPage ? (
                             <Badge size="xs" variant="light" color="yellow">
                               Full-page scan
                             </Badge>
                           ) : null}
-                          {candidate.pages !== undefined &&
-                          candidate.pages.length >= 3 ? (
+                          {photo.pages !== undefined &&
+                          photo.pages.length >= 3 ? (
                             <Badge size="xs" variant="light" color="gray">
-                              Appears on {candidate.pages.length} pages
+                              Appears on {photo.pages.length} pages
                             </Badge>
                           ) : null}
                         </Group>
@@ -151,7 +154,7 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
                           variant="default"
                           size="compact-sm"
                           leftSection={<IconArrowsExchange size={16} />}
-                          aria-label={`Move ${candidate.name} to an artwork`}
+                          aria-label={`Move ${photo.name} to an artwork`}
                         >
                           Move
                         </Button>
@@ -166,9 +169,7 @@ const CandidateTray: React.FC<CandidateTrayProps> = ({
                             <Menu.Item
                               key={rowId}
                               leftSection={<IconPhotoPlus size={16} />}
-                              onClick={() =>
-                                onMoveToRow(candidate.entryId, rowId)
-                              }
+                              onClick={() => onMoveToRow(photo.entryId, rowId)}
                             >
                               Move to {label}
                             </Menu.Item>

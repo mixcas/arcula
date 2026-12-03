@@ -4,6 +4,7 @@ import {
   pdfArtworkReviewValuesSchema,
   type PdfCandidate,
   type PdfImportRow,
+  type PdfScanRender,
 } from "@arcula/shared";
 import {
   movePdfPhoto,
@@ -11,9 +12,15 @@ import {
   photosOf,
   removePdfPhoto,
   reorderPdfPhoto,
+  reviewPhotoCatalog,
   toConfirmRow,
   unassignedCandidates,
+  unassignedPhotos,
 } from "@/components/manage/import/pdf/pdfRowModel";
+import {
+  formatPageList,
+  scanNotice,
+} from "@/components/manage/import/pdf/pageRanges";
 
 /**
  * The review's photo state, as pure functions.
@@ -51,6 +58,14 @@ const candidate = (entryId: string, page = 1): PdfCandidate => ({
 const ids = (rows: readonly PdfImportRow[]): string[] =>
   rows.flatMap((entry) => photosOf(entry));
 
+const scan = (entryId: string, page: number): PdfScanRender => ({
+  entryId,
+  page,
+  key: `staging/u1/c1/job/${entryId}.jpg`,
+  width: 1236,
+  height: 1600,
+});
+
 describe("the row photo state", () => {
   it("reads an absent photos key as no photos", () => {
     expect(photosOf({ photos: undefined })).toEqual([]);
@@ -69,6 +84,30 @@ describe("the row photo state", () => {
       candidates[0],
       candidates[2],
     ]);
+  });
+
+  it("names a scan by its page and previews its staged key", () => {
+    const catalog = reviewPhotoCatalog(
+      [candidate("a", 1)],
+      [scan("s4", 4), scan("s2", 2)],
+      () => "/session/a",
+    );
+
+    expect(catalog.get("s4")).toMatchObject({
+      name: "Page 4 scan",
+      page: 4,
+      preview: "/api/v1/media?key=staging%2Fu1%2Fc1%2Fjob%2Fs4.jpg",
+      scan: true,
+    });
+    // The tray keeps the candidates' order, then scans by page.
+    expect([...catalog.keys()]).toEqual(["a", "s2", "s4"]);
+  });
+
+  it("leaves an assigned scan out of the tray", () => {
+    const catalog = reviewPhotoCatalog([], [scan("s4", 4)], () => null);
+
+    expect(unassignedPhotos(catalog, [row("row-0", ["s4"])])).toEqual([]);
+    expect(unassignedPhotos(catalog, [row("row-0", [])])).toHaveLength(1);
   });
 
   it("keeps an entry id in at most one row when moving between rows", () => {
@@ -158,6 +197,23 @@ describe("the row photo state", () => {
 
     expect(moved.status).toBe("missing");
     expect(photosOf(moved.rows[0])).toEqual(["a"]);
+  });
+});
+
+describe("the scanned-page copy", () => {
+  it("compresses consecutive pages into ranges and joins the rest", () => {
+    expect(formatPageList([4])).toBe("Page 4");
+    expect(formatPageList([2, 3, 4, 7])).toBe("Pages 2–4 and 7");
+    expect(formatPageList([7, 2, 4, 3, 4])).toBe("Pages 2–4 and 7");
+  });
+
+  it("says the pages were read as images and need a closer check", () => {
+    expect(scanNotice([2, 3, 4, 7])).toBe(
+      "Pages 2–4 and 7 were read as images, so their works may need a closer check.",
+    );
+    expect(scanNotice([2])).toBe(
+      "Page 2 was read as an image, so its work may need a closer check.",
+    );
   });
 });
 
