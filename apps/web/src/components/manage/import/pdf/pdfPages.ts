@@ -163,28 +163,37 @@ const textItemsOf = (page: PdfPageLike): Promise<unknown[]> =>
  * Resolve a painted XObject once pdf.js has decoded it.
  *
  * `getOperatorList` returns before image data is ready; the object store's
- * callback form is the public way to wait for it. A globally cached image (the
- * same XObject painted on a later page) is kept on `commonObjs` and carries a
- * document-level id, while a page-local decode is on `page.objs`. Asking the
- * wrong store would wait forever, so the id's global prefix chooses the first
- * store; the other is tried only if the first answers nothing.
+ * callback form is the public way to wait for it. A page-local decode lands on
+ * `page.objs` and a globally cached one (the same XObject painted on a later
+ * page) on `commonObjs`, and which one an id uses is pdf.js's choice, not a
+ * documented shape — so both are asked and the first answer wins. A timeout
+ * makes an object pdf.js never resolves a missing image, not a stuck import.
  */
 const isImageObject = (value: unknown): value is RawImageData =>
   typeof value === "object" && value !== null;
+
+/** Generous enough for a very large decode, short enough not to hang a read. */
+const OBJECT_TIMEOUT_MS = 15_000;
 
 const readObject = (
   store: PdfObjectStore,
   objId: string,
 ): Promise<RawImageData | null> =>
   new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: RawImageData | null): void => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
     try {
       store.get(
         objId,
-        (value) => resolve(isImageObject(value) ? value : null),
-        () => resolve(null),
+        (value) => finish(isImageObject(value) ? value : null),
+        () => finish(null),
       );
     } catch {
-      resolve(null);
+      finish(null);
     }
   });
 
@@ -192,10 +201,19 @@ const imageObject = async (
   page: PdfPageLike,
   objId: string,
 ): Promise<RawImageData | null> => {
-  const globallyCached = objId.startsWith("g_");
-  const first = globallyCached ? page.commonObjs : page.objs;
-  const second = globallyCached ? page.objs : page.commonObjs;
-  return (await readObject(first, objId)) ?? (await readObject(second, objId));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), OBJECT_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      readObject(page.objs, objId),
+      readObject(page.commonObjs, objId),
+      timeout,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 };
 
 /**
