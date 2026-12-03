@@ -5,6 +5,7 @@ import { IconFileTypePdf, IconPlus } from "@tabler/icons-react";
 import {
   IMPORT_FIELD_BY_KEY,
   type ImportFieldKey,
+  type PdfCandidate,
   type PdfFailedPageRange,
 } from "@arcula/shared";
 import EditableCell from "../../cells/EditableCell";
@@ -28,6 +29,12 @@ interface PdfReviewStepProps {
   skippedFields: string[];
   /** Page ranges whose chunks failed; their works are absent, not broken. */
   failedPageRanges: PdfFailedPageRange[];
+  /** Every candidate photo the import extracted, in rank order. */
+  candidates: PdfCandidate[];
+  /** The staged `square_sm` preview URL by candidate entry id, this session. */
+  candidatePreviews: Record<string, string>;
+  /** Candidates the cap, or an unencodable one, left out. */
+  droppedCandidateCount: number;
   /** Whether this session still holds the chosen File. */
   hasSourceFile: boolean;
   /** Open the local file, or adopt the one the hidden input returned. */
@@ -57,6 +64,7 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
   onConfirm,
   skippedFields,
   failedPageRanges,
+  droppedCandidateCount,
   hasSourceFile,
   onViewSource,
 }) => {
@@ -181,6 +189,21 @@ const PdfReviewStep: React.FC<PdfReviewStepProps> = ({
               )
               .join(", ")}{" "}
             could not be read. Their works are missing from this list.
+          </Text>
+        </Alert>
+      ) : null}
+
+      {droppedCandidateCount > 0 ? (
+        <Alert
+          color="yellow"
+          mb="md"
+          title="Some candidate photos were left out"
+        >
+          <Text size="sm">
+            {droppedCandidateCount} candidate photo
+            {droppedCandidateCount === 1 ? "" : "s"} were left out. An import
+            keeps at most 300, largest first, and a photo that cannot be encoded
+            is skipped.
           </Text>
         </Alert>
       ) : null}

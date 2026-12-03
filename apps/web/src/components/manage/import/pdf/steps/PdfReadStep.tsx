@@ -10,12 +10,17 @@ import {
 } from "@mantine/core";
 import type { PdfImportRead } from "@arcula/shared";
 
-export type PdfReadPhase = "extracting" | "creating" | "analyzing" | "error";
+export type PdfReadPhase =
+  "extracting" | "creating" | "uploading" | "analyzing" | "error";
 
 interface PdfReadStepProps {
   phase: PdfReadPhase;
   /** Browser extraction progress: the page being read, 1-based. */
-  extraction: { page: number; pageCount: number } | null;
+  extraction: {
+    page: number;
+    pageCount: number;
+    candidates: number;
+  } | null;
   /** The server-side job once it exists. */
   job: PdfImportRead | null;
   error: string | null;
@@ -56,12 +61,13 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
   if (phase === "extracting") {
     const page = extraction?.page ?? 0;
     const pageCount = extraction?.pageCount ?? 0;
+    const candidates = extraction?.candidates ?? 0;
     const known = pageCount > 0;
     return (
       <Card shadow="sm" p="lg">
         <Text fw={600} mb="xs">
           {known
-            ? `Reading page ${page} of ${pageCount}…`
+            ? `Reading page ${page} of ${pageCount} · ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`
             : "Opening the document…"}
         </Text>
         <Progress
@@ -71,7 +77,7 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
           aria-label="Reading document"
         />
         <Text size="sm" c="dimmed">
-          The PDF is read in this tab. Nothing has been uploaded.
+          The PDF is read in this tab. Nothing has been uploaded yet.
         </Text>
       </Card>
     );
@@ -91,6 +97,24 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
         />
         <Text size="sm" c="dimmed">
           Sending the document’s text, not the PDF.
+        </Text>
+      </Card>
+    );
+  }
+
+  if (phase === "uploading") {
+    const candidates = extraction?.candidates ?? 0;
+    return (
+      <Card shadow="sm" p="lg">
+        <Text fw={600} mb="xs">
+          {candidates === 0
+            ? "Preparing the import…"
+            : `Sending ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`}
+        </Text>
+        <Progress value={50} animated mb="sm" aria-label="Sending photos" />
+        <Text size="sm" c="dimmed">
+          The text is already sent. The photos follow to this import’s own
+          staging area.
         </Text>
       </Card>
     );
