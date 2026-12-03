@@ -1,0 +1,125 @@
+// The PDF import routes.
+//
+//   POST /catalogues/{cid}/import/pdf                 create a job
+//   GET  /catalogues/{cid}/import/pdf/{jobId}         poll status/result/progress
+//   POST /catalogues/{cid}/import/pdf/{jobId}/analyze store transcript, claim quota, dispatch
+//   POST /catalogues/{cid}/import/pdf/{jobId}/confirm validate rows, save payload, dispatch
+//
+// Every route is behind the session and then membership of the Catalogue.
+// A `:jobId` belonging to another account or another Catalogue is the same
+// not-found as a missing one. The routes own the status codes and the
+// envelope; the cores in `pdfImport/` take a user id and import no Hono type.
+//
+// The static path under `/import/pdf` is the create route, not a `:jobId`,
+// so it cannot shadow the single-job reads.
+
+import { Hono } from "hono";
+import {
+  pdfImportAnalyzeSchema,
+  pdfImportConfirmSchema,
+  pdfImportCreateSchema,
+  type PdfImportAnalyzePayload,
+  type PdfImportConfirmPayload,
+  type PdfImportCreatePayload,
+} from "@arcula/shared";
+import { requireMemberCatalogue } from "../authorize";
+import { param, parseBody } from "../http";
+import { dispatchPdfImport } from "../pdfImport/dispatch";
+import {
+  createPdfImport,
+  memberPdfImportFor,
+  startPdfImportAnalysis,
+  startPdfImportConfirm,
+} from "../pdfImport/jobs";
+import { serializePdfImport } from "../serialize";
+import { requireSession } from "../session";
+
+export const pdfImportRoutes = new Hono();
+
+// POST …/import/pdf — create the job the browser stages candidates under.
+pdfImportRoutes.post(
+  "/catalogues/:catalogueId/import/pdf",
+  requireSession,
+  async (c) => {
+    const catalogueId = param(c, "catalogueId");
+    // Membership is asked before the body is parsed, as every member route
+    // does: a non-member's malformed payload is the refusal, not a 400.
+    await requireMemberCatalogue(c, catalogueId);
+    const payload: PdfImportCreatePayload = await parseBody(
+      c,
+      pdfImportCreateSchema,
+    );
+    const job = await createPdfImport(c.get("user").id, catalogueId, payload);
+    return c.json(serializePdfImport(job), 201);
+  },
+);
+
+// GET …/import/pdf/{jobId} — the poll the review and import steps drive.
+pdfImportRoutes.get(
+  "/catalogues/:catalogueId/import/pdf/:jobId",
+  requireSession,
+  async (c) => {
+    const { job } = await memberPdfImportFor(
+      c.get("user").id,
+      param(c, "catalogueId"),
+      param(c, "jobId"),
+    );
+    return c.json(serializePdfImport(job));
+  },
+);
+
+// POST …/analyze — store the transcript and chunk plan, claim the day's
+// allowance, flip to `analyzing`, then self-invoke the worker.
+pdfImportRoutes.post(
+  "/catalogues/:catalogueId/import/pdf/:jobId/analyze",
+  requireSession,
+  async (c) => {
+    const catalogueId = param(c, "catalogueId");
+    const jobId = param(c, "jobId");
+    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const payload: PdfImportAnalyzePayload = await parseBody(
+      c,
+      pdfImportAnalyzeSchema,
+    );
+    const job = await startPdfImportAnalysis(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+      payload,
+    );
+    await dispatchPdfImport({
+      type: "pdf-import",
+      action: "analyze",
+      jobId: job.id,
+    });
+    return c.json(serializePdfImport(job), 202);
+  },
+);
+
+// POST …/confirm — validate every reviewed row against `artworkSchema`, mint
+// the destination ids, save the payload, flip to `confirming`, then dispatch.
+pdfImportRoutes.post(
+  "/catalogues/:catalogueId/import/pdf/:jobId/confirm",
+  requireSession,
+  async (c) => {
+    const catalogueId = param(c, "catalogueId");
+    const jobId = param(c, "jobId");
+    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const payload: PdfImportConfirmPayload = await parseBody(
+      c,
+      pdfImportConfirmSchema,
+    );
+    const job = await startPdfImportConfirm(
+      c.get("user").id,
+      catalogueId,
+      jobId,
+      payload,
+    );
+    await dispatchPdfImport({
+      type: "pdf-import",
+      action: "confirm",
+      jobId: job.id,
+    });
+    return c.json(serializePdfImport(job), 202);
+  },
+);

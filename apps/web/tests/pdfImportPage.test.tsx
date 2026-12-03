@@ -1,0 +1,644 @@
+// @vitest-environment jsdom
+import React, { StrictMode } from "react";
+import "@testing-library/jest-dom/vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MantineProvider } from "@mantine/core";
+import { ModalsProvider } from "@mantine/modals";
+import { Notifications } from "@mantine/notifications";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MAX_PDF_IMPORT_BYTES,
+  pdfArtworkReviewValuesSchema,
+  type Catalogue,
+  type PdfConfirmProgress,
+  type PdfImportRead,
+  type PdfImportResult,
+} from "@arcula/shared";
+
+import PdfImportPage from "@/components/manage/import/pdf/PdfImportPage";
+import { PdfExtractError } from "@/components/manage/import/pdf/pdfProtocol";
+import { extractPdf as extractPdfModule } from "@/components/manage/import/pdf/pdfExtractClient";
+import { catalogueService } from "@/services/catalogueService";
+import { pdfImportService } from "@/services/pdfImportService";
+
+/**
+ * The PDF import page end to end, against stubbed seams.
+ *
+ * The extractor, the job service and the catalogue read are the only things
+ * mocked: what these tests pin is the page's own contract — the upfront
+ * refusals before a job exists, the four-stage flow, live review validation,
+ * the one confirm POST, and the progress the member reads. The PDF parser is
+ * not under test here; `pdfTranscript.test.ts` covers the reading rules against
+ * real bytes.
+ */
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("@/services/catalogueService", () => ({
+  catalogueService: { getCatalogue: vi.fn() },
+}));
+
+vi.mock("@/services/pdfImportService", () => ({
+  pdfImportService: {
+    create: vi.fn(),
+    get: vi.fn(),
+    analyze: vi.fn(),
+    confirm: vi.fn(),
+  },
+}));
+
+vi.mock("@/components/manage/import/pdf/pdfExtractClient", () => ({
+  extractPdf: vi.fn(),
+}));
+
+Object.defineProperty(window, "matchMedia", {
+  writable: true,
+  configurable: true,
+  value: (query: string) => ({
+    matches: query === "",
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+});
+
+Object.assign(URL, {
+  createObjectURL: vi.fn(() => "blob:pdf-source"),
+  revokeObjectURL: vi.fn(),
+});
+
+vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+/* eslint-disable @typescript-eslint/unbound-method */
+const getCatalogue = vi.mocked(catalogueService.getCatalogue);
+const createJob = vi.mocked(pdfImportService.create);
+const getJob = vi.mocked(pdfImportService.get);
+const analyzeJob = vi.mocked(pdfImportService.analyze);
+const confirmJob = vi.mocked(pdfImportService.confirm);
+const extractPdf = vi.mocked(extractPdfModule);
+/* eslint-enable @typescript-eslint/unbound-method */
+
+const CATALOGUE_ID = "c1";
+const JOB_ID = "job0000001";
+const CATALOGUE: Catalogue = {
+  id: CATALOGUE_ID,
+  name: "Casa",
+  kind: "collection",
+  userId: "u1",
+  isPublic: false,
+  role: "owner",
+  createdAt: { seconds: 1, nanoseconds: 0 },
+  updatedAt: { seconds: 1, nanoseconds: 0 },
+};
+
+const stamp = { seconds: 1, nanoseconds: 0 };
+
+const job = (overrides: Partial<PdfImportRead> = {}): PdfImportRead => ({
+  id: JOB_ID,
+  catalogueId: CATALOGUE_ID,
+  fileName: "archive.pdf",
+  pageCount: 4,
+  status: "analyzing",
+  chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
+  candidates: [],
+  createdAt: stamp,
+  updatedAt: stamp,
+  expiresAt: { seconds: 90, nanoseconds: 0 },
+  ...overrides,
+});
+
+const reviewRow = (
+  rowId: string,
+  values: Record<string, string>,
+): PdfImportResult["rows"][number] => ({
+  rowId,
+  values: pdfArtworkReviewValuesSchema.parse(values),
+});
+
+const result = (
+  rows: PdfImportResult["rows"],
+  overrides: Partial<PdfImportResult> = {},
+): PdfImportResult => ({
+  rows,
+  skippedFields: [],
+  warnings: [],
+  failedPageRanges: [],
+  ...overrides,
+});
+
+const validRow = reviewRow("row-0", {
+  title: "Study in Red",
+  artistName: "Alfredo Ramos",
+});
+
+const brokenRow = reviewRow("row-1", {
+  title: "Untitled",
+  artistName: "",
+});
+
+const readyJob = (rows = [validRow]) =>
+  job({
+    status: "ready",
+    chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "succeeded" }],
+    result: result(rows),
+  });
+
+const confirmingJob = (progress: PdfConfirmProgress): PdfImportRead =>
+  job({ status: "confirming", chunks: [], confirmProgress: progress });
+
+const importedJob = (progress: PdfConfirmProgress): PdfImportRead =>
+  job({
+    status: "imported",
+    chunks: [],
+    confirmProgress: progress,
+    importedAt: stamp,
+  });
+
+const pdfFile = new File(["%PDF-1.4\n"], "archive.pdf", {
+  type: "application/pdf",
+});
+
+const LocationProbe: React.FC = () => {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname}</div>;
+};
+
+const renderPage = (
+  initialEntry = `/manage/catalogue/${CATALOGUE_ID}/import/pdf`,
+  options: { strict?: boolean } = {},
+) => {
+  const tree = (
+    <MantineProvider>
+      <ModalsProvider>
+        <Notifications />
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <LocationProbe />
+          <Routes>
+            <Route
+              path="/manage/catalogue/:catalogueId/import/pdf"
+              element={<PdfImportPage />}
+            />
+            <Route
+              path="/manage/catalogue/:catalogueId/import/pdf/:jobId"
+              element={<PdfImportPage />}
+            />
+            <Route
+              path="/manage/catalogue/:catalogueId"
+              element={<div>catalogue page</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </ModalsProvider>
+    </MantineProvider>
+  );
+  return render(options.strict ? <StrictMode>{tree}</StrictMode> : tree);
+};
+
+const fileInput = (): HTMLInputElement => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (input === null) throw new Error("No file input rendered");
+  return input;
+};
+
+const chooseFile = async (file: File) => {
+  await userEvent.upload(fileInput(), file);
+};
+
+const next = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+};
+
+const cell = (rowId: string, field: string): HTMLElement => {
+  const element = document.querySelector<HTMLElement>(
+    `[data-row-id="${rowId}"][data-field="${field}"]`,
+  );
+  if (element === null) {
+    throw new Error(`No ${field} cell for ${rowId}`);
+  }
+  return element;
+};
+
+const editCell = async (rowId: string, field: string, value: string) => {
+  const target = cell(rowId, field);
+  const box =
+    target.querySelector<HTMLElement>('[aria-label^="empty value"]') ??
+    target.querySelector<HTMLElement>("[aria-label]");
+  if (box === null) throw new Error(`No editable box in ${field}`);
+  await userEvent.click(box);
+  const input = screen.getByRole("textbox");
+  await userEvent.clear(input);
+  await userEvent.type(input, value);
+  await userEvent.keyboard("{Enter}");
+};
+
+/** Stub the whole read pipeline and land on the review table. */
+const readToReview = async (
+  rows: PdfImportResult["rows"] = [validRow],
+  chunks: PdfImportRead["chunks"] = [
+    { index: 0, fromPage: 1, toPage: 4, status: "pending" },
+  ],
+) => {
+  extractPdf.mockResolvedValue({
+    transcript: "--- page 1 ---\nStudy in Red | 1985",
+    pageCount: 4,
+  });
+  createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+  analyzeJob.mockResolvedValue(job({ status: "analyzing", chunks }));
+  getJob.mockResolvedValue(readyJob(rows));
+
+  renderPage();
+  await screen.findByText(/Being imported into/i);
+  await chooseFile(pdfFile);
+  await next();
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  getCatalogue.mockResolvedValue(CATALOGUE);
+  getJob.mockResolvedValue(readyJob());
+});
+
+afterEach(cleanup);
+
+describe("step one: the source PDF", () => {
+  it("states where the document text goes and links the policy", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+
+    const link = screen.getByRole("link", {
+      name: /read openai’s privacy policy/i,
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://openai.com/policies/privacy-policy/",
+    );
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noreferrer");
+  });
+
+  it("refuses a file over 350 MB before anything is read", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+
+    const oversized = new File(["%PDF-1.4"], "huge.pdf", {
+      type: "application/pdf",
+    });
+    Object.defineProperty(oversized, "size", {
+      value: MAX_PDF_IMPORT_BYTES + 1,
+    });
+    await chooseFile(oversized);
+
+    expect(await screen.findByText(/larger than 350 MB/i)).toBeInTheDocument();
+    expect(extractPdf).not.toHaveBeenCalled();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("refuses a file that is not a PDF", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+
+    fireEvent.change(fileInput(), {
+      target: {
+        files: [new File(["notes"], "notes.txt", { type: "text/plain" })],
+      },
+    });
+
+    expect(await screen.findByText(/not a PDF/i)).toBeInTheDocument();
+    expect(extractPdf).not.toHaveBeenCalled();
+  });
+
+  it("refuses a PDF over 150 pages before a job exists", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+    extractPdf.mockRejectedValue(
+      new PdfExtractError("too-many-pages", "too many", 151),
+    );
+
+    await chooseFile(pdfFile);
+    await next();
+
+    expect(
+      await screen.findByText(/This PDF has 151 pages/i),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+    expect(analyzeJob).not.toHaveBeenCalled();
+    expect(screen.getByTestId("location").textContent).toBe(
+      `/manage/catalogue/casa-${CATALOGUE_ID}/import/pdf`,
+    );
+  });
+});
+
+describe("the read step", () => {
+  it("shows browser progress, then the server's page range", async () => {
+    renderPage();
+    await screen.findByText(/Being imported into/i);
+
+    createJob.mockResolvedValue(job({ status: "uploading", chunks: [] }));
+    analyzeJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
+      }),
+    );
+    let resolveExtraction!: (value: {
+      transcript: string;
+      pageCount: number;
+    }) => void;
+    extractPdf.mockImplementation(
+      (_file, onProgress) =>
+        new Promise((resolve) => {
+          resolveExtraction = resolve;
+          onProgress?.({ page: 1, pageCount: 4 });
+        }),
+    );
+
+    await chooseFile(pdfFile);
+    await next();
+
+    expect(await screen.findByText(/Reading page 1 of 4…/)).toBeInTheDocument();
+
+    resolveExtraction({ transcript: "--- page 1 ---\nA", pageCount: 4 });
+
+    expect(
+      await screen.findByText(/Reading details: pages 1–4 of 4…/),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Confirm 1 artwork/ }),
+    ).toBe(screen.getByRole("button", { name: /Confirm 1 artwork/ }));
+  });
+
+  it("sends the transcript and never the source PDF", async () => {
+    await readToReview();
+    await screen.findByRole("button", { name: /Confirm 1 artwork/ });
+
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(createJob).toHaveBeenCalledWith(CATALOGUE_ID, {
+      fileName: "archive.pdf",
+      pageCount: 4,
+    });
+    expect(analyzeJob).toHaveBeenCalledTimes(1);
+    expect(analyzeJob).toHaveBeenCalledWith(CATALOGUE_ID, JOB_ID, {
+      transcript: "--- page 1 ---\nStudy in Red | 1985",
+    });
+
+    const bodies = JSON.stringify([
+      createJob.mock.calls[0]?.[1],
+      analyzeJob.mock.calls[0]?.[2],
+    ]);
+    expect(bodies).not.toContain("%PDF");
+    expect(bodies).not.toContain("archive.pdf%");
+  });
+});
+
+describe("the review step", () => {
+  it("unblocks Confirm when the missing cell is edited", async () => {
+    await readToReview([brokenRow]);
+
+    const blocked = await screen.findByRole("button", {
+      name: /Fix 1 selected row to continue/,
+    });
+    expect(blocked).toBeDisabled();
+
+    await editCell("row-1", "artistName", "Alfredo Ramos");
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Confirm 1 artwork" }),
+      ).toBeEnabled(),
+    );
+  });
+
+  it("unblocks Confirm when the broken row is deselected", async () => {
+    await readToReview([validRow, brokenRow]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: /Fix 1 selected row to continue/,
+      }),
+    ).toBeDisabled();
+
+    // Header checkbox first, then one per rendered row.
+    const checkboxes = screen.getAllByRole("checkbox");
+    await userEvent.click(checkboxes[2]);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Confirm 1 artwork" }),
+      ).toBeEnabled(),
+    );
+  });
+
+  it("adds a row that starts blocked and becomes importable when filled", async () => {
+    await readToReview([validRow]);
+    await screen.findByRole("button", { name: "Confirm 1 artwork" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Add row" }));
+
+    expect(
+      await screen.findByRole("button", {
+        name: /Fix 1 selected row to continue/,
+      }),
+    ).toBeDisabled();
+
+    const titleCells = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-field="title"]'),
+    );
+    const added = titleCells[titleCells.length - 1];
+    const addedId = added?.getAttribute("data-row-id");
+    expect(addedId).toBeTruthy();
+    expect(addedId).not.toBe("row-0");
+
+    await editCell(addedId!, "title", "Blue Nude");
+    await editCell(addedId!, "artistName", "Marta Cas");
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Confirm 2 artworks" }),
+      ).toBeEnabled(),
+    );
+  });
+
+  it("keeps a possible duplicate and a failed page range as warnings", async () => {
+    const duplicate = { ...validRow, possibleDuplicate: true };
+    getJob.mockResolvedValue(
+      job({
+        status: "ready",
+        chunks: [],
+        result: result([duplicate], {
+          skippedFields: ["condition"],
+          failedPageRanges: [{ fromPage: 2, toPage: 2 }],
+        }),
+      }),
+    );
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    // The gate still says ready: a boundary twin and an unread page are facts
+    // the member weighs, not reasons to block the batch.
+    expect(
+      await screen.findByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeEnabled();
+    expect(screen.getByText(/1 row may repeat a work/)).toBeInTheDocument();
+    expect(screen.getAllByText("possible duplicate").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Page 2 could not be read/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Skipped fields|Condition — not recorded/),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the local source PDF while this session still holds it", async () => {
+    await readToReview();
+    await screen.findByRole("button", { name: "Confirm 1 artwork" });
+
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    await userEvent.click(
+      screen.getByRole("button", { name: "View source PDF" }),
+    );
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(URL.createObjectURL).toHaveBeenCalledWith(pdfFile);
+    expect(open).toHaveBeenCalledWith(
+      "blob:pdf-source",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+
+  it("asks for the file again after a refresh dropped it", async () => {
+    getJob.mockResolvedValue(readyJob());
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+
+    await screen.findByRole("button", { name: "Confirm 1 artwork" });
+
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    await userEvent.click(
+      screen.getByRole("button", { name: "View source PDF" }),
+    );
+
+    // No File is held: the button opens the picker's prompt instead of
+    // pretending the tab still has the document.
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.upload(screen.getByTestId("pdf-source-input"), pdfFile);
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(URL.createObjectURL).toHaveBeenCalledWith(pdfFile);
+    expect(open).toHaveBeenCalledWith(
+      "blob:pdf-source",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+});
+
+describe("the import step", () => {
+  it("posts the selection once and follows progress to the published summary", async () => {
+    getJob.mockResolvedValue(
+      readyJob([
+        validRow,
+        reviewRow("row-1", {
+          title: "Blue Nude",
+          artistName: "Marta Cas",
+        }),
+      ]),
+    );
+    // The review's own first read is the settled job; the step's polling is
+    // what advances the progress after Confirm.
+    let confirmed = false;
+    let polls = 0;
+    getJob.mockImplementation(() => {
+      if (!confirmed)
+        return Promise.resolve(
+          readyJob([
+            validRow,
+            reviewRow("row-1", {
+              title: "Blue Nude",
+              artistName: "Marta Cas",
+            }),
+          ]),
+        );
+      polls += 1;
+      return Promise.resolve(
+        polls < 2
+          ? confirmingJob({ completed: 1, total: 2, inserted: 1, rejected: 0 })
+          : importedJob({ completed: 2, total: 2, inserted: 2, rejected: 0 }),
+      );
+    });
+    confirmJob.mockImplementation(() => {
+      confirmed = true;
+      return Promise.resolve(
+        confirmingJob({
+          completed: 0,
+          total: 2,
+          inserted: 0,
+          rejected: 0,
+        }),
+      );
+    });
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`, {
+      strict: true,
+    });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Confirm 2 artworks" }),
+    );
+
+    expect(
+      await screen.findByText(/Importing 1 of 2 artworks…/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("2 artworks imported")).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 artworks are published in this catalogue/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "View catalogue" }),
+    ).toHaveAttribute("href", `/manage/catalogue/casa-${CATALOGUE_ID}`);
+
+    // StrictMode runs the effect twice in development; a confirm is a write of
+    // real documents, so the ref must make the second setup a no-op.
+    expect(confirmJob).toHaveBeenCalledTimes(1);
+    expect(confirmJob).toHaveBeenCalledWith(
+      CATALOGUE_ID,
+      JOB_ID,
+      expect.arrayContaining([
+        expect.objectContaining({ rowId: "row-0", photos: [] }),
+        expect.objectContaining({ rowId: "row-1", photos: [] }),
+      ]),
+    );
+  });
+
+  it("names the skipped fields in the final summary", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "ready",
+        chunks: [],
+        result: result([validRow], { skippedFields: ["condition"] }),
+      }),
+    );
+    confirmJob.mockResolvedValue(
+      importedJob({ completed: 1, total: 1, inserted: 1, rejected: 0 }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Confirm 1 artwork" }),
+    );
+
+    expect(await screen.findByText("1 artwork imported")).toBeInTheDocument();
+    expect(screen.getByText(/Skipped fields: Condition/)).toBeInTheDocument();
+  });
+});

@@ -47,6 +47,17 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "dist",
       sourcemap: emitSourceMaps,
+      // ES, not IIFE: the PDF import's module worker shares pdf.js's parser
+      // chunk instead of inlining both decoders into every worker bundle. The
+      // research measured ~799 kB gzip for the IIFE form against a ~6 kB entry
+      // beside a shared ~503 kB gzip parser.
+      // The worker's own output follows the SPA's map setting: the dev
+      // artifact must carry maps for every authored script, and the gate in
+      // scripts/build-lambda.sh reads that literally.
+      worker: {
+        format: "es",
+        rolldownOptions: { output: { sourcemap: emitSourceMaps } },
+      },
     },
   };
 });

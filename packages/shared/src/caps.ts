@@ -19,6 +19,35 @@ export const MAX_PDF_FALLBACK_CODE_POINTS = 512;
 export const MAX_ARTWORK_PHOTOS = 10;
 
 /**
+ * The PDF import's source-file ceiling: 350 MiB.
+ *
+ * The source PDF never leaves the browser (ADR-0017), so this is a reading
+ * cap rather than an upload population's: the Dropzone refuses the file
+ * before `pdf.js` touches it, and no job exists yet to refuse later.
+ */
+export const MAX_PDF_IMPORT_BYTES = 350 * 1024 * 1024;
+
+/** The most pages one PDF import may read; the create schema enforces it. */
+export const MAX_PDF_IMPORT_PAGES = 150;
+
+/** The most candidate photos one import may carry from browser to review. */
+export const MAX_PDF_IMPORT_CANDIDATES = 300;
+
+/**
+ * Candidate photos whose short side is below this many pixels are dropped
+ * during extraction: rules, bullets and small logos are not artwork photos.
+ * The browser decides; the worker records what survived.
+ */
+export const MIN_PDF_CANDIDATE_PX = 160;
+
+/**
+ * Model analyses one account may start per UTC day. The quota counts
+ * `pdf_imports` rows created in the current UTC day, so a job that is created
+ * and never analysed still spends its slot.
+ */
+export const DAILY_PDF_IMPORT_ANALYSES = 20;
+
+/**
  * Per-file size cap.
  *
  * The API enforces the same ceiling, so a file may hit it exactly rather than

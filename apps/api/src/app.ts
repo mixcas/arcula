@@ -31,6 +31,7 @@ import { invitationRoutes } from "./routes/invitations";
 import { meRoutes } from "./routes/me";
 import { mediaRoutes } from "./routes/media";
 import { pdfRoutes } from "./routes/pdf";
+import { pdfImportRoutes } from "./routes/pdfImport";
 import { selectionRoutes, publicSelectionRoutes } from "./routes/selections";
 import { spaMiddleware } from "./spa";
 
@@ -101,6 +102,7 @@ app.route("/api/v1", artworkRoutes);
 app.route("/api/v1", connectionRoutes);
 app.route("/api/v1", selectionRoutes);
 app.route("/api/v1", publicSelectionRoutes);
+app.route("/api/v1", pdfImportRoutes);
 app.route("/api/v1", pdfRoutes);
 
 // Dev-only indexing guard, after every API mount so it wraps only the SPA.

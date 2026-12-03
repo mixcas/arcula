@@ -60,6 +60,10 @@ too, before the transport reads the body.
 | `POST`                     | `/selections/:selectionId/unlock`                                                                              |
 | `POST`                     | `/catalogues/:catalogueId/unlock`                                                                              |
 | `POST`                     | `/catalogues/:catalogueId/import/csv`                                                                          |
+| `POST`                     | `/catalogues/:catalogueId/import/pdf` — create a PDF import job                                                |
+| `GET`                      | `/catalogues/:catalogueId/import/pdf/:jobId` — poll status, result and confirm progress                        |
+| `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/analyze` — transcript, quota, dispatch                             |
+| `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/confirm` — reviewed rows, dispatch                                 |
 | `GET`                      | `/catalogues/:catalogueId/deleted-artworks`                                                                    |
 | `POST`                     | `/catalogues/:catalogueId/artworks/bulk-delete`                                                                |
 | `POST`                     | `/catalogues/:catalogueId/artworks/bulk-restore`                                                               |

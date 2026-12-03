@@ -1107,8 +1107,50 @@ it migrates, which is exactly what the rule forbids, so the release that
 carries the migrations must still precede the MCP code's. The twenty-seven
 tables above are the result: the limiter's counter, the four Selection tables,
 the eight agent tables the provider and JWT plugin write, hand-authored against
-`getAuthTables()`, and the PDF import job table, whose own migration ships
+`getAuthTables()`, and the PDF import job table, whose own migration shipped
 alone ahead of the feature that reads it (#393).
+
+## PDF import
+
+The source PDF never leaves the browser
+([ADR-0017](docs/adr/0017-pdf-import-extracts-in-the-browser-and-analyzes-in-the-background.md)).
+A member creates a job under a Catalogue, and the browser sends only the
+extracted transcript and candidate metadata; the pixels, when that slice
+lands, are staged under the job id. The row is the durable state every step
+resumes from: `uploading` → `analyzing` → `ready` → `confirming` →
+`imported`, with `failed` and `discarded` terminal. The seven-day expiry is
+written once at create.
+
+`apps/api/src/pdfImport/` holds the cores, each taking a user id and no Hono
+type, and `apps/api/src/routes/pdfImport.ts` owns the four routes this slice
+ships: create, read, analyze and confirm. Every `:jobId` belongs to its
+uploader and its Catalogue; a mismatch answers the same not-found as a job
+that does not exist, so a collaborator cannot read another's staged import.
+Analysis claims one of the account's **20 per UTC day** before it flips the
+row, then runs **20-page chunks with a one-page overlap** through OpenRouter
+(the fixed fourteen-field prompt, one repair retry, bounded 429/5xx backoff).
+Adjacent chunks merge a work that shares the boundary page and a normalised
+`title + artistName`; ambiguous `"Untitled"` pairs stay separate and flagged.
+The merged rows are stripped of the Catalogue's disabled **Artwork fields**
+into `skippedFields`, and a Portfolio's blank `artistName` takes the
+Portfolio's name.
+
+A partial analysis still reaches Review (`ready` with `failedPageRanges`);
+only every chunk failing lands `failed`. Confirm validates every selected row
+against the same `artworkSchema` as a save, mints one artwork id per row into
+`confirmPayload`, and dispatches a worker that writes the works **Published**
+and owned by the Catalogue's owner (ADR-0004), updating `confirmProgress`
+per row so a retry inserts nothing twice. Analysis and confirmation both run
+off the request path by self-invoking the Lambda with
+`InvocationType: "Event"`; the stack's IAM statement builds a colon-form ARN
+from the stack name rather than `grantInvoke(fn)`, which would form a
+CloudFormation cycle. `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (default
+`openai/gpt-5-nano`) reach the function through the deploy scripts.
+
+Photo candidates, scanned-page vision, targeted retry, the active/resume and
+discard routes, and the web entry points and review table are the remaining
+slices of the same feature; this slice's confirm accepts the photo array but
+promotes no photo.
 
 ## The frontend
 
