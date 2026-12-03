@@ -80,8 +80,12 @@ export async function assertEntriesFree(
 // ---------------------------------------------------------------------------
 
 /** Upsert one variant row: (parentId, key) is the primary key, which is
- *  exactly what makes a re-save of the same entry a no-op on the rows. */
-async function upsertVariantRows(
+ *  exactly what makes a re-save of the same entry a no-op on the rows.
+ *
+ *  Exported for the PDF import's confirmation, which promotes with the same
+ *  six-variant pipeline but outside the artwork save route; sharing this
+ *  writer is what keeps the two paths' rows identical. */
+export async function upsertVariantRows(
   tx: Tx,
   parentKind: "photo" | "document",
   parentId: string,
