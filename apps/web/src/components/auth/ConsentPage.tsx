@@ -29,7 +29,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { connectionService } from "@/services/connectionService";
 
 const SCOPE_LABELS: Record<string, string> = {
-  "mcp:read": "Read your Catalogues and Artworks",
+  "mcp:read": "Read your Catalogues, Artworks and photos",
   "mcp:write": "Create and change Catalogues and Artworks",
   offline_access: "Stay connected without asking you to log in again",
   openid: "Confirm your identity",

@@ -39,6 +39,12 @@ import { readArtwork, readArtworkList } from "../../artworkRead";
 import { createArtworkFor, updateArtworkFor } from "../../artworkWrite";
 import { loadCatalogue } from "../../authorize";
 import { ApiError } from "../../errors";
+import {
+  extensionFor,
+  finalPhotoKey,
+  mediaNamespaceOf,
+} from "../../media/keys";
+import { isObjectMissing, readObject } from "../../storage";
 import { defineTool } from "../tool";
 
 /**
@@ -154,6 +160,30 @@ const getArtworkInput = z.object({
   artworkId: z.string().min(1),
 });
 
+const getArtworkPhotoInput = z.object({
+  catalogueId: z.string().min(1),
+  artworkId: z.string().min(1),
+  /** The photo to read. Omit it for the work's first photo by order. */
+  entryId: z.string().min(1).optional(),
+});
+
+/**
+ * The Variants the vision read may return, largest first. Older photos
+ * predate the full set, so a missing rung steps down instead of failing: a
+ * photo with only a `square_lg` still shows something rather than nothing.
+ */
+const PHOTO_VARIANT_LADDER = ["large", "medium", "square_lg"] as const;
+
+/** One photo's Variants in ladder order, skipping the rungs it does not have. */
+function photoVariantsInLadderOrder(
+  photo: ArtworkRead["photos"][number],
+): ArtworkRead["photos"][number]["variants"] {
+  return PHOTO_VARIANT_LADDER.flatMap((key) => {
+    const variant = photo.variants.find((candidate) => candidate.key === key);
+    return variant === undefined ? [] : [variant];
+  });
+}
+
 /**
  * The create arguments: the Add form's whole field set, without the save's
  * staged media or its client-minted id — an agent sends no bytes, and the API
@@ -259,6 +289,82 @@ export const artworkTools = [
         throw new ApiError("not-found", "The artwork does not exist");
       }
       return recordedFields(read.artwork, enabled);
+    },
+  }),
+
+  defineTool({
+    name: "get_artwork_photo",
+    description:
+      "Return one Artwork photo as an image, so you can see what the work " +
+      "actually shows rather than only its metadata. Takes a Catalogue id, " +
+      "an Artwork id and an optional entry id; without one it answers the " +
+      "work's first photo by order, which is its primary image. The image " +
+      "is the `large` Variant, or `medium` or `square_lg` when that photo " +
+      "predates it — never the original. The caption names the photo, the " +
+      "work's title and artist, the chosen dimensions and how many photos " +
+      "the work has. The verdict is get_artwork's: a deleted work, a draft " +
+      "seen by a non-member and a private Catalogue answer `not-found`, " +
+      "uniformly. One photo per call. Does not spend the write allowance.",
+    inputSchema: getArtworkPhotoInput,
+    call: async ({ catalogueId, artworkId, entryId }, userId) => {
+      const read = await readArtwork(catalogueId, artworkId, userId, false);
+      // The same uniform not-found as get_artwork: an image read must not
+      // disclose what the record read refuses to.
+      if (read.status !== "ok" || read.artwork.deletedAt != null) {
+        throw new ApiError("not-found", "The artwork does not exist");
+      }
+      const photos = read.artwork.photos;
+      const photo =
+        entryId === undefined
+          ? photos[0]
+          : photos.find((candidate) => candidate.id === entryId);
+      if (photo === undefined) {
+        throw new ApiError("not-found", "The photo does not exist");
+      }
+      const catalogue = await loadCatalogue(catalogueId);
+      if (!catalogue) {
+        throw new ApiError("not-found", "The artwork does not exist");
+      }
+      // The object key comes from the key algebra, never from the URL the
+      // serialized photo carries: that URL is the proxy's, not storage's.
+      const namespaceId = mediaNamespaceOf(catalogue);
+      for (const variant of photoVariantsInLadderOrder(photo)) {
+        const extension = extensionFor(variant.contentType);
+        if (extension === null) {
+          throw new ApiError(
+            "internal",
+            "A recorded photo Variant has an unrecognized content type",
+          );
+        }
+        const key = finalPhotoKey(
+          namespaceId,
+          catalogueId,
+          artworkId,
+          photo.id,
+          variant.key,
+          extension,
+        );
+        let object;
+        try {
+          object = await readObject(key);
+        } catch (error) {
+          // A recorded Variant whose object is gone is the same fallback as a
+          // Variant the photo never had; any other storage failure is real.
+          if (isObjectMissing(error)) continue;
+          throw error;
+        }
+        const index = photos.indexOf(photo) + 1;
+        return {
+          kind: "image" as const,
+          data: Buffer.from(object.bytes).toString("base64"),
+          mimeType: object.contentType ?? variant.contentType,
+          caption:
+            `Photo ${index} of ${photos.length} — ${photo.name} ` +
+            `(${read.artwork.title} by ${read.artwork.artistName}), ` +
+            `${variant.width}×${variant.height} px.`,
+        };
+      }
+      throw new ApiError("not-found", "The photo does not exist");
     },
   }),
 
