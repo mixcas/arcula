@@ -64,59 +64,80 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
     const candidates = extraction?.candidates ?? 0;
     const known = pageCount > 0;
     return (
-      <Card shadow="sm" p="lg">
-        <Text fw={600} mb="xs">
-          {known
-            ? `Reading page ${page} of ${pageCount} · ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`
-            : "Opening the document…"}
-        </Text>
-        <Progress
-          value={known && pageCount > 0 ? (page / pageCount) * 100 : 50}
-          animated
-          mb="sm"
-          aria-label="Reading document"
-        />
-        <Text size="sm" c="dimmed">
-          The PDF is read in this tab. Nothing has been uploaded yet.
-        </Text>
-      </Card>
+      <>
+        <Card shadow="sm" p="lg">
+          <Text fw={600} mb="xs">
+            {known
+              ? `Reading page ${page} of ${pageCount} · ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`
+              : "Opening the document…"}
+          </Text>
+          <Progress
+            value={known && pageCount > 0 ? (page / pageCount) * 100 : 50}
+            animated
+            mb="sm"
+            aria-label="Reading document"
+          />
+          <Text size="sm" c="dimmed">
+            The PDF is read in this tab. Nothing has been uploaded yet.
+          </Text>
+        </Card>
+        <Group justify="flex-start" mt="xl">
+          <Button variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        </Group>
+      </>
     );
   }
 
   if (phase === "creating") {
     return (
-      <Card shadow="sm" p="lg">
-        <Text fw={600} mb="xs">
-          Starting the import…
-        </Text>
-        <Progress
-          value={50}
-          animated
-          mb="sm"
-          aria-label="Starting the import"
-        />
-        <Text size="sm" c="dimmed">
-          Sending the document’s text and page images, not the PDF.
-        </Text>
-      </Card>
+      <>
+        <Card shadow="sm" p="lg">
+          <Text fw={600} mb="xs">
+            Starting the import…
+          </Text>
+          <Progress
+            value={50}
+            animated
+            mb="sm"
+            aria-label="Starting the import"
+          />
+          <Text size="sm" c="dimmed">
+            Sending the document’s text and page images, not the PDF.
+          </Text>
+        </Card>
+        <Group justify="flex-start" mt="xl">
+          <Button variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        </Group>
+      </>
     );
   }
 
   if (phase === "uploading") {
     const candidates = extraction?.candidates ?? 0;
     return (
-      <Card shadow="sm" p="lg">
-        <Text fw={600} mb="xs">
-          {candidates === 0
-            ? "Preparing the import…"
-            : `Sending ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`}
-        </Text>
-        <Progress value={50} animated mb="sm" aria-label="Sending photos" />
-        <Text size="sm" c="dimmed">
-          The text and page images are already sent. The photos follow to this
-          import’s own staging area.
-        </Text>
-      </Card>
+      <>
+        <Card shadow="sm" p="lg">
+          <Text fw={600} mb="xs">
+            {candidates === 0
+              ? "Preparing the import…"
+              : `Sending ${candidates} candidate photo${candidates === 1 ? "" : "s"}…`}
+          </Text>
+          <Progress value={50} animated mb="sm" aria-label="Sending photos" />
+          <Text size="sm" c="dimmed">
+            The text and page images are already sent. The photos follow to this
+            import’s own staging area.
+          </Text>
+        </Card>
+        <Group justify="flex-start" mt="xl">
+          <Button variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        </Group>
+      </>
     );
   }
 
@@ -126,24 +147,31 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
   const pageCount = job?.pageCount ?? 0;
 
   return (
-    <Card shadow="sm" p="lg">
-      <Stack gap="xs">
-        <Text fw={600}>
-          {pending
-            ? `Reading details: pages ${pending.fromPage}–${pending.toPage} of ${pageCount}…`
-            : "Reading details…"}
-        </Text>
-        <Progress
-          value={chunks.length > 0 ? (done / chunks.length) * 100 : 50}
-          animated
-          aria-label="Reading details"
-        />
-        <Text size="sm" c="dimmed">
-          {done} of {chunks.length} page range{chunks.length === 1 ? "" : "s"}{" "}
-          read.
-        </Text>
-      </Stack>
-    </Card>
+    <>
+      <Card shadow="sm" p="lg">
+        <Stack gap="xs">
+          <Text fw={600}>
+            {pending
+              ? `Reading details: pages ${pending.fromPage}–${pending.toPage} of ${pageCount}…`
+              : "Reading details…"}
+          </Text>
+          <Progress
+            value={chunks.length > 0 ? (done / chunks.length) * 100 : 50}
+            animated
+            aria-label="Reading details"
+          />
+          <Text size="sm" c="dimmed">
+            {done} of {chunks.length} page range{chunks.length === 1 ? "" : "s"}{" "}
+            read.
+          </Text>
+        </Stack>
+      </Card>
+      <Group justify="flex-start" mt="xl">
+        <Button variant="outline" onClick={onBack}>
+          Back
+        </Button>
+      </Group>
+    </>
   );
 };
 

@@ -1211,9 +1211,11 @@ failed move past the cap is refused with a notice and changes nothing.
 
 The bare `/import/pdf` route asks `GET …/active` and offers **Resume** or
 **Discard & start over**; a create conflict resolves to the same prompt, and
-the job address reloads into the phase its status names. The source PDF is not
-stored, so a reloaded **View source PDF** asks for it again, and an `uploading`
-job continues only when the re-picked file has the same page count. The
+the unfinished job replaces the dropzone, so another PDF cannot be chosen until
+it is resumed or discarded. The job address reloads into the phase its status
+names. The source PDF is not stored, so a reloaded **View source PDF** asks for
+it again, and an `uploading` job continues only when the re-picked file has the
+same name, byte size and page count. The
 member's edits, moves and added rows live in a job-scoped browser draft merged
 over the server's rows on load; discard and a successful import clear it.
 An expired job refuses Confirm and Retry but can still be discarded.

@@ -1468,6 +1468,51 @@ describe("resuming an unfinished import", () => {
     expect(createJob).toHaveBeenCalledTimes(1);
     expect(stageCandidates).not.toHaveBeenCalled();
     expect(analyzeJob).not.toHaveBeenCalled();
+    // The unfinished job owns the step: another PDF is not on offer.
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("blocks another PDF after Back and resumes the reviewed job", async () => {
+    getJob.mockResolvedValue(readyJob());
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByRole("button", { name: "Confirm 1 artwork" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByText(/You have an unfinished import/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Choose another PDF/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Drag a PDF here or click to select/),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Confirm 1 artwork" }),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks another PDF after Back from a read in progress", async () => {
+    getJob.mockResolvedValue(
+      job({
+        status: "analyzing",
+        chunks: [{ index: 0, fromPage: 1, toPage: 4, status: "pending" }],
+      }),
+    );
+
+    renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
+    await screen.findByText(/Reading details/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByText(/You have an unfinished import/),
+    ).toBeInTheDocument();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });
 
@@ -1774,6 +1819,11 @@ describe("resuming an uploading job", () => {
 
     renderPage(`/manage/catalogue/${CATALOGUE_ID}/import/pdf/${JOB_ID}`);
     expect(await screen.findByText(/Continue this import/)).toBeInTheDocument();
+    // The only file that can continue this job is the same one.
+    expect(
+      screen.getByText(/^Choose the same PDF to continue$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Choose another PDF/)).not.toBeInTheDocument();
 
     await chooseFile(pdfFile);
 

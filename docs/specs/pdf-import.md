@@ -378,7 +378,9 @@ total`) so a 150-work confirm streams live progress to the polling UI and
      file at a time, inline OpenRouter/OpenAI privacy notice + policy link, and
      an automatic Resume / Discard banner if `GET …/import/pdf/active` returns
      an unfinished job. Choosing a file starts the read immediately; there is
-     no separate Next confirmation.
+     no separate Next confirmation. While a job is unfinished, its Resume /
+     Discard banner replaces the dropzone: another PDF cannot replace it. An
+     `uploading` job is the exception and asks for the same file again.
   2. **Read document** — two-phase progress: browser extraction (`Reading page
 18 of 73 · 24 candidate photos`) followed by server chunk analysis
      (`Reading details: pages 40–59 of 73`). Navigating away or refreshing

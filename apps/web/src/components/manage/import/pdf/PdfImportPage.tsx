@@ -587,12 +587,36 @@ const PdfImportPage: React.FC = () => {
       setFileError(refusal);
       return;
     }
+    // An unfinished job owns this catalogue and this member. Another file is
+    // not allowed to replace it silently; the banner's Resume or Discard is
+    // the only way forward. An uploading job is the exception: it was created
+    // before its source was read, so re-picking the same file is its resume.
+    const activeImport = job ?? activeJob;
+    const uploadingJob =
+      job?.status === "uploading"
+        ? job
+        : activeJob?.status === "uploading"
+          ? activeJob
+          : null;
+    if (
+      activeImport !== null &&
+      !jobExpired(activeImport) &&
+      activeImport.status !== "uploading" &&
+      activeImport.status !== "imported" &&
+      activeImport.status !== "failed" &&
+      activeImport.status !== "discarded"
+    ) {
+      setFileError(
+        "Resume or discard the unfinished import before choosing another PDF.",
+      );
+      return;
+    }
     setFile(chosen);
     setFileError(null);
     // A resumed uploading job is the job this file continues. Dropping it here
     // would make the read create a second job, which the API refuses; every
     // other status belongs to the previous file and is cleared.
-    const resumeJob = job?.status === "uploading" ? job : null;
+    const resumeJob = uploadingJob;
     if (resumeJob !== null && jobExpired(resumeJob)) {
       setFileError(
         "This import has expired. Discard it and start over to import this PDF.",
@@ -600,6 +624,15 @@ const PdfImportPage: React.FC = () => {
       return;
     }
     setJob(resumeJob);
+    if (resumeJob !== null && job === null) {
+      // The bare route is continuing the server's uploading job; name it in
+      // the address before the read begins so a refresh finds it again.
+      const canonical = catalogueSlug(loadedName ?? chosen.name, catalogueId);
+      void navigate(
+        `/manage/catalogue/${canonical}/import/pdf/${resumeJob.id}`,
+        { replace: true },
+      );
+    }
     setRows([]);
     setSelectedRowIds(new Set());
     setSkippedFields([]);
@@ -773,6 +806,28 @@ const PdfImportPage: React.FC = () => {
     );
   }, [activeJob, catalogueId, loadedName, navigate]);
 
+  /**
+   * Resume the job the address already names: Back from a read or a review
+   * leaves the job in state, so the banner can return to the phase it reached
+   * without re-reading the document or creating another job.
+   */
+  const resumeCurrentJob = useCallback(() => {
+    if (job === null || jobExpired(job)) return;
+    if (job.status === "analyzing") {
+      advance(1);
+      return;
+    }
+    if (job.status === "ready") {
+      applyRows(job);
+      advance(2);
+      return;
+    }
+    if (job.status === "confirming") {
+      applyRows(job);
+      advance(3);
+    }
+  }, [advance, applyRows, job]);
+
   const resetToFileStep = useCallback(() => {
     setFile(null);
     setFileError(null);
@@ -909,10 +964,14 @@ const PdfImportPage: React.FC = () => {
 
   const fileName = file?.name ?? job?.fileName ?? null;
   const expired = job !== null && jobExpired(job);
-  const activeJobDiscardable =
-    activeJob !== null &&
-    activeJob.status !== "confirming" &&
-    activeJob.status !== "imported";
+  const unfinishedJob = job ?? activeJob;
+  const unfinished =
+    unfinishedJob !== null &&
+    !jobExpired(unfinishedJob) &&
+    unfinishedJob.status !== "imported" &&
+    unfinishedJob.status !== "failed" &&
+    unfinishedJob.status !== "discarded";
+  const continuingUpload = unfinished && unfinishedJob?.status === "uploading";
 
   return (
     <>
@@ -946,31 +1005,28 @@ const PdfImportPage: React.FC = () => {
 
       <Stepper active={active} onStepClick={handleStepClick}>
         <Stepper.Step label="Select PDF" description="Choose a .pdf file">
-          {activeJob !== null && job === null ? (
+          {unfinished && unfinishedJob !== null ? (
             <PdfActiveJobBanner
-              job={activeJob}
-              resumable
-              onResume={resumeJob}
-              onDiscard={() => confirmDiscard(activeJob)}
-              discardable={activeJobDiscardable}
+              job={unfinishedJob}
+              resumable={unfinishedJob.status !== "uploading"}
+              onResume={job === null ? resumeJob : resumeCurrentJob}
+              onDiscard={() => confirmDiscard(unfinishedJob)}
+              discardable={
+                unfinishedJob.status !== "confirming" &&
+                unfinishedJob.status !== "imported"
+              }
               discarding={discarding}
             />
           ) : null}
-          {job?.status === "uploading" ? (
-            <PdfActiveJobBanner
-              job={job}
-              resumable={false}
-              onDiscard={() => confirmDiscard(job)}
-              discardable
-              discarding={discarding}
+          {!unfinished || continuingUpload ? (
+            <PdfFileStep
+              fileName={fileName}
+              continuing={continuingUpload}
+              error={fileError}
+              onFile={handleFile}
+              onReject={setFileError}
             />
           ) : null}
-          <PdfFileStep
-            fileName={fileName}
-            error={fileError}
-            onFile={handleFile}
-            onReject={setFileError}
-          />
           <Group justify="flex-start" mt="xl">
             <Button
               variant="outline"

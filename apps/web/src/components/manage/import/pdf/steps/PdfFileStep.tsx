@@ -6,6 +6,11 @@ import { pdfRejectionMessage } from "../pdfLimits";
 
 interface PdfFileStepProps {
   fileName: string | null;
+  /**
+   * An uploading job is waiting for its source PDF again; the file must be
+   * the same one, not another document for the same job.
+   */
+  continuing?: boolean;
   /** The refusal or failure currently shown above the dropzone. */
   error: string | null;
   onFile: (file: File) => void;
@@ -23,6 +28,7 @@ interface PdfFileStepProps {
  */
 const PdfFileStep: React.FC<PdfFileStepProps> = ({
   fileName,
+  continuing = false,
   error,
   onFile,
   onReject,
@@ -46,9 +52,11 @@ const PdfFileStep: React.FC<PdfFileStepProps> = ({
       >
         <div>
           <Text size="xl" inline>
-            {fileName
-              ? "Choose another PDF"
-              : "Drag a PDF here or click to select"}
+            {continuing
+              ? "Choose the same PDF to continue"
+              : fileName
+                ? "Choose another PDF"
+                : "Drag a PDF here or click to select"}
           </Text>
           <Text size="sm" c="dimmed" inline mt={7}>
             Up to {MAX_PDF_IMPORT_PAGES} pages and{" "}
