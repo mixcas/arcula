@@ -45,8 +45,8 @@ revision in `~/.config/opencode/opencode.jsonc`:
 Then run **`/mcps`**, select `arcula`, and sign in. The browser opens Árcula's
 sign-in and then the consent screen, which names OpenCode and the localhost
 redirect it will use; approving it creates the Connection. Back in OpenCode the
-server shows as connected, and the nine tools appear under the `arcula` prefix
-(or `tools.arcula.*` in Code Mode).
+server shows as connected, and the thirteen tools appear under the `arcula`
+prefix (or `tools.arcula.*` in Code Mode).
 
 For dev, use the same setup with `https://dev.arcula.art/api/mcp` and a
 different name (for example `arcula-dev`) so the two sign-ins do not collide.
@@ -65,15 +65,19 @@ complete the OAuth flow in the browser. If the client cannot pin the
 
 ## What the agent can do
 
-Nine tools, named for the product's nouns: list and read a Catalogue, create
-and update one; search and read an Artwork, create and update one; and import a
-batch of works. A Catalogue's Kind is fixed at creation; the fields a Catalogue
+Thirteen tools, named for the product's nouns: list and read a Catalogue,
+create and update one; search and read an Artwork, create and update one; and
+import a batch of works. Three photo tools attach an image to an existing
+Artwork by reference — reserve a direct upload, complete it, or fetch one
+already at a public `https:` address — and a fourth reads one photo back as an
+image under the same visibility as the work, so the agent can check what it
+attached. A Catalogue's Kind is fixed at creation; the fields a Catalogue
 records decide what a save may carry and what a read answers.
 
 Imports land as **Drafts** by default, so a misread row is something the member
 deletes rather than a page the public reads. Reads are unmetered; writes are
 metered per account (20 writes in a rolling 20-second window and 5 imports an
-hour). An agent cannot upload media, delete anything, transfer ownership,
+hour). An agent cannot remove media, delete anything, transfer ownership,
 change a password or send an invitation.
 
 ## Disconnecting

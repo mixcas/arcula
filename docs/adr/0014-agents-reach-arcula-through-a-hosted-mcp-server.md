@@ -21,7 +21,10 @@ Three facts shaped the decision.
 rendered, resized image; it does not have the encoded bytes, so it cannot
 reproduce them. Tool arguments are JSON, so "the agent uploads the photo from
 the PDF" is not expensive, it is impossible — at any size. Any design that asks
-an agent to move pixels has misunderstood what it is.
+an agent to move pixels has misunderstood what it is. What this rules out is
+bytes as a tool argument, not a photo attached by reference;
+[ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md) is how
+a photo later reaches a work.
 
 **The protocol decides less than it looks.** MCP is a tool-descriptor format and
 a transport. What a remote server actually owes a client is OAuth: RFC 9728
@@ -62,15 +65,17 @@ one never grants the website session. The browser session and the agent
 connection are two credentials for the same account, and neither is the other.
 
 **The tools speak the product's vocabulary and the agent composes them.** Not one
-tool per route: nine intent-level tools — list and read Catalogues, create and
-update one, search Artworks, read/create/update one, import works — whose
-descriptions carry the rules a person would otherwise have to be told (the Kind
-is fixed at creation; a Catalogue records a chosen set of Artwork fields; the
-free tier owns ten Catalogues). Their names use Catalogue and Artwork, never the deprecated
-`collection`.
+tool per route: nine intent-level tools in the first release — list and read
+Catalogues, create and update one, search Artworks, read/create/update one,
+import works — whose descriptions carry the rules a person would otherwise have
+to be told (the Kind is fixed at creation; a Catalogue records a chosen set of
+Artwork fields; the free tier owns ten Catalogues). Their names use Catalogue
+and Artwork, never the deprecated `collection`. The photo tools joined them
+later; [ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md)
+records that decision.
 
 **The tool layer calls the modules, never the routes.** `authorize.ts`,
-`artworkRead.ts`, `artworkSave.ts` and the pure verdicts hold the rules; an MCP
+`artworkRead.ts`, `artworkSequence.ts` and the pure verdicts hold the rules; an MCP
 tool parses its arguments through the shared schema and calls the same module
 the route calls, mapping failures to tool results. Replaying the Hono app
 in-process was rejected: `requireSession` resolves a Better Auth cookie, so route
@@ -127,10 +132,14 @@ listed, revocable connection, and a session token nothing names.
   building — for every member, with or without an agent — but it is a larger
   piece than the agent surface itself, and it inverts the boundary this record
   keeps: the file is parsed where it is, and Arcula receives works.
-- **Media tools in the first release.** Deferred. They can only complete on a
-  client that can make an outbound `PUT` to the presigned URL, so on Claude Code
-  and never on Claude Desktop. A tool that dead-ends on one of the two supported
-  clients is worse than a tool that does not exist.
+- **Media tools in the first release.** Deferred in the first release;
+  superseded by
+  [ADR-0018](0018-agents-attach-photos-by-reference-and-read-them-back.md),
+  where the URL road covers clients that cannot `PUT` and the reservation covers
+  those that can. The historical reasoning stands: media tools can only complete
+  on a client that can make an outbound `PUT` to the presigned URL, so on Claude
+  Code and never on Claude Desktop. A tool that dead-ends on one of the two
+  supported clients is worse than a tool that does not exist.
 - **Sequence filters pushed into SQL.** Deferred. The existing stance is
   deliberate and unchanged: the filter runs over rows the list already read. The
   point of the agent's paging is the agent's context, not the database's work.
@@ -163,7 +172,7 @@ listed, revocable connection, and a session token nothing names.
   read (shared schema, pinned both sides) and one `status` on the import
   payload. Both are additive; neither needs a migration.
 - **Deferred.** The Import pipeline (a dropped PDF or PowerPoint becoming works
-  and images), media tools, facets beyond artworks, a kind-aware tool surface
-  once `catalogueSurface.ts` moves to `packages/shared`, and any tool that
-  destroys: an agent neither deletes a Catalogue nor an Artwork, transfers
-  ownership, changes a password, or sends an invitation.
+  and images), facets beyond artworks, a kind-aware tool surface once
+  `catalogueSurface.ts` moves to `packages/shared`, and any tool that destroys:
+  an agent neither deletes a Catalogue nor an Artwork, transfers ownership,
+  changes a password, or sends an invitation.

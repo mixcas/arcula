@@ -505,8 +505,10 @@ apps/
       cataloguePassword.ts catalogueGrants.ts unlockThrottle.ts
       session.ts clientAddress.ts
       routes/                # me, access, invitations, media, catalogues,
-                             # artworkMedia, artworkSave, artworks, pdf
-      media/                 # keys, pipeline, populations, variants, promote
+                             # artworkMedia, artworks, pdf
+      media/                 # keys, pipeline, populations, variants, promote,
+                             # remoteImagePolicy
+      artworkMedia.ts photoAppend.ts remoteImage.ts artworkSequence.ts
       email/                 # SMTP locally, Resend in production
       db.ts storage.ts serialize.ts errors.ts env.ts pdfFontSubset.ts
 packages/
