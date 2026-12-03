@@ -124,6 +124,23 @@ describe("add_photo_from_url", () => {
     expect(await photoCount(ownerWork)).toBe(0);
   });
 
+  it("keeps membership the first verdict for a non-member, whatever the URL", async () => {
+    const artworkId = await makeArtwork(owner.userId, sharedId);
+
+    for (const url of [
+      "not a url",
+      "http://images.example.test/photo.jpg",
+      "https://images.example.test/photo.jpg",
+    ]) {
+      const error = await refusalOf(
+        add(stranger.userId, sharedId, artworkId, url),
+      );
+      expect(error.code).toBe("forbidden");
+      expect(error.message).toBe("You do not have access to this catalogue");
+    }
+    expect(await photoCount(artworkId)).toBe(0);
+  });
+
   it("refuses a missing or Deleted work as not-found", async () => {
     const deletedWork = await makeArtwork(owner.userId, ownedId);
     await db

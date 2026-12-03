@@ -429,11 +429,11 @@ export async function ingestRemoteImageFor(
 /**
  * Attach one photo already at a public `https:` address.
  *
- * The URL is judged before the work is read, and membership, the Deleted check
- * and the ten-photo cap are judged before the fetch: a non-member's call, a
- * Deleted work and a full sequence must not cost an outbound request. The
- * ingest repeats them after the fetch, because the world can change while the
- * bytes arrive.
+ * Membership is the first verdict, then the Deleted check and the ten-photo
+ * cap, then the URL: a non-member's call gets the app's forbidden answer
+ * whatever URL it sent, and a Deleted work or a full sequence must not cost an
+ * outbound request. The ingest repeats the work verdicts after the fetch,
+ * because the world can change while the bytes arrive.
  */
 export async function addPhotoFromUrlFor(
   userId: string,
@@ -442,12 +442,14 @@ export async function addPhotoFromUrlFor(
   rawUrl: string,
   name?: string,
 ): Promise<ArtworkRead> {
-  const url = parseRemoteImageUrl(rawUrl);
-
+  // Membership is the first question a write asks (ADR-0004): a non-member
+  // must get the app's forbidden verdict whatever URL was sent, so the URL is
+  // parsed only after the work, the Deleted check and the cap are answered.
   const { artwork } = await memberArtworkFor(userId, catalogueId, artworkId);
   assertLiveArtwork(artwork);
   await assertPhotoCapacity(artworkId);
 
+  const url = parseRemoteImageUrl(rawUrl);
   const fetched = await fetchRemoteImage(rawUrl);
   return ingestRemoteImageFor(
     userId,
