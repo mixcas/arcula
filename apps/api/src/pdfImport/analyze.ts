@@ -149,6 +149,45 @@ const parseJson = (content: string): unknown => {
   return JSON.parse(fenced ? fenced[1] : trimmed);
 };
 
+/**
+ * The prompt says "omit absent/empty keys; never emit null, \"\" or \"N/A\"".
+ * A model that breaks that rule should not sink the whole page window: drop
+ * those values before validation, which is the same shape the rule asks for.
+ * Unknown keys, bad types and invalid dates still fail and trigger the repair
+ * retry; only the empty forms the prompt already forbids are removed.
+ */
+const EMPTY_MODEL_VALUES = new Set(["", "n/a", "null"]);
+
+const withoutEmptyFields = (value: unknown): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  if (Array.isArray(value)) return value;
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(value)) {
+    if (field === null) continue;
+    if (typeof field === "string") {
+      const trimmed = field.trim();
+      if (trimmed === "" || EMPTY_MODEL_VALUES.has(trimmed.toLowerCase())) {
+        continue;
+      }
+      cleaned[key] = field;
+      continue;
+    }
+    if (Array.isArray(field) && field.length === 0) continue;
+    cleaned[key] = field;
+  }
+  return cleaned;
+};
+
+const withoutEmptyArtworks = (value: unknown): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  const artworks = (value as { artworks?: unknown }).artworks;
+  if (!Array.isArray(artworks)) return value;
+  return {
+    ...(value as Record<string, unknown>),
+    artworks: artworks.map(withoutEmptyFields),
+  };
+};
+
 const validationMessage = (error: unknown): string => {
   if (error instanceof z.ZodError) {
     return error.issues
@@ -214,7 +253,9 @@ async function analyzeChunk(
     }
 
     try {
-      return pdfModelOutputSchema.parse(parseJson(content)).artworks;
+      return pdfModelOutputSchema.parse(
+        withoutEmptyArtworks(parseJson(content)),
+      ).artworks;
     } catch (error) {
       if (!repaired) {
         repaired = true;

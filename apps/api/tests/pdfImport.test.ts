@@ -424,6 +424,37 @@ describe("the analysis retry policy", () => {
     expect(calls[1].messages.at(-1)?.content).toContain("did not validate");
   });
 
+  it("omits the empty values the prompt forbids without failing the chunk", async () => {
+    const calls: CompletionRequest[] = [];
+    const complete = vi.fn((request: CompletionRequest) => {
+      calls.push(request);
+      return Promise.resolve({
+        content: JSON.stringify({
+          artworks: [
+            {
+              title: "",
+              artistName: null,
+              medium: "N/A",
+              sourcePages: [],
+            },
+            { title: "Study", artistName: "Ana Ruiz" },
+          ],
+        }),
+      });
+    });
+
+    const outcome = await analyzeChunks(
+      { complete, model: "test-model", retryDelayMs: 0 },
+      { transcript, chunks: plan },
+    );
+    expect(calls).toHaveLength(1);
+    expect(outcome.chunks[0].status).toBe("succeeded");
+    expect(outcome.chunkRows[0].rows).toEqual([
+      {},
+      { title: "Study", artistName: "Ana Ruiz" },
+    ]);
+  });
+
   it("backs off a 429 and then succeeds", async () => {
     let attempts = 0;
     const complete = vi.fn(() => {
