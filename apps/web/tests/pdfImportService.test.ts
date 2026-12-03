@@ -127,6 +127,28 @@ describe("the PDF import service", () => {
     await expect(pdfImportService.get("c1", "gone000001")).resolves.toBeNull();
   });
 
+  it("asks the active route and folds its null to no job", async () => {
+    const calls = stubFetch(ok(wireJob));
+
+    const active = await pdfImportService.active("c1");
+    expect(active?.id).toBe("job0000001");
+    expect(calls[0]?.url).toBe("/api/v1/catalogues/c1/import/pdf/active");
+    expect(calls[0]?.init.method ?? "GET").toBe("GET");
+
+    stubFetch(ok(null));
+    await expect(pdfImportService.active("c1")).resolves.toBeNull();
+  });
+
+  it("discards with a DELETE at the job route and accepts the 204", async () => {
+    const calls = stubFetch(new Response(null, { status: 204 }));
+
+    await expect(
+      pdfImportService.discard("c1", "job0000001"),
+    ).resolves.toBeUndefined();
+    expect(calls[0]?.url).toBe("/api/v1/catalogues/c1/import/pdf/job0000001");
+    expect(calls[0]?.init.method).toBe("DELETE");
+  });
+
   it("sends the transcript, candidates and positioned pages, never the PDF's bytes", async () => {
     const calls = stubFetch(ok({ ...wireJob, status: "analyzing" }, 202));
     const candidates = [candidate("candidate1")];
