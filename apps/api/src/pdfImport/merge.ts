@@ -14,6 +14,54 @@ import { type PdfModelArtwork } from "@arcula/shared";
 import { PDF_IMPORT_FIELDS } from "./prompt";
 import type { ChunkRows } from "./analyze";
 
+/**
+ * The identity a work is deduplicated on: a real title (never blank or
+ * "Untitled") and its normalised artist. `null` means the row cannot be
+ * proven the same work as anything, so a retry keeps it.
+ */
+const identityKey = (row: WorkIdentity): string | null => {
+  const title = normalisePdfText(row.title);
+  if (title === "" || title === "untitled") return null;
+  return `${title}|${normalisePdfText(row.artistName)}`;
+};
+
+/**
+ * The rows of a retried page range that Review does not already hold.
+ *
+ * A retried chunk overlaps its neighbours by one page, so a work on that
+ * boundary may come back twice. It is the same work when a source page is
+ * shared and the normalised `(title, artistName)` matches; the existing row
+ * wins, which keeps its stable `rowId` and the member's photo assignments.
+ * An ambiguous identity (blank or "Untitled") is never treated as a duplicate.
+ */
+export function excludeExistingWorks<T extends WorkIdentity>(
+  existing: readonly WorkIdentity[],
+  retried: readonly T[],
+): T[] {
+  const pagesByKey = new Map<string, Set<number>>();
+  for (const row of existing) {
+    const key = identityKey(row);
+    if (key === null) continue;
+    const pages = pagesByKey.get(key) ?? new Set<number>();
+    for (const page of row.sourcePages ?? []) pages.add(page);
+    pagesByKey.set(key, pages);
+  }
+
+  return retried.filter((row) => {
+    const key = identityKey(row);
+    if (key === null) return true;
+    const pages = pagesByKey.get(key);
+    if (pages === undefined) return true;
+    return !(row.sourcePages ?? []).some((page) => pages.has(page));
+  });
+}
+
+export interface WorkIdentity {
+  title?: string;
+  artistName?: string;
+  sourcePages?: readonly number[];
+}
+
 export interface MergedArtwork extends PdfModelArtwork {
   /** Set when the boundary could not be resolved; Review flags the row. */
   possibleDuplicate?: boolean;

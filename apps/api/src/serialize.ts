@@ -556,6 +556,7 @@ export function serializePdfImport(row: PdfImportRow): PdfImportRead {
       row.candidates,
       "PDF import candidates",
     ),
+    scans: state.scans,
     createdAt: wireTimestamp(row.createdAt),
     updatedAt: wireTimestamp(row.updatedAt),
     expiresAt: wireTimestamp(row.expiresAt),

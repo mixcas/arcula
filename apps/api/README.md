@@ -64,6 +64,7 @@ too, before the transport reads the body.
 | `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/presign` — batch-presign candidate uploads                         |
 | `GET`                      | `/catalogues/:catalogueId/import/pdf/:jobId` — poll status, result and confirm progress                        |
 | `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/analyze` — transcript, quota, dispatch                             |
+| `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/retry` — failed chunks only, no quota                              |
 | `POST`                     | `/catalogues/:catalogueId/import/pdf/:jobId/confirm` — reviewed rows, dispatch                                 |
 | `GET`                      | `/catalogues/:catalogueId/deleted-artworks`                                                                    |
 | `POST`                     | `/catalogues/:catalogueId/artworks/bulk-delete`                                                                |

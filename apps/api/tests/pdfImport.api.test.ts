@@ -6,7 +6,7 @@
 // The route dispatches in-process in Bun (no Lambda name), and the tests poll
 // the job row the way the SPA does.
 
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import {
   artworkPhotoVariants as artworkPhotoVariantsTable,
   artworkPhotos as artworkPhotosTable,
@@ -58,19 +58,22 @@ const transcript = [
 let modelResponses: string[] = [];
 let calls: CompletionRequest[] = [];
 
-const complete = vi.fn((request: CompletionRequest) => {
+const modelComplete = (request: CompletionRequest) => {
   calls.push(request);
   const next = modelResponses.shift();
   if (next === undefined) {
     return Promise.reject(new Error("No model response queued"));
   }
   return Promise.resolve({ content: next });
-});
+};
+
+const complete = vi.fn(modelComplete);
 
 beforeEach(() => {
   modelResponses = [];
   calls = [];
-  complete.mockClear();
+  complete.mockReset();
+  complete.mockImplementation(modelComplete);
   configurePdfImportWorker({ complete, retryDelayMs: 0 });
 });
 
@@ -200,6 +203,45 @@ const makeThumbnail = async (): Promise<Uint8Array<ArrayBuffer>> =>
       .webp()
       .toBuffer(),
   );
+
+/** Stage one textless page's render and answer the key the worker will read. */
+const stageRender = async (
+  account: Account,
+  catalogueId: string,
+  jobId: string,
+  entryId: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> => {
+  const res = await presign(account, catalogueId, jobId, [
+    {
+      entryId,
+      contentType: "image/jpeg",
+      size: bytes.byteLength,
+      name: "page.jpg",
+    },
+  ]);
+  expect(res.status).toBe(200);
+  const targets = await json<PdfImportPresignResponse>(res);
+  await putTargets(targets, new Map([[`${entryId}/original`, bytes]]));
+  const target = targets[0];
+  if (target === undefined) throw new Error("The presign answered no target");
+  return target.key;
+};
+
+/** The user message's text, for a born-digital request. */
+const userText = (request: CompletionRequest): string => {
+  const content = request.messages[1]?.content;
+  return typeof content === "string" ? content : "";
+};
+
+/** Every image part of a multimodal request, as its data URL. */
+const userImages = (request: CompletionRequest): string[] => {
+  const content = request.messages[1]?.content;
+  if (content === undefined || typeof content === "string") return [];
+  return content
+    .filter((part) => part.type === "image_url")
+    .map((part) => part.image_url.url);
+};
 
 const candidateOn = (
   entryId: string,
@@ -486,6 +528,15 @@ describe("the Lambda's internal event", () => {
       .where(eq(pdfImportsTable.id, jobId));
     expect(row.status).toBe("ready");
     expect(calls).toHaveLength(1);
+
+    // Retry is an internal action too: the same guard must accept it rather
+    // than fall through to a gateway request with no `rawPath`.
+    const retried = await handler({
+      type: "pdf-import",
+      action: "retry",
+      jobId: uuid(),
+    });
+    expect(retried.statusCode).toBe(202);
   });
 });
 
@@ -792,6 +843,328 @@ describe("the batch presign", () => {
       },
     ]);
     expect(closed.status).toBe(409);
+  });
+});
+
+describe("scanned pages", () => {
+  it("reads a textless page as vision input and never auto-assigns it", async () => {
+    const owner = await freshUser("pdf-scan-vision");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId, 2);
+    const scanEntry = `scan${uuid().slice(0, 10)}`;
+    const render = await makeJpeg(1600, 1200, { r: 12, g: 34, b: 56 });
+    const key = await stageRender(
+      owner,
+      catalogueId,
+      created.id,
+      scanEntry,
+      render,
+    );
+    const scan = {
+      entryId: scanEntry,
+      page: 2,
+      key,
+      width: 1600,
+      height: 1200,
+    };
+
+    modelResponses = [
+      modelRow({
+        title: "From the page image",
+        artistName: "Ana Ruiz",
+        sourcePages: [2],
+      }),
+    ];
+    const analyzed = await analyze(owner, catalogueId, created.id, {
+      transcript,
+      candidates: [],
+      scannedPages: [2],
+      scannedPageRenders: [scan],
+    });
+    expect(analyzed.status).toBe(202);
+
+    const ready = await waitForJob(owner, catalogueId, created.id, "ready");
+    // The scan is its own population: addressable, never a candidate.
+    expect(ready.scans).toEqual([scan]);
+    expect(ready.candidates).toEqual([]);
+    expect(ready.result?.rows).toHaveLength(1);
+    expect(ready.result?.rows[0].values.title).toBe("From the page image");
+    expect(ready.result?.rows[0].photos).toEqual([]);
+
+    // The render travelled as an image part, anchored by its page number,
+    // with the staged bytes, not a URL the worker would have to fetch.
+    expect(calls).toHaveLength(1);
+    expect(userImages(calls[0])).toEqual([
+      `data:image/jpeg;base64,${Buffer.from(render).toString("base64")}`,
+    ]);
+    const content = calls[0].messages[1]?.content;
+    expect(Array.isArray(content)).toBe(true);
+    if (!Array.isArray(content)) throw new Error("Expected a multimodal turn");
+    expect(content).toContainEqual({
+      type: "text",
+      text: "Page 2 (scanned image)",
+    });
+  });
+
+  it("lets a scan move into a row and refuses an id that is neither a candidate nor a scan", async () => {
+    const owner = await freshUser("pdf-scan-confirm");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId, 2);
+    const scanEntry = `scan${uuid().slice(0, 10)}`;
+    const render = await makeJpeg(1600, 1200, { r: 30, g: 60, b: 90 });
+    const key = await stageRender(
+      owner,
+      catalogueId,
+      created.id,
+      scanEntry,
+      render,
+    );
+
+    modelResponses = [
+      modelRow({
+        title: "Scanned work",
+        artistName: "Ana Ruiz",
+        sourcePages: [2],
+      }),
+    ];
+    await analyze(owner, catalogueId, created.id, {
+      transcript,
+      candidates: [],
+      scannedPages: [2],
+      scannedPageRenders: [
+        { entryId: scanEntry, page: 2, key, width: 1600, height: 1200 },
+      ],
+    });
+    const ready = await waitForJob(owner, catalogueId, created.id, "ready");
+    const row = ready.result?.rows[0];
+    if (row === undefined) throw new Error("Expected a review row");
+
+    const forged = await confirm(owner, catalogueId, created.id, [
+      {
+        ...row.values,
+        rowId: row.rowId,
+        photos: [{ entryId: `forged${uuid().slice(0, 8)}` }],
+      },
+    ]);
+    expect(forged.status).toBe(400);
+    expect((await err(forged)).code).toBe("validation");
+
+    const accepted = await confirm(owner, catalogueId, created.id, [
+      {
+        ...row.values,
+        rowId: row.rowId,
+        photos: [{ entryId: scanEntry }],
+      },
+    ]);
+    expect(accepted.status).toBe(202);
+    await waitForJob(owner, catalogueId, created.id, "imported");
+
+    const [artwork] = await db
+      .select()
+      .from(artworksTable)
+      .where(eq(artworksTable.catalogueId, catalogueId));
+    expect(artwork).toBeDefined();
+    const photos = await db
+      .select()
+      .from(artworkPhotosTable)
+      .where(eq(artworkPhotosTable.artworkId, artwork.id));
+    expect(photos.map((photo) => photo.id)).toEqual([scanEntry]);
+    expect(photos[0]?.name).toBe("Page 2 scan");
+    const finals = await listObjects(
+      finalPhotoPrefix(owner.userId, catalogueId, artwork.id, scanEntry),
+    );
+    expect(finals).toHaveLength(7);
+  });
+  it("refuses to read a render keyed outside the job's staging prefix", async () => {
+    const owner = await freshUser("pdf-scan-forged-key");
+    const catalogueId = await makeCatalogue(owner.userId);
+    const created = await createJob(owner, catalogueId, 1);
+    const entryId = `scan${uuid().slice(0, 10)}`;
+
+    modelResponses = [
+      modelRow({ title: "Should never be read", sourcePages: [1] }),
+    ];
+    await analyze(owner, catalogueId, created.id, {
+      transcript,
+      candidates: [],
+      scannedPages: [1],
+      scannedPageRenders: [
+        {
+          entryId,
+          page: 1,
+          // Another uploader's prefix: the worker must not read it with its
+          // own credentials and ship the bytes to the model.
+          key: `staging/someoneelse/${catalogueId}/${created.id}/page.jpg`,
+          width: 100,
+          height: 100,
+        },
+      ],
+    });
+
+    const failed = await waitForJob(owner, catalogueId, created.id, "failed");
+    expect(failed.error).toContain("outside the import's staging prefix");
+    expect(calls).toHaveLength(0);
+  });
+});
+describe("a partial analysis and its retry", () => {
+  it("keeps the succeeded rows, retries only the failed range, merges without duplicating and claims no quota", async () => {
+    const owner = await freshUser("pdf-retry");
+    const catalogueId = await makeCatalogue(owner.userId, {
+      kind: "collection",
+      name: "The Collection",
+    });
+    const created = await createJob(owner, catalogueId, 21);
+
+    const candidateEntry = `photo${uuid().slice(0, 10)}`;
+    const source = await makeJpeg(800, 600, { r: 40, g: 90, b: 200 });
+    const presigned = await presign(owner, catalogueId, created.id, [
+      {
+        entryId: candidateEntry,
+        contentType: "image/jpeg",
+        size: source.byteLength,
+        name: "study.jpg",
+      },
+    ]);
+    expect(presigned.status).toBe(200);
+    await putTargets(
+      await json<PdfImportPresignResponse>(presigned),
+      new Map([[`${candidateEntry}/original`, source]]),
+    );
+
+    const boundaryTranscript = [
+      "--- page 19 ---",
+      "Ana Ruiz | Study in Red | 1950",
+      "--- page 20 ---",
+      "Ana Ruiz | Study in Red | 1950",
+      "--- page 21 ---",
+      "Luis Soto | Night | 1960",
+    ].join("\n");
+
+    const rowOnBoundary = {
+      title: "Study in Red",
+      artistName: "Ana Ruiz",
+      sourcePages: [19, 20],
+    };
+    // The retried window sees the same work on the shared page, plus one
+    // work only page 21 states.
+    const rowOnBoundaryAgain = {
+      title: " study in red ",
+      artistName: "ANA RUIZ",
+      sourcePages: [20, 21],
+    };
+    const rowOnLastPage = {
+      title: "Night",
+      artistName: "Luis Soto",
+      sourcePages: [21],
+    };
+
+    let attempt = 0;
+    complete.mockImplementation((request: CompletionRequest) => {
+      calls.push(request);
+      attempt += 1;
+      if (attempt === 1) {
+        return Promise.resolve({ content: modelRow(rowOnBoundary) });
+      }
+      if (attempt === 2) {
+        // A non-transient failure: one attempt, then the chunk is failed.
+        return Promise.reject(new Error("the model fell over"));
+      }
+      return Promise.resolve({
+        content: JSON.stringify({
+          artworks: [rowOnBoundaryAgain, rowOnLastPage],
+        }),
+      });
+    });
+
+    const analyzed = await analyze(owner, catalogueId, created.id, {
+      transcript: boundaryTranscript,
+      candidates: [candidateOn(candidateEntry, 19, 100)],
+      pageText: [
+        {
+          page: 19,
+          width: 1_000,
+          height: 1_000,
+          lines: [
+            {
+              text: "Study in Red, 1950",
+              x: 100,
+              y: 50,
+              width: 160,
+              height: 20,
+            },
+          ],
+        },
+      ],
+    });
+    expect(analyzed.status).toBe(202);
+
+    const ready = await waitForJob(owner, catalogueId, created.id, "ready");
+    expect(ready.chunks.map((chunk) => chunk.status)).toEqual([
+      "succeeded",
+      "failed",
+    ]);
+    expect(ready.result?.failedPageRanges).toEqual([
+      { fromPage: 20, toPage: 21 },
+    ]);
+    expect(ready.result?.rows).toHaveLength(1);
+    const survivingRowId = ready.result?.rows[0]?.rowId;
+    expect(ready.result?.rows[0]?.photos).toEqual([candidateEntry]);
+
+    // Put the account over the daily allowance: a retry that claimed a slot
+    // would now be refused.
+    const now = new Date();
+    await db.insert(pdfImportsTable).values(
+      Array.from({ length: 20 }, () => ({
+        id: uuid(),
+        userId: owner.userId,
+        catalogueId,
+        fileName: "earlier.pdf",
+        pageCount: 1,
+        status: "imported" as const,
+        chunks: { transcript: "", chunks: [] },
+        candidates: [],
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: new Date(now.getTime() + 7 * 86_400_000),
+      })),
+    );
+    const countJobs = async (): Promise<number> => {
+      const [row] = await db
+        .select({ n: count() })
+        .from(pdfImportsTable)
+        .where(eq(pdfImportsTable.userId, owner.userId));
+      return Number(row?.n ?? 0);
+    };
+    expect(await countJobs()).toBe(21);
+
+    const retried = await req(
+      "POST",
+      `/api/v1/catalogues/${catalogueId}/import/pdf/${created.id}/retry`,
+      { cookies: owner.cookies },
+    );
+    expect(retried.status).toBe(202);
+    const after = await waitForJob(owner, catalogueId, created.id, "ready");
+
+    // Only the failed window re-ran: one call for the first window, one
+    // failed attempt and one successful retry for the second.
+    expect(calls).toHaveLength(3);
+    expect(userText(calls[2])).toContain("Pages 20–21");
+    expect(userText(calls[2])).not.toContain("Pages 1–20");
+
+    expect(after.result?.failedPageRanges).toEqual([]);
+    expect(after.chunks.map((chunk) => chunk.status)).toEqual([
+      "succeeded",
+      "succeeded",
+    ]);
+    expect(after.result?.rows).toHaveLength(2);
+    // The boundary work is one row, with its original id and photos intact.
+    expect(after.result?.rows[0]?.rowId).toBe(survivingRowId);
+    expect(after.result?.rows[0]?.values.title).toBe("Study in Red");
+    expect(after.result?.rows[0]?.photos).toEqual([candidateEntry]);
+    // The new work lands beside it with no auto-assigned photos.
+    expect(after.result?.rows[1]?.values.title).toBe("Night");
+    expect(after.result?.rows[1]?.photos).toEqual([]);
+    expect(await countJobs()).toBe(21);
   });
 });
 

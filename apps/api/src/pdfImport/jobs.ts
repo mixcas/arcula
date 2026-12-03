@@ -17,6 +17,7 @@ import {
   MINTED_ID_RE,
   artworkSchema,
   pdfCandidateSchema,
+  pdfImportResultSchema,
   type PdfImportAnalyzePayload,
   type PdfImportConfirmPayload,
   type PdfImportCreatePayload,
@@ -168,6 +169,7 @@ export async function startPdfImportAnalysis(
     transcript: payload.transcript,
     pageText: payload.pageText,
     scannedPages: payload.scannedPages,
+    scans: payload.scannedPageRenders,
     chunks: plan,
   });
 
@@ -185,6 +187,52 @@ export async function startPdfImportAnalysis(
         eq(pdfImportsTable.id, job.id),
         eq(pdfImportsTable.userId, userId),
         eq(pdfImportsTable.status, "uploading"),
+      ),
+    );
+  return await readJobOrThrow(job.id);
+}
+
+/**
+ * POST `…/retry`. Requeues only the chunks that failed, and claims no quota:
+ * a retry of pages already paid for is not a second import. The row must be
+ * `ready` with at least one failed range — the banner's own data is the gate —
+ * and the stored plan must still name a failed chunk to re-run.
+ */
+export async function startPdfImportRetry(
+  userId: string,
+  catalogueId: string,
+  jobId: string,
+  now: Date = new Date(),
+): Promise<PdfImportRow> {
+  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  assertPdfImportNotExpired(job, now);
+  if (job.status !== "ready") {
+    throw new ApiError("conflict", "This import is not ready to be retried");
+  }
+
+  const result = pdfImportResultSchema.safeParse(job.result);
+  if (!result.success || result.data.failedPageRanges.length === 0) {
+    throw new ApiError("conflict", "This import has no failed pages to retry");
+  }
+  const state = pdfChunkStateSchema.safeParse(job.chunks);
+  if (!state.success) {
+    throw new ApiError(
+      "internal",
+      "The saved transcript and chunk plan are malformed",
+    );
+  }
+  if (!state.data.chunks.some((chunk) => chunk.status === "failed")) {
+    throw new ApiError("conflict", "This import has no failed pages to retry");
+  }
+
+  await db
+    .update(pdfImportsTable)
+    .set({ status: "analyzing", error: null, updatedAt: now })
+    .where(
+      and(
+        eq(pdfImportsTable.id, job.id),
+        eq(pdfImportsTable.userId, userId),
+        eq(pdfImportsTable.status, "ready"),
       ),
     );
   return await readJobOrThrow(job.id);
@@ -253,6 +301,16 @@ export async function startPdfImportConfirm(
   const candidateNames = new Map(
     candidates.data.map((candidate) => [candidate.entryId, candidate.name]),
   );
+  // A textless page's render is a staged entry too: the member may move it
+  // into a row by hand, and it takes the readable name Review shows. It is
+  // never auto-assigned — the linker only ever sees `candidates`.
+  const chunkState = pdfChunkStateSchema.safeParse(job.chunks);
+  const scanNames = new Map(
+    (chunkState.success ? chunkState.data.scans : []).map((scan) => [
+      scan.entryId,
+      `Page ${scan.page} scan`,
+    ]),
+  );
 
   const confirmPayload: PdfConfirmPayload = {
     rows: payload.rows.map((row) => ({
@@ -261,12 +319,17 @@ export async function startPdfImportConfirm(
       // `sourcePages`) and defaults the batch status to Published.
       values: artworkSchema.parse(row),
       photos: row.photos.map((photo) => {
-        const name = candidateNames.get(photo.entryId);
+        const name =
+          candidateNames.get(photo.entryId) ?? scanNames.get(photo.entryId);
         if (name === undefined) {
           throw new ApiError(
             "validation",
-            "A photo is not a candidate of this import",
-            { fields: { rows: "A photo is not a candidate of this import" } },
+            "A photo is not a candidate or a scanned page of this import",
+            {
+              fields: {
+                rows: "A photo is not a candidate or a scanned page of this import",
+              },
+            },
           );
         }
         return { entryId: photo.entryId, name };

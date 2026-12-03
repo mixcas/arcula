@@ -6,9 +6,10 @@
 // then drives end to end.
 
 import { describe, expect, it, vi } from "vitest";
+import type { PdfScanRender } from "@arcula/shared";
 import { analyzeChunks, buildChunkPlan } from "../src/pdfImport/analyze";
 import { adaptRows } from "../src/pdfImport/adapt";
-import { mergeChunkRows } from "../src/pdfImport/merge";
+import { excludeExistingWorks, mergeChunkRows } from "../src/pdfImport/merge";
 import {
   createOpenRouter,
   OpenRouterError,
@@ -18,6 +19,7 @@ import {
   buildChunkMessages,
   buildRepairMessages,
   PDF_IMPORT_FIELDS,
+  type ChunkScan,
 } from "../src/pdfImport/prompt";
 import { nextUtcDayStart, utcDayStart } from "../src/pdfImport/quota";
 import {
@@ -135,6 +137,53 @@ describe("the prompt", () => {
   });
 });
 
+describe("the prompt's scanned pages", () => {
+  const scan = (page: number, bytes: number[]): ChunkScan => ({
+    page,
+    contentType: "image/jpeg",
+    bytes: new Uint8Array(bytes),
+  });
+
+  it("places each scan's anchor and image in page order beside the text", () => {
+    const [, user] = buildChunkMessages({
+      transcript,
+      fromPage: 1,
+      toPage: 3,
+      scans: [scan(3, [9, 8, 7]), scan(2, [1, 2, 3])],
+    });
+    if (typeof user.content === "string") {
+      throw new Error("A window with scans must be multimodal");
+    }
+    const shape = user.content.map((part) =>
+      part.type === "text" ? part.text : part.image_url.url,
+    );
+    // Page 1 has text only; pages 2 and 3 are images, each anchored first.
+    expect(shape[0]).toContain("Pages 1–3");
+    expect(shape).toContain("Page 2 (scanned image)");
+    expect(shape).toContain("Page 3 (scanned image)");
+    expect(shape.indexOf("Page 2 (scanned image)")).toBeLessThan(
+      shape.indexOf("Page 3 (scanned image)"),
+    );
+    const second = user.content.find(
+      (part) =>
+        part.type === "image_url" &&
+        part.image_url.url.includes(Buffer.from([1, 2, 3]).toString("base64")),
+    );
+    expect(second).toBeDefined();
+  });
+
+  it("tells the model a scanned page is never an artwork photo", () => {
+    const [system] = buildChunkMessages({
+      transcript,
+      fromPage: 1,
+      toPage: 3,
+      scans: [scan(2, [1])],
+    });
+    expect(system.content).toContain("scanned");
+    expect(system.content).toContain("never an artwork photo");
+  });
+});
+
 describe("the overlap merge", () => {
   const chunk = (
     index: number,
@@ -202,6 +251,48 @@ describe("the overlap merge", () => {
       ]),
     ]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+describe("deduplicating a retried page range", () => {
+  it("drops a boundary work Review already holds and keeps a new one", () => {
+    const kept = excludeExistingWorks(
+      [
+        {
+          title: "Study in Red",
+          artistName: "Ana Ruiz",
+          sourcePages: [19, 20],
+        },
+      ],
+      [
+        {
+          title: " study in red ",
+          artistName: "ANA RUIZ",
+          sourcePages: [20, 21],
+        },
+        { title: "Night", artistName: "Luis Soto", sourcePages: [21] },
+      ],
+    );
+    expect(kept.map((row) => row.title)).toEqual(["Night"]);
+  });
+
+  it("keeps the same title and artist when no page is shared", () => {
+    const kept = excludeExistingWorks(
+      [{ title: "Study", artistName: "Ana", sourcePages: [5] }],
+      [{ title: "Study", artistName: "Ana", sourcePages: [21] }],
+    );
+    expect(kept).toHaveLength(1);
+  });
+
+  it("never treats an Untitled or blank title as the same work", () => {
+    const kept = excludeExistingWorks(
+      [{ title: "Untitled", artistName: "Ana", sourcePages: [20] }],
+      [
+        { title: "Untitled", artistName: "Ana", sourcePages: [20, 21] },
+        { artistName: "Ana", sourcePages: [20, 21] },
+      ],
+    );
+    expect(kept).toHaveLength(2);
   });
 });
 
@@ -355,8 +446,10 @@ describe("the analysis retry policy", () => {
 
   it("keeps the succeeded chunks when another fails", async () => {
     const complete = vi.fn((request: CompletionRequest) => {
+      const content = request.messages[1]?.content;
       const isSecond =
-        request.messages[1]?.content.includes("Pages 20") ?? false;
+        (typeof content === "string" ? content : "").includes("Pages 20") ??
+        false;
       if (isSecond) return Promise.reject(new OpenRouterError(500, "boom"));
       return Promise.resolve({
         content: JSON.stringify({ artworks: [{ title: "Study" }] }),
@@ -377,5 +470,66 @@ describe("the analysis retry policy", () => {
       "failed",
     ]);
     expect(outcome.chunkRows).toHaveLength(1);
+  });
+});
+
+describe("the analysis' vision input", () => {
+  const scan = (page: number): PdfScanRender => ({
+    entryId: `scan${String(page).padStart(6, "0")}`,
+    page,
+    key: `staging/user/cat/job/scan${String(page).padStart(6, "0")}.jpg`,
+    width: 1600,
+    height: 1200,
+  });
+
+  const imagesOf = (request: CompletionRequest): string[] => {
+    const content = request.messages[1]?.content;
+    if (content === undefined || typeof content === "string") return [];
+    return content
+      .filter((part) => part.type === "image_url")
+      .map((part) => part.image_url.url);
+  };
+
+  it("reads only the scans in each chunk's window and sends each as an image", async () => {
+    const readScan = vi.fn((render: PdfScanRender) =>
+      Promise.resolve({
+        page: render.page,
+        contentType: "image/jpeg",
+        bytes: Uint8Array.from([render.page]),
+      }),
+    );
+    const requests: CompletionRequest[] = [];
+    const complete = vi.fn((request: CompletionRequest) => {
+      requests.push(request);
+      return Promise.resolve({
+        content: JSON.stringify({ artworks: [] }),
+      });
+    });
+
+    await analyzeChunks(
+      { complete, model: "test-model", retryDelayMs: 0, readScan },
+      {
+        transcript,
+        chunks: buildChunkPlan(21),
+        scans: [scan(1), scan(20), scan(21)],
+      },
+    );
+
+    // Page 20 is the shared boundary, so both windows read it; page 1 and
+    // page 21 each travel only with the window that contains them.
+    expect(readScan.mock.calls.map(([render]) => render.page)).toEqual([
+      1, 20, 20, 21,
+    ]);
+    expect(requests).toHaveLength(2);
+    const base64 = (page: number) =>
+      Buffer.from(Uint8Array.from([page])).toString("base64");
+    expect(imagesOf(requests[0])).toEqual([
+      `data:image/jpeg;base64,${base64(1)}`,
+      `data:image/jpeg;base64,${base64(20)}`,
+    ]);
+    expect(imagesOf(requests[1])).toEqual([
+      `data:image/jpeg;base64,${base64(20)}`,
+      `data:image/jpeg;base64,${base64(21)}`,
+    ]);
   });
 });

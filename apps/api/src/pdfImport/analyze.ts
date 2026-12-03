@@ -15,15 +15,21 @@ import {
   pdfChunkSchema,
   pdfModelOutputSchema,
   pdfPageTextSchema,
+  pdfScanRenderSchema,
   type PdfChunk,
   type PdfModelArtwork,
+  type PdfScanRender,
 } from "@arcula/shared";
 import {
   OpenRouterError,
   type Complete,
   type CompletionMessage,
 } from "./openRouter";
-import { buildChunkMessages, buildRepairMessages } from "./prompt";
+import {
+  buildChunkMessages,
+  buildRepairMessages,
+  type ChunkScan,
+} from "./prompt";
 
 /** Pages per model call. */
 const CHUNK_PAGES = 20;
@@ -60,15 +66,17 @@ export function buildChunkPlan(pageCount: number): ChunkPlanEntry[] {
 
 /**
  * What the `chunks` jsonb column holds: the transcript the browser sent, the
- * positioned page text the linker reads, the scanned pages it named, and the
- * plan with each chunk's outcome. The read schema exposes only the plan; the
- * transcript and boxes stay for a targeted retry and for linking.
+ * positioned page text the linker reads, the scanned pages it named (the
+ * page-number list and the staged render each one reads from), and the plan
+ * with each chunk's outcome. The read schema exposes the plan and the scans;
+ * the transcript and boxes stay for a targeted retry and for linking.
  */
 export const pdfChunkStateSchema = z
   .object({
     transcript: z.string().default(""),
     pageText: z.array(pdfPageTextSchema).optional(),
     scannedPages: z.array(z.number().int().min(1)).optional(),
+    scans: z.array(pdfScanRenderSchema).default([]),
     chunks: z.array(pdfChunkSchema),
   })
   .strict();
@@ -82,11 +90,19 @@ export interface AnalyzeChunksDeps {
   retryDelayMs?: number;
   /** Total attempts for one request when it answers 429/5xx. */
   maxTransientAttempts?: number;
+  /**
+   * Read one staged page render. Injected for the same reason `complete` is:
+   * the pure suite proves the message shape without storage, and the worker
+   * supplies the real reader.
+   */
+  readScan?: (scan: PdfScanRender) => Promise<ChunkScan>;
 }
 
 export interface AnalyzeChunksInput {
   transcript: string;
   chunks: readonly ChunkPlanEntry[];
+  /** The job's scanned page renders, in any order. */
+  scans?: readonly PdfScanRender[];
 }
 
 export interface ChunkRows {
@@ -138,14 +154,31 @@ const validationMessage = (error: unknown): string => {
  */
 async function analyzeChunk(
   deps: AnalyzeChunksDeps,
-  input: { transcript: string; chunk: ChunkPlanEntry },
+  input: {
+    transcript: string;
+    chunk: ChunkPlanEntry;
+    scans?: readonly PdfScanRender[];
+  },
 ): Promise<PdfModelArtwork[]> {
   const baseDelay = deps.retryDelayMs ?? 250;
   const maxAttempts = deps.maxTransientAttempts ?? 3;
+  // Only the renders inside this window travel: a 150-page scanned document
+  // would otherwise ship every page's bytes to every chunk.
+  const inRange = (input.scans ?? []).filter(
+    (scan) =>
+      scan.page >= input.chunk.fromPage && scan.page <= input.chunk.toPage,
+  );
+  const pageScans: ChunkScan[] = [];
+  if (deps.readScan !== undefined) {
+    for (const scan of inRange) {
+      pageScans.push(await deps.readScan(scan));
+    }
+  }
   let messages: CompletionMessage[] = buildChunkMessages({
     transcript: input.transcript,
     fromPage: input.chunk.fromPage,
     toPage: input.chunk.toPage,
+    scans: pageScans,
   });
   let repaired = false;
   let transientAttempt = 0;
@@ -198,6 +231,7 @@ export async function analyzeChunks(
       const rows = await analyzeChunk(deps, {
         transcript: input.transcript,
         chunk: plan,
+        scans: input.scans,
       });
       chunks.push({ ...plan, status: "succeeded" });
       chunkRows.push({ ...plan, rows });
