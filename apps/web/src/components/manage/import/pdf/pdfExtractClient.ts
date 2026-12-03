@@ -15,6 +15,7 @@ import {
 } from "./pdfProtocol";
 import type { PdfCandidate } from "@arcula/shared";
 import type { PdfCandidateUpload } from "./pdfPages";
+import type { PdfScanUpload } from "./scanRender";
 import type { PdfPageLines } from "./transcript";
 
 export interface PdfExtraction {
@@ -23,6 +24,7 @@ export interface PdfExtraction {
   pageText: PdfPageLines[];
   candidates: PdfCandidate[];
   uploads: PdfCandidateUpload[];
+  scans: PdfScanUpload[];
   droppedCandidateCount: number;
   scannedPages: number[];
 }
@@ -95,6 +97,7 @@ export const extractPdf = (
             pageText: message.pageText,
             candidates: message.candidates,
             uploads: message.uploads,
+            scans: message.scans,
             droppedCandidateCount: message.droppedCandidateCount,
             scannedPages: message.scannedPages,
           });

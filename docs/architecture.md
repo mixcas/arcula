@@ -331,16 +331,23 @@ positioned-text fold (top-edge order, `|` column gaps, running-header strip,
 list for image placements through the transformation matrix, and
 `candidates.ts` is the pure candidate fold (the 160 px floor, content-hash
 dedupe with every occurrence page, the 85% full-page flag, the 300 cap and the
-JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pdfRowModel.ts`
+JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pageKind.ts` is
+the 20-character text floor; a page below it is rendered by `scanRender.ts`
+(1600 px long edge, JPEG at 0.82) through `scanRenderer.ts`, staged as a scan
+and never folded into the candidates. `pdfRowModel.ts`
 attaches live validation with the CSV pipeline's own `validateImportRow` while
 keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and owns the
 photo assignment state: an entry id on at most one row, ten per row, array
 order as display order, with the confirm gate's duplicate and cap facts.
 `photos/` is the review surface — the Photos column (primary thumbnail and
 count), the manage list (reorder, remove, move to another row) and the derived
-unassigned tray with its page filter. `services/pdfImportService.ts` owns
-create/presign/stage/read/analyze/confirm — the source PDF itself never crosses
-the wire.
+unassigned tray with its page filter, where a scan waits as `Page N scan` until
+the member moves it in by hand. `pageRanges.ts` is the review's page copy
+(consecutive pages compressed into ranges), and `PdfReviewStep.tsx` also owns
+the scanned-page notice and the failed-range banner whose retry re-runs only
+the unread chunks. `services/pdfImportService.ts` owns
+create/presign/stage/scan-stage/read/analyze/retry/confirm — the source PDF
+itself never crosses the wire.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather

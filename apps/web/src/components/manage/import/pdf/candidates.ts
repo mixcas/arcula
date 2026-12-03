@@ -179,6 +179,11 @@ export const collectPage = async (
   page: PageImages,
   digest: PixelDigest = sha256Hex,
 ): Promise<void> => {
+  // The page's own text decides whether it is a scan. A textless page is read
+  // as a picture even when it paints no image object at all (a vector or a
+  // blank), so it is recorded before the painted images are considered.
+  if (!page.hasText) state.scannedPages.add(page.page);
+
   for (const painted of page.images) {
     if (!isCandidateSize(painted.image)) continue;
     const fullPage = isFullPageCoverage(painted.bounds, page);

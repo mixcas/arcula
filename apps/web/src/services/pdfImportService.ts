@@ -21,8 +21,13 @@ import {
   type PdfImportPresignResponse,
   type PdfImportRead,
   type PdfPageText,
+  type PdfScanRender,
 } from "@arcula/shared";
 import type { PdfCandidateUpload } from "@/components/manage/import/pdf/pdfPages";
+import {
+  scanName,
+  type PdfScanUpload,
+} from "@/components/manage/import/pdf/scanRender";
 import { ApiRequestError, apiRequest } from "./api";
 import { MediaUploadError } from "./uploadError";
 
@@ -198,7 +203,64 @@ export const pdfImportService = {
     return targets;
   },
 
-  /** POST …/analyze — the transcript, candidate metadata and page text. */
+  /**
+   * Stage each scanned page's render as a normal entry.
+   *
+   * A scan is not a candidate photo and never gets a review variant: it is the
+   * whole page, sent to analysis for metadata only. The batch presign is the
+   * same one candidates use, and the PUTs share the same bounded concurrency;
+   * the answer is the analyze payload's `scannedPageRenders`, carrying the
+   * presigned key the worker reads.
+   */
+  async stageScans(
+    catalogueId: string,
+    jobId: string,
+    uploads: readonly PdfScanUpload[],
+  ): Promise<PdfScanRender[]> {
+    if (uploads.length === 0) return [];
+
+    const entries: PdfImportPresignEntry[] = uploads.map((upload) => ({
+      entryId: upload.entryId,
+      contentType:
+        upload.original.type === "" ? "image/jpeg" : upload.original.type,
+      size: upload.original.size,
+      name: scanName(upload.page),
+    }));
+
+    const targets = await pdfImportService.presignCandidates(
+      catalogueId,
+      jobId,
+      entries,
+    );
+    const byTarget = new Map(targets.map((target) => [target.entryId, target]));
+    const puts = uploads.flatMap((upload) => {
+      const target = byTarget.get(upload.entryId);
+      if (target === undefined) {
+        throw new Error("The upload targets were incomplete");
+      }
+      return [{ target, blob: upload.original }];
+    });
+
+    await forEachBounded(puts, UPLOAD_CONCURRENCY, (put) =>
+      putStaged(put.target, put.blob),
+    );
+
+    return uploads.map((upload) => {
+      const target = byTarget.get(upload.entryId);
+      if (target === undefined) {
+        throw new Error("The upload targets were incomplete");
+      }
+      return {
+        entryId: upload.entryId,
+        page: upload.page,
+        key: target.key,
+        width: upload.width,
+        height: upload.height,
+      };
+    });
+  },
+
+  /** POST …/analyze — the transcript, candidates, page text and scans. */
   async analyze(
     catalogueId: string,
     jobId: string,
@@ -206,6 +268,8 @@ export const pdfImportService = {
       transcript: string;
       candidates?: PdfCandidate[];
       pageText?: PdfPageText[];
+      scannedPages?: number[];
+      scannedPageRenders?: PdfScanRender[];
     },
   ): Promise<PdfImportRead> {
     const row = await apiRequest<unknown>(
@@ -215,10 +279,32 @@ export const pdfImportService = {
         body: {
           transcript: payload.transcript,
           candidates: payload.candidates ?? [],
-          pageText: payload.pageText,
+          ...(payload.pageText === undefined
+            ? {}
+            : { pageText: payload.pageText }),
+          ...(payload.scannedPages === undefined
+            ? {}
+            : { scannedPages: payload.scannedPages }),
+          ...(payload.scannedPageRenders === undefined
+            ? {}
+            : { scannedPageRenders: payload.scannedPageRenders }),
         },
       },
     );
+    return pdfImportReadSchema.parse(row);
+  },
+
+  /**
+   * POST …/retry — re-run only the chunks that failed.
+   *
+   * The route claims no analysis from the day's allowance: the pages were
+   * already paid for when the job was analysed. It answers the job in
+   * `analyzing`; the caller polls again, exactly like the first analysis.
+   */
+  async retry(catalogueId: string, jobId: string): Promise<PdfImportRead> {
+    const row = await apiRequest<unknown>(`${base(catalogueId, jobId)}/retry`, {
+      method: "POST",
+    });
     return pdfImportReadSchema.parse(row);
   },
 

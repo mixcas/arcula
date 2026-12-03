@@ -16,7 +16,8 @@ import {
   IconArrowsExchange,
   IconTrash,
 } from "@tabler/icons-react";
-import { MAX_ARTWORK_PHOTOS, type PdfCandidate } from "@arcula/shared";
+import { MAX_ARTWORK_PHOTOS } from "@arcula/shared";
+import type { PdfReviewPhoto } from "../pdfRowModel";
 import CandidateThumbnail from "./CandidateThumbnail";
 
 interface PhotoManagerModalProps {
@@ -26,8 +27,7 @@ interface PhotoManagerModalProps {
   row: { rowId: string; photos: string[] } | null;
   /** What each row is called in the move menu. */
   rowLabels: Map<string, string>;
-  candidatesById: Map<string, PdfCandidate>;
-  previewFor: (entryId: string) => string | null;
+  photosById: Map<string, PdfReviewPhoto>;
   onReorder: (fromIndex: number, toIndex: number) => void;
   onMoveToRow: (entryId: string, toRowId: string) => void;
   onRemove: (entryId: string) => void;
@@ -46,8 +46,7 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
   onClose,
   row,
   rowLabels,
-  candidatesById,
-  previewFor,
+  photosById,
   onReorder,
   onMoveToRow,
   onRemove,
@@ -79,8 +78,8 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
             {MAX_ARTWORK_PHOTOS} photos.
           </Text>
           {photos.map((entryId, index) => {
-            const candidate = candidatesById.get(entryId);
-            const name = candidate?.name ?? "Candidate photo";
+            const photo = photosById.get(entryId);
+            const name = photo?.name ?? "Candidate photo";
             return (
               <React.Fragment key={entryId}>
                 {index > 0 ? <Divider /> : null}
@@ -92,7 +91,7 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
                 >
                   <Group gap="sm" wrap="nowrap" align="center">
                     <CandidateThumbnail
-                      src={previewFor(entryId)}
+                      src={photo?.preview ?? null}
                       name={name}
                       size={56}
                     />
@@ -100,8 +99,13 @@ const PhotoManagerModal: React.FC<PhotoManagerModalProps> = ({
                       <Text size="sm">{name}</Text>
                       <Group gap={4}>
                         <Badge size="xs" variant="light" color="gray">
-                          Page {candidate?.page ?? "?"}
+                          Page {photo?.page ?? "?"}
                         </Badge>
+                        {photo?.scan ? (
+                          <Badge size="xs" variant="light" color="blue">
+                            Scanned page
+                          </Badge>
+                        ) : null}
                         {index === 0 ? (
                           <Badge size="xs" variant="light" color="blue">
                             Primary

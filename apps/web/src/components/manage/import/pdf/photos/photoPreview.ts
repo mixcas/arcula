@@ -7,12 +7,9 @@
  * rebuilds the same staged key from the ids the job read gives:
  * `staging/{uploader}/{catalogue}/{job}/{entryId}_square_sm.webp`.
  *
- * The staging key names the uploader, and the job read does not carry them.
- * The catalogue read names its owner, who is the uploader whenever the owner
- * started the import — the common case. A collaborator's import therefore
- * falls back to a placeholder (the proxy answers 404), never to a crash or a
- * wrong photo. #398, which owns resume, can name the uploader and make the
- * fallback exact.
+ * The staging key names the uploader, and the job read names it, so the
+ * fallback is exact for a collaborator's import too. `uploaderId` is nullable
+ * only because a page that has not loaded the job yet has no id to use.
  */
 
 /** The staged review thumbnail's key, as the batch presign builds it. */
@@ -27,6 +24,9 @@ const stagedCandidatePreviewKey = (
 /** The app's own media proxy path for an object key. */
 const mediaProxyUrl = (key: string): string =>
   `/api/v1/media?key=${encodeURIComponent(key)}`;
+
+/** A staged scan's proxy URL: the job read names its key directly. */
+export const scanPreviewUrl = (key: string): string => mediaProxyUrl(key);
 
 export interface CandidatePreviewSource {
   /** The session's presigned proxy URL by candidate entry id. */

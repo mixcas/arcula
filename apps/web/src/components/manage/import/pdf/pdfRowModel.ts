@@ -19,7 +19,9 @@ import {
   type PdfCandidate,
   type PdfConfirmRow,
   type PdfImportRow,
+  type PdfScanRender,
 } from "@arcula/shared";
+import { scanPreviewUrl } from "./photos/photoPreview";
 
 /** One review row: the job's row plus validation recomputed on every edit. */
 export interface PdfReviewRow extends PdfImportRow {
@@ -47,6 +49,71 @@ export const unassignedCandidates = (
 
 export type PdfPhotoMoveStatus =
   "moved" | "reordered" | "removed" | "full" | "missing";
+
+/**
+ * One assignable photo in Review, whether it came from a page's painted image
+ * or from a textless page's render.
+ *
+ * The row and the tray only need a name, a page and a preview URL; keeping the
+ * two populations in one shape is what lets a scan move into a row through the
+ * same move-only gate as a candidate. `scan` marks the render so the tray and
+ * the photo list can say what it is; `fullPage`/`pages` are the candidate's own
+ * facts.
+ */
+export interface PdfReviewPhoto {
+  entryId: string;
+  name: string;
+  page: number;
+  preview: string | null;
+  fullPage?: boolean;
+  pages?: number[];
+  /** A textless page's render: assignable by hand, never auto-linked. */
+  scan: boolean;
+}
+
+/**
+ * Every photo the review can address, by entry id: the candidates in rank
+ * order, then each scan by page. A scan's name is its page, because that is
+ * the only fact the member can match it by; its preview is the staged key the
+ * job read already carries.
+ */
+export const reviewPhotoCatalog = (
+  candidates: readonly PdfCandidate[],
+  scans: readonly PdfScanRender[],
+  previewFor: (entryId: string) => string | null,
+): Map<string, PdfReviewPhoto> => {
+  const catalog = new Map<string, PdfReviewPhoto>();
+  for (const candidate of candidates) {
+    catalog.set(candidate.entryId, {
+      entryId: candidate.entryId,
+      name: candidate.name,
+      page: candidate.page,
+      preview: previewFor(candidate.entryId),
+      fullPage: candidate.fullPage,
+      ...(candidate.pages === undefined ? {} : { pages: candidate.pages }),
+      scan: false,
+    });
+  }
+  for (const scan of [...scans].sort((left, right) => left.page - right.page)) {
+    catalog.set(scan.entryId, {
+      entryId: scan.entryId,
+      name: `Page ${scan.page} scan`,
+      page: scan.page,
+      preview: scanPreviewUrl(scan.key),
+      scan: true,
+    });
+  }
+  return catalog;
+};
+
+/** The tray: every catalog photo no row holds, in catalog order. */
+export const unassignedPhotos = (
+  catalog: ReadonlyMap<string, PdfReviewPhoto>,
+  rows: readonly PdfImportRow[],
+): PdfReviewPhoto[] => {
+  const assigned = new Set(rows.flatMap((row) => photosOf(row)));
+  return [...catalog.values()].filter((photo) => !assigned.has(photo.entryId));
+};
 
 export interface PdfPhotoMoveResult {
   status: PdfPhotoMoveStatus;

@@ -294,6 +294,21 @@ describe("pdfImportAnalyzeSchema — scanned page renders", () => {
     ).toEqual([]);
   });
 
+  it("admits an empty transcript only when a page render stands in for it", () => {
+    // A fully scanned document has no text at all; its pages are the input.
+    expect(
+      pdfImportAnalyzeSchema.safeParse({
+        transcript: "",
+        scannedPages: [1],
+        scannedPageRenders: [scan(1)],
+      }).success,
+    ).toBe(true);
+    // With nothing to read, the request is still refused.
+    expect(pdfImportAnalyzeSchema.safeParse({ transcript: "" }).success).toBe(
+      false,
+    );
+  });
+
   it("admits one render per page and refuses a page past the ceiling", () => {
     const atCap = Array.from({ length: MAX_PDF_IMPORT_PAGES }, (_, index) =>
       scan(index + 1),

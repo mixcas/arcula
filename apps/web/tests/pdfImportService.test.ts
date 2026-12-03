@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PdfCandidate, PdfImportPresignEntry } from "@arcula/shared";
+import {
+  pdfImportAnalyzeSchema,
+  type PdfCandidate,
+  type PdfImportPresignEntry,
+} from "@arcula/shared";
 import { pdfImportService } from "@/services/pdfImportService";
 import type { PdfCandidateUpload } from "@/components/manage/import/pdf/pdfPages";
+import type { PdfScanUpload } from "@/components/manage/import/pdf/scanRender";
 
 /**
  * The four PDF import URLs and the shape of each body.
@@ -247,6 +252,118 @@ describe("the PDF import service", () => {
       expect(put.init.body).toBeInstanceOf(Blob);
       expect((put.init.body as Blob).type).not.toBe("application/pdf");
     }
+  });
+
+  it("stages a scanned page as a normal entry and returns its presigned key", async () => {
+    const uploads: PdfScanUpload[] = [
+      {
+        entryId: "scan000001",
+        page: 4,
+        width: 1236,
+        height: 1600,
+        original: new Blob([new Uint8Array(12)], { type: "image/jpeg" }),
+      },
+    ];
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string | URL, init?: RequestInit) => {
+        const call = { url: String(url), init: init ?? {} };
+        calls.push(call);
+        if (call.url.endsWith("/presign")) {
+          return Promise.resolve(
+            ok([
+              {
+                entryId: "scan000001",
+                key: "staging/u1/c1/job0000001/scan000001.jpg",
+                uploadUrl: "https://storage.test/scan",
+                method: "PUT",
+                headers: { "content-type": "image/jpeg" },
+                url: "/api/v1/media?key=scan000001",
+                expiresAt: "2026-12-02T23:00:00.000Z",
+              },
+            ]),
+          );
+        }
+        return Promise.resolve(new Response(null, { status: 200 }));
+      }),
+    );
+
+    const renders = await pdfImportService.stageScans(
+      "c1",
+      "job0000001",
+      uploads,
+    );
+
+    const presign = bodyOf(calls[0]) as { entries: PdfImportPresignEntry[] };
+    expect(presign.entries).toEqual([
+      {
+        entryId: "scan000001",
+        contentType: "image/jpeg",
+        size: 12,
+        name: "Page 4 scan",
+      },
+    ]);
+    expect(presign.entries[0]).not.toHaveProperty("variant");
+    expect(calls[1]?.url).toBe("https://storage.test/scan");
+    expect(calls[1]?.init.body).toBe(uploads[0]?.original);
+    expect(renders).toEqual([
+      {
+        entryId: "scan000001",
+        page: 4,
+        key: "staging/u1/c1/job0000001/scan000001.jpg",
+        width: 1236,
+        height: 1600,
+      },
+    ]);
+  });
+
+  it("sends the scanned pages and their renders with a candidate set they do not share ids with", async () => {
+    const calls = stubFetch(ok({ ...wireJob, status: "analyzing" }, 202));
+    const candidates = [candidate("candidate1")];
+    const scans = [
+      {
+        entryId: "scan000001",
+        page: 2,
+        key: "staging/u1/c1/job0000001/scan000001.jpg",
+        width: 1236,
+        height: 1600,
+      },
+    ];
+
+    await pdfImportService.analyze("c1", "job0000001", {
+      transcript: "",
+      candidates,
+      scannedPages: [2],
+      scannedPageRenders: scans,
+    });
+
+    const body = bodyOf(calls[0]);
+    expect(body).toEqual({
+      transcript: "",
+      candidates,
+      scannedPages: [2],
+      scannedPageRenders: scans,
+    });
+    expect(pdfImportAnalyzeSchema.safeParse(body).success).toBe(true);
+    expect(
+      new Set([
+        ...candidates.map((entry) => entry.entryId),
+        ...scans.map((scan) => scan.entryId),
+      ]).size,
+    ).toBe(candidates.length + scans.length);
+  });
+
+  it("retries the failed page ranges at the job's own route", async () => {
+    const calls = stubFetch(ok({ ...wireJob, status: "analyzing" }, 202));
+
+    const job = await pdfImportService.retry("c1", "job0000001");
+
+    expect(job.status).toBe("analyzing");
+    expect(calls[0]?.url).toBe(
+      "/api/v1/catalogues/c1/import/pdf/job0000001/retry",
+    );
+    expect(calls[0]?.init.method).toBe("POST");
   });
 
   it("posts the reviewed rows once to confirm", async () => {

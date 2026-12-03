@@ -1,6 +1,7 @@
 import React from "react";
 import { Badge, Box, Button, Group, Stack, Text } from "@mantine/core";
-import { MAX_ARTWORK_PHOTOS, type PdfCandidate } from "@arcula/shared";
+import { MAX_ARTWORK_PHOTOS } from "@arcula/shared";
+import type { PdfReviewPhoto } from "../pdfRowModel";
 import CandidateThumbnail from "./CandidateThumbnail";
 
 /** The drag payload, so one row's strip can tell a reorder from a move. */
@@ -11,10 +12,9 @@ const STRIP_LIMIT = 3;
 
 interface PhotoCellProps {
   rowId: string;
-  /** Candidate entry ids in display order; index 0 is the primary. */
+  /** Candidate or scan entry ids in display order; index 0 is the primary. */
   photos: string[];
-  candidatesById: Map<string, PdfCandidate>;
-  previewFor: (entryId: string) => string | null;
+  photosById: Map<string, PdfReviewPhoto>;
   /** What the manage control is for, in the accessible name. */
   rowLabel: string;
   onManage: () => void;
@@ -36,15 +36,14 @@ interface PhotoCellProps {
 const PhotoCell: React.FC<PhotoCellProps> = ({
   rowId,
   photos,
-  candidatesById,
-  previewFor,
+  photosById,
   rowLabel,
   onManage,
   onReorder,
   onMoveHere,
 }) => {
-  const nameOf = (entryId: string): string =>
-    candidatesById.get(entryId)?.name ?? "Candidate photo";
+  const photoOf = (entryId: string): PdfReviewPhoto | undefined =>
+    photosById.get(entryId);
 
   const drop = (event: React.DragEvent): void => {
     event.preventDefault();
@@ -107,8 +106,8 @@ const PhotoCell: React.FC<PhotoCellProps> = ({
             style={{ cursor: "grab" }}
           >
             <CandidateThumbnail
-              src={previewFor(entryId)}
-              name={nameOf(entryId)}
+              src={photoOf(entryId)?.preview ?? null}
+              name={photoOf(entryId)?.name ?? "Candidate photo"}
               size={36}
             />
           </Box>
