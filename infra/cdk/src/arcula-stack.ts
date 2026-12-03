@@ -31,6 +31,7 @@ import * as cdk from "aws-cdk-lib";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
@@ -140,6 +141,11 @@ export class ArculaStack extends cdk.Stack {
         // take; nodemailer stays for the local SMTP provider).
         EMAIL_PROVIDER: "resend",
         RESEND_API_KEY: contextValue("RESEND_API_KEY", ""),
+        // PDF import's model access: the worker calls OpenRouter in the
+        // background. The model has the spec's default when unset; an empty
+        // key is a legal local state the worker reports as a failed job.
+        OPENROUTER_API_KEY: contextValue("OPENROUTER_API_KEY", ""),
+        OPENROUTER_MODEL: contextValue("OPENROUTER_MODEL", "openai/gpt-5-nano"),
         EMAIL_FROM: contextValue("EMAIL_FROM", "Árcula <noreply@arcula.art>"),
         // The human path back: an invitation a recipient can answer. Empty is
         // deliberate and legal — an unset value sends no Reply-To header,
@@ -174,6 +180,28 @@ export class ArculaStack extends cdk.Stack {
     // is exactly grantReadWrite's surface (HeadObject is covered by
     // GetObject, ListObjectsV2 by ListBucket).
     media.grantReadWrite(fn);
+
+    // PDF import's background work self-invokes this same function with
+    // `InvocationType: "Event"`. `fn.grantInvoke(fn)` is the trap: it attaches
+    // a policy to the function's role whose Resource references the function,
+    // while the function references the role — a CloudFormation cycle. Build
+    // the ARN from the stack and the wildcard physical name instead, which
+    // references no resource. `COLON_RESOURCE_NAME` is required: `formatArn`
+    // defaults to the slash form (`function/…`), and Lambda ARNs are colon
+    // separated.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [
+          this.formatArn({
+            service: "lambda",
+            resource: "function",
+            resourceName: `${config.stackName}-ApiFunction*`,
+            arnFormat: cdk.ArnFormat.COLON_RESOURCE_NAME,
+          }),
+        ],
+      }),
+    );
 
     // One catch-all route: /api/* and the SPA share the function, exactly
     // as locally — spa.ts is what splits them. `{proxy+}` is the HTTP
