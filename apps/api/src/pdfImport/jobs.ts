@@ -13,8 +13,10 @@
 import { and, eq, gt, notInArray } from "drizzle-orm";
 import { pdfImports as pdfImportsTable } from "@arcula/db";
 import {
+  MAX_ARTWORK_PHOTOS,
   MINTED_ID_RE,
   artworkSchema,
+  pdfCandidateSchema,
   type PdfImportAnalyzePayload,
   type PdfImportConfirmPayload,
   type PdfImportCreatePayload,
@@ -60,7 +62,10 @@ export async function memberPdfImportFor(
   return { catalogue, job };
 }
 
-const assertNotExpired = (job: PdfImportRow, now: Date): void => {
+export const assertPdfImportNotExpired = (
+  job: PdfImportRow,
+  now: Date,
+): void => {
   if (job.expiresAt.getTime() <= now.getTime()) {
     throw new ApiError(
       "conflict",
@@ -149,7 +154,7 @@ export async function startPdfImportAnalysis(
       "This import has already started or finished analysing",
     );
   }
-  assertNotExpired(job, now);
+  assertPdfImportNotExpired(job, now);
 
   // The quota is claimed before any state changes, so a refusal leaves the
   // job exactly as it was.
@@ -161,6 +166,7 @@ export async function startPdfImportAnalysis(
   }));
   const state = pdfChunkStateSchema.parse({
     transcript: payload.transcript,
+    pageText: payload.pageText,
     scannedPages: payload.scannedPages,
     chunks: plan,
   });
@@ -187,6 +193,11 @@ export async function startPdfImportAnalysis(
 /**
  * The confirm payload as the row stores it: one artwork id per row, minted
  * once, so a worker retry replays the same ids instead of minting new ones.
+ *
+ * The photos are resolved here from the job's candidates: the wire carries
+ * only entry ids, and the stored payload carries the name the `artwork_photos`
+ * row records. Resolving against the candidate set is also the gate that
+ * keeps a forged id — a page render or a review thumbnail — out of promotion.
  */
 export const pdfConfirmPayloadSchema = z
   .object({
@@ -195,6 +206,17 @@ export const pdfConfirmPayloadSchema = z
         .object({
           artworkId: z.string().regex(MINTED_ID_RE, "Invalid artwork id"),
           values: artworkSchema,
+          photos: z
+            .array(
+              z
+                .object({
+                  entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id"),
+                  name: z.string().trim().min(1),
+                })
+                .strict(),
+            )
+            .max(MAX_ARTWORK_PHOTOS)
+            .default([]),
         })
         .strict(),
     ),
@@ -205,9 +227,8 @@ export type PdfConfirmPayload = z.infer<typeof pdfConfirmPayloadSchema>;
 
 /**
  * POST `…/confirm`. Validates every row against the same `artworkSchema` as
- * a save, mints the destination artwork ids, saves the payload and flips the
- * row to `confirming`. Photos are validated by the route's schema but not
- * promoted in this slice.
+ * a save, resolves each assigned candidate's name, mints the destination
+ * artwork ids, saves the payload and flips the row to `confirming`.
  */
 export async function startPdfImportConfirm(
   userId: string,
@@ -220,7 +241,18 @@ export async function startPdfImportConfirm(
   if (job.status !== "ready") {
     throw new ApiError("conflict", "This import is not ready to be confirmed");
   }
-  assertNotExpired(job, now);
+  assertPdfImportNotExpired(job, now);
+
+  const candidates = pdfCandidateSchema.array().safeParse(job.candidates);
+  if (!candidates.success) {
+    throw new ApiError(
+      "internal",
+      "The import's candidate photos are malformed",
+    );
+  }
+  const candidateNames = new Map(
+    candidates.data.map((candidate) => [candidate.entryId, candidate.name]),
+  );
 
   const confirmPayload: PdfConfirmPayload = {
     rows: payload.rows.map((row) => ({
@@ -228,6 +260,17 @@ export async function startPdfImportConfirm(
       // `artworkSchema` ignores the review-only keys (`rowId`, `photos`,
       // `sourcePages`) and defaults the batch status to Published.
       values: artworkSchema.parse(row),
+      photos: row.photos.map((photo) => {
+        const name = candidateNames.get(photo.entryId);
+        if (name === undefined) {
+          throw new ApiError(
+            "validation",
+            "A photo is not a candidate of this import",
+            { fields: { rows: "A photo is not a candidate of this import" } },
+          );
+        }
+        return { entryId: photo.entryId, name };
+      }),
     })),
   };
   const state = pdfConfirmPayloadSchema.parse(confirmPayload);
