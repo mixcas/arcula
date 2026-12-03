@@ -20,6 +20,7 @@ import {
   catalogueCollaborators as collaboratorsTable,
 } from "@arcula/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readArtworkPhotoFor } from "../src/artworkPhotoRead";
 import { closeDb, db } from "../src/db";
 import { dispatchTool } from "../src/mcp/dispatcher";
 import { mcpHandler } from "../src/mcp/server";
@@ -483,7 +484,7 @@ describe("get_artwork_photo", () => {
       getPhoto(owner.userId, {
         catalogueId,
         artworkId: publicWorkId,
-        entryId: "no-such-photo",
+        entryId: "noSuchPhoto",
       }),
     ).rejects.toMatchObject({ code: "not-found" });
   });
@@ -501,6 +502,51 @@ describe("get_artwork_photo", () => {
         artworkId: firstPhotoId,
       }),
     ).rejects.toMatchObject({ code: "not-found" });
+  });
+});
+
+// The core directly, without the dispatcher: the argument bag and the verdict
+// are the same, but this is the seam a non-MCP caller would use, and it proves
+// the tool is only an argument mapper.
+describe("readArtworkPhotoFor", () => {
+  it("answers the owner the first photo's large Variant by default", async () => {
+    const answer = await readArtworkPhotoFor(
+      owner.userId,
+      catalogueId,
+      publicWorkId,
+    );
+    expect(answer.kind).toBe("image");
+    expect(answer.mimeType).toBe("image/webp");
+    expect(textOf(answer.data)).toBe("large-first");
+  });
+
+  it("answers the photo an explicit entry id names, keeping its index", async () => {
+    const answer = await readArtworkPhotoFor(
+      owner.userId,
+      catalogueId,
+      publicWorkId,
+      secondPhotoId,
+    );
+    expect(textOf(answer.data)).toBe("large-second");
+    expect(answer.caption).toContain("Photo 2 of 3");
+  });
+
+  it("refuses a stranger's Draft with the uniform not-found", async () => {
+    await expect(
+      readArtworkPhotoFor(stranger.userId, catalogueId, draftWorkId),
+    ).rejects.toMatchObject({
+      code: "not-found",
+      message: "The artwork does not exist",
+    });
+  });
+
+  it("steps down to medium when the large Variant is absent", async () => {
+    const answer = await readArtworkPhotoFor(
+      owner.userId,
+      catalogueId,
+      fallbackWorkId,
+    );
+    expect(textOf(answer.data)).toBe("medium-fallback");
   });
 });
 

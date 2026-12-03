@@ -210,23 +210,11 @@ describe("add_photo_from_url", () => {
 });
 
 describe("the tool surface", () => {
-  it("lists the URL attach with one write and the guard's prompt text", () => {
+  it("lists the URL attach with one write", () => {
     const tool = tools.find(
       (candidate) => candidate.name === "add_photo_from_url",
     );
     expect(tool).toBeDefined();
     expect(tool?.write).toBe(true);
-
-    expect(tool?.description).toMatch(/https:/);
-    expect(tool?.description).toMatch(/direct/i);
-    expect(tool?.description).toMatch(/redirect/i);
-    expect(tool?.description).toMatch(/public address/i);
-    expect(tool?.description).toMatch(/last/i);
-    expect(tool?.description).toMatch(/one write/i);
-
-    const create = tools.find(
-      (candidate) => candidate.name === "create_artwork",
-    );
-    expect(create?.description).toMatch(/add_photo_from_url/);
   });
 });

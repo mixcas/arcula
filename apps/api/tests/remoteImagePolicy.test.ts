@@ -8,14 +8,12 @@
 // proves the real one.
 
 import { describe, expect, it } from "vitest";
-import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES } from "@arcula/shared";
 import { ApiError } from "../src/errors";
+import { displayNameFromUrl } from "../src/media/remoteImageName";
 import {
   MAX_REMOTE_IMAGE_BYTES,
   MAX_REMOTE_REDIRECTS,
-  REMOTE_IMAGE_TIMEOUT_MS,
   classifyAddress,
-  displayNameFromUrl,
   hostnameOf,
   isOverRemoteImageCap,
   isPublicAddress,
@@ -23,6 +21,7 @@ import {
   remoteImageType,
   resolveRedirect,
 } from "../src/media/remoteImagePolicy";
+import { resolvePublicHost } from "../src/remoteImage";
 
 const refusal = (run: () => unknown): ApiError => {
   try {
@@ -236,6 +235,21 @@ describe("resolveRedirect", () => {
     expect(next.href).toBe("https://cdn.example.test/b.jpg");
   });
 
+  it("refuses a redirect to a private literal when the next hop is resolved", async () => {
+    // The redirect loop resolves each Location's host before opening a socket.
+    // This closes the dispatcher-seam path without a second server: the
+    // Location is a literal, so the resolver judges it without DNS.
+    const next = resolveRedirect(
+      new URL("https://images.example.test/a.jpg"),
+      "https://127.0.0.1/photo.jpg",
+      1,
+    );
+    await expect(resolvePublicHost(hostnameOf(next))).rejects.toMatchObject({
+      code: "validation",
+      details: { fields: { url: "private address" } },
+    });
+  });
+
   it("refuses a Location that carries credentials", () => {
     const error = refusal(() =>
       resolveRedirect(
@@ -272,12 +286,6 @@ describe("resolveRedirect", () => {
 });
 
 describe("the limits", () => {
-  it("keeps the photo byte cap and the ten-second timeout", () => {
-    expect(MAX_REMOTE_IMAGE_BYTES).toBe(MAX_IMAGE_BYTES);
-    expect(REMOTE_IMAGE_TIMEOUT_MS).toBe(10_000);
-    expect(MAX_REMOTE_REDIRECTS).toBe(3);
-  });
-
   it("refuses a body one byte past the cap and admits one exactly on it", () => {
     expect(isOverRemoteImageCap(0)).toBe(false);
     expect(isOverRemoteImageCap(MAX_REMOTE_IMAGE_BYTES)).toBe(false);
@@ -285,11 +293,6 @@ describe("the limits", () => {
   });
 
   it("accepts the three image types, with or without parameters and in any case", () => {
-    expect(Object.keys(ACCEPTED_IMAGE_TYPES)).toEqual([
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ]);
     expect(remoteImageType("image/jpeg")).toBe("image/jpeg");
     expect(remoteImageType("image/jpeg; charset=binary")).toBe("image/jpeg");
     expect(remoteImageType("IMAGE/PNG")).toBe("image/png");

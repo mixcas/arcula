@@ -18,6 +18,9 @@ The decision is to close both gaps with four tools on the existing Connection:
 attach a photo **by reference**, never by value, and read one photo back as an
 image under the same verdict as the work.
 
+This is the agent-photo decision record. The ticket called it "ADR-0018", but
+the 25 MiB upload-ceiling record took that number first, so this one is 0019.
+
 ## Decision
 
 **The bytes never ride a tool call.** The synchronous Lambda's invocation
@@ -51,7 +54,10 @@ fetches through a guarded path that is the only place the API reads an address
 a caller named. The bytes then take the same staged-original → process → append
 pipeline as a reserved upload, so the pixel ceiling, the Variants and the
 sequence writer are not restated. The display name defaults to the URL's last
-path segment and can be overridden. It spends one write.
+path segment and can be overridden. It spends one write. The URL road is
+deliberately not deduplicated: a retried `add_photo_from_url` mints a new
+entry, because the specified retry no-op is the completion's entry-id rule and
+a provenance or content-hash column is out of scope.
 
 **The vision read returns one Variant as an image.** `get_artwork_photo` loads
 the work through the same read module and verdict as `get_artwork`: a Deleted

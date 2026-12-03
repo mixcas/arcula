@@ -102,6 +102,27 @@ export const makeJpeg = async (
     ).data,
   );
 
+/** A uniform PNG: cheap to compress, so its byte count stays under the file
+ *  cap while its decoded pixel count is exactly what the caller asks for. */
+export const makePng = async (
+  width: number,
+  height: number,
+): Promise<Uint8Array<ArrayBuffer>> =>
+  Uint8Array.from(
+    (
+      await sharp({
+        create: {
+          width,
+          height,
+          channels: 3,
+          background: { r: 10, g: 20, b: 30 },
+        },
+      })
+        .png()
+        .toBuffer({ resolveWithObject: true })
+    ).data,
+  );
+
 type Population = "photos" | "documents";
 
 /** The presign answer, as the wire carries it. */

@@ -98,12 +98,13 @@ offset }` and the facets counted over the filtered set. The verdict is
   and a PDF confirmation both need, the sequence writer that promotes, orders
   and deletes entries after commit, and import a batch with its per-row verdict
   and one transaction. They take a user id, not a Context.
-- `artworkMedia.ts` · `photoAppend.ts` · `remoteImage.ts` — the media cores the
-  routes and the agent's photo tools share: reservation (presign), process and
-  discard as functions of a user id; the photo reservation, completion and
-  append with the ten-photo cap and the retry no-op; and the guarded remote
-  fetch plus the URL attach that ends in the same pipeline. None imports a Hono
-  type.
+- `artworkMedia.ts` · `photoAppend.ts` · `artworkPhotoRead.ts` ·
+  `remoteImage.ts` — the media cores the routes and the agent's photo tools
+  share: reservation (presign), process and discard as functions of a user id;
+  the photo reservation, completion and append with the ten-photo cap and the
+  retry no-op; the vision read that picks the first photo or a named entry and
+  the `large` → `medium` → `square_lg` Variant; and the guarded remote fetch
+  plus the URL attach that ends in the same pipeline. None imports a Hono type.
 - `catalogueList.ts` · `catalogueCounts.ts` — the reads the Catalogue tools
   share: the signed-in owned-or-shared list (`catalogueScope.ts` is the filter,
   each row's role and a shared row's owner name) and a Catalogue's live works
@@ -199,7 +200,8 @@ offset }` and the facets counted over the filtered set. The verdict is
   `remoteImagePolicy.ts` (the pure SSRF verdict the guarded fetch asks before
   any connection: scheme, address class in both families, redirect, content
   type and byte-cap rules; the resolver is injected for the local HTTPS
-  fixture).
+  fixture), and `remoteImageName.ts` (the display name a fetched URL gives: its
+  last path segment, or "untitled").
 - `email/provider.ts` — SMTP locally, Resend in production. Sharing adds exactly
   two mails, the invitation and the ownership-transfer notice; a provider
   failure surfaces as `emailSent: false`, never as a failed write.
