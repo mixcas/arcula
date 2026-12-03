@@ -114,6 +114,28 @@ export const pdfCandidateSchema = z
 export type PdfCandidate = z.infer<typeof pdfCandidateSchema>;
 
 /**
+ * One textless page's render, as the browser staged it.
+ *
+ * A scanned page is read for metadata and is **never** a candidate photo: the
+ * worker sends the staged image to the model as vision input, and Review only
+ * lets the member move it into a row by hand. `entryId` names the staged
+ * object (the same id grammar as a candidate's), `page` is its 1-based PDF
+ * page, and `key` is the presigned staging key the worker reads — the browser
+ * cannot make the worker read outside the job's own prefix.
+ */
+export const pdfScanRenderSchema = z
+  .object({
+    entryId: z.string().regex(MINTED_ID_RE, "Invalid entry id"),
+    page: z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES),
+    key: z.string().min(1, "The staged key is required"),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+  })
+  .strict();
+
+export type PdfScanRender = z.infer<typeof pdfScanRenderSchema>;
+
+/**
  * One line of positioned text on a page, in viewport space (origin top-left,
  * y growing down). The linker needs the box, not the words alone: a caption's
  * position is what relates it to a candidate, which records its own placement
@@ -311,6 +333,13 @@ export const pdfImportReadSchema = z
     status: pdfImportStatusSchema,
     chunks: z.array(pdfChunkSchema),
     candidates: z.array(pdfCandidateSchema),
+    /**
+     * The staged renders of the pages read as images. Kept apart from
+     * `candidates` on purpose: a scan is not a candidate photo and does not
+     * count against the 300-photo cap. It is still an addressable staged
+     * entry, which is what lets the member move one into a row by hand.
+     */
+    scans: z.array(pdfScanRenderSchema).default([]),
     result: pdfImportResultSchema.optional(),
     confirmProgress: pdfConfirmProgressSchema.optional(),
     error: z.string().optional(),
@@ -361,9 +390,11 @@ export const pdfImportCreateSchema = z
 export type PdfImportCreatePayload = z.infer<typeof pdfImportCreateSchema>;
 
 /**
- * POST `…/import/pdf/:jobId/analyze`. Only the transcript and the candidate
- * metadata cross the wire; the source PDF never does. The server owns the
- * 20-page windowing, so a client cannot choose a different chunk shape.
+ * POST `…/import/pdf/:jobId/analyze`. Only the transcript, the candidate
+ * metadata and the scanned pages' addresses cross the wire; the source PDF
+ * and the page images never do (the images are presigned PUTs). The server
+ * owns the 20-page windowing, so a client cannot choose a different chunk
+ * shape.
  */
 export const pdfImportAnalyzeSchema = z
   .object({
@@ -384,8 +415,38 @@ export const pdfImportAnalyzeSchema = z
     scannedPages: z
       .array(z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES))
       .optional(),
+    /**
+     * The staged renders of those textless pages, at most one per page of the
+     * document. These are read as vision input for metadata only and never
+     * enter the candidate set, so the 300-photo cap does not count them.
+     */
+    scannedPageRenders: z
+      .array(pdfScanRenderSchema)
+      .max(
+        MAX_PDF_IMPORT_PAGES,
+        `At most ${MAX_PDF_IMPORT_PAGES} scanned pages are read`,
+      )
+      .default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((payload, ctx) => {
+    // A candidate and a scan sharing an entry id would let a page render
+    // overwrite (or be promoted as) a real photo. The id is the key segment,
+    // so the two populations must be disjoint.
+    const candidates = new Set(
+      payload.candidates.map((candidate) => candidate.entryId),
+    );
+    for (const scan of payload.scannedPageRenders) {
+      if (candidates.has(scan.entryId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "A scanned page may not share a candidate's entry id",
+          path: ["scannedPageRenders"],
+        });
+        return;
+      }
+    }
+  });
 
 export type PdfImportAnalyzePayload = z.infer<typeof pdfImportAnalyzeSchema>;
 

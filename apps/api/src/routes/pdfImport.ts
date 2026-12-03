@@ -4,6 +4,7 @@
 //   POST /catalogues/{cid}/import/pdf/{jobId}/presign batch-presign candidate uploads
 //   GET  /catalogues/{cid}/import/pdf/{jobId}         poll status/result/progress
 //   POST /catalogues/{cid}/import/pdf/{jobId}/analyze store transcript, claim quota, dispatch
+//   POST /catalogues/{cid}/import/pdf/{jobId}/retry   re-run failed chunks, no quota
 //   POST /catalogues/{cid}/import/pdf/{jobId}/confirm validate rows, save payload, dispatch
 //
 // Every route is behind the session and then membership of the Catalogue.
@@ -35,6 +36,7 @@ import {
   memberPdfImportFor,
   startPdfImportAnalysis,
   startPdfImportConfirm,
+  startPdfImportRetry,
 } from "../pdfImport/jobs";
 import { presignPdfImportUploads } from "../pdfImport/presign";
 import { serializePdfImport } from "../serialize";
@@ -150,6 +152,25 @@ pdfImportRoutes.post(
     await dispatchPdfImport({
       type: "pdf-import",
       action: "analyze",
+      jobId: job.id,
+    });
+    return c.json(serializePdfImport(job), 202);
+  },
+);
+
+// POST …/retry — re-run only the chunks that failed. It claims no daily
+// allowance: the pages were already paid for when the job was analysed.
+pdfImportRoutes.post(
+  "/catalogues/:catalogueId/import/pdf/:jobId/retry",
+  requireSession,
+  async (c) => {
+    const catalogueId = param(c, "catalogueId");
+    const jobId = param(c, "jobId");
+    await memberPdfImportFor(c.get("user").id, catalogueId, jobId);
+    const job = await startPdfImportRetry(c.get("user").id, catalogueId, jobId);
+    await dispatchPdfImport({
+      type: "pdf-import",
+      action: "retry",
       jobId: job.id,
     });
     return c.json(serializePdfImport(job), 202);

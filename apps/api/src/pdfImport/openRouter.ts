@@ -10,9 +10,18 @@
 // body. It reads no environment: `env.ts` is the one reader, and the worker
 // passes the key here.
 
+/**
+ * One part of a multimodal user message. OpenRouter (and OpenAI's chat
+ * completions) takes an array of parts for vision: text and `image_url`
+ * entries interleaved in order, an image being a data URL.
+ */
+export type CompletionContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface CompletionMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | CompletionContentPart[];
 }
 
 /**
