@@ -294,11 +294,18 @@ export type PdfConfirmProgress = z.infer<typeof pdfConfirmProgressSchema>;
 /**
  * GET `…/import/pdf/:jobId` and the create/analyze/confirm answers. Timestamps
  * are the wire shape; absent optional facts are ABSENT keys, never `null`.
+ *
+ * `uploaderId` is the job's owner — the row's `userId` — and nothing else
+ * about that account. A collaborator reviewing a job needs it to rebuild the
+ * staging key (`staging/{uploaderId}/{catalogueId}/{jobId}/…`) the staged
+ * candidate thumbnails live under; the job itself never carries a name,
+ * address or any other account fact.
  */
 export const pdfImportReadSchema = z
   .object({
     id: z.string(),
     catalogueId: z.string(),
+    uploaderId: z.string(),
     fileName: z.string(),
     pageCount: z.number().int().min(1).max(MAX_PDF_IMPORT_PAGES),
     status: pdfImportStatusSchema,

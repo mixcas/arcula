@@ -39,6 +39,7 @@ const ok = (body: unknown, status = 200): Response =>
 const wireJob = {
   id: "job0000001",
   catalogueId: "c1",
+  uploaderId: "u1",
   fileName: "catalogue.pdf",
   pageCount: 3,
   status: "uploading",
