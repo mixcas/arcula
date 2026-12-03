@@ -52,6 +52,23 @@ export const checkout = (process.env.ARCULA_CHECKOUT ?? "").trim();
 // always have.
 export const noindexFlag = process.env.NOINDEX;
 
+// PDF import's model access. An empty key is a supported local state: the
+// worker stamps the job `failed` with a clear message rather than crashing,
+// and the analyze route still answers. The model is the spec's default when
+// unset.
+export const openRouterApiKey = (process.env.OPENROUTER_API_KEY ?? "").trim();
+export const openRouterModel =
+  (process.env.OPENROUTER_MODEL ?? "").trim() || "openai/gpt-5-nano";
+
+// The Lambda runtime sets both while handling an invocation. Empty/absent is
+// the local Bun dev state, where there is no process boundary to cross and the
+// PDF import worker runs in-process. Read once here so a route or core never
+// touches `process.env` (apps/api/AGENTS.md).
+export const lambdaFunctionName = (
+  process.env.AWS_LAMBDA_FUNCTION_NAME ?? ""
+).trim();
+export const lambdaRegion = (process.env.AWS_REGION ?? "").trim() || undefined;
+
 // Whether cookies the API sets are marked `Secure`. The session cookie's rule
 // and the Access grant's are the same one, kept here rather than written twice:
 // production is https, where a `Secure` cookie is the safe default; local dev

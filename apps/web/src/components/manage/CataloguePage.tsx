@@ -13,6 +13,7 @@ import {
 import {
   IconDotsVertical,
   IconFilePlus,
+  IconFileTypeCsv,
   IconFileTypePdf,
   IconListDetails,
   IconTrash,
@@ -360,11 +361,13 @@ const CataloguePage: React.FC = () => {
           >
             Add artwork
           </Button>
-          {/* The two page-level destinations live behind one trigger so the
-              bar has room for the title, the search and Add artwork on a
-              narrow screen. Neither item carries `q`: those pages do not
-              search, and a filter they cannot show would be a lie. */}
-          <Menu shadow="md" width={180} position="bottom-end">
+          {/* The page-level destinations live behind one trigger so the bar has
+              room for the title, the search and Add artwork on a narrow
+              screen. The import items sit above a divider: they are ways to put
+              works in, while Settings and Deleted are ways to manage the
+              catalogue itself. None of the four carries `q`: those pages do
+              not search, and a filter they cannot show would be a lie. */}
+          <Menu shadow="md" width={220} position="bottom-end">
             <Menu.Target>
               <ActionIcon
                 variant="default"
@@ -375,6 +378,21 @@ const CataloguePage: React.FC = () => {
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
+              <Menu.Item
+                component={Link}
+                to={`/manage/catalogue/${param}/import/csv`}
+                leftSection={<IconFileTypeCsv size={16} />}
+              >
+                Import from CSV
+              </Menu.Item>
+              <Menu.Item
+                component={Link}
+                to={`/manage/catalogue/${param}/import/pdf`}
+                leftSection={<IconFileTypePdf size={16} />}
+              >
+                Import from PDF
+              </Menu.Item>
+              <Menu.Divider />
               <Menu.Item
                 component={Link}
                 to={`/manage/catalogue/${param}/settings`}

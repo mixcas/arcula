@@ -88,11 +88,13 @@ offset }` and the facets counted over the filtered set. The verdict is
   20-write / 20-second window summed from whole-second rows, and five imports
   per UTC hour, both in `account_write_windows`, keyed by the verified subject.
   Reads never call it.
-- `catalogueWrite.ts` · `artworkWrite.ts` · `artworkImport.ts` — the write cores
-  an agent and a route share: create/update a Catalogue with the tier cap,
-  create/update an Artwork's fields, and import a batch with its per-row
-  verdict and one transaction. They take a user id, not a Context;
-  `artworkSave.ts` keeps the route's media sequence.
+- `catalogueWrite.ts` · `artworkWrite.ts` · `artworkRows.ts` ·
+  `artworkImport.ts` — the write cores an agent and a route share: create/update
+  a Catalogue with the tier cap, create/update an Artwork's fields, the row
+  upserts and `artworkSchema`→insert mapping a save and a PDF confirmation both
+  need, and import a batch with its per-row verdict and one transaction. They
+  take a user id, not a Context; `artworkSave.ts` keeps the route's media
+  sequence.
 - `catalogueList.ts` · `catalogueCounts.ts` — the reads the Catalogue tools
   share: the signed-in owned-or-shared list (`catalogueScope.ts` is the filter,
   each row's role and a shared row's owner name) and a Catalogue's live works
@@ -127,6 +129,31 @@ offset }` and the facets counted over the filtered set. The verdict is
 - `connectionList.ts` · `consentQuery.ts` — the account surface's pure halves:
   one row per client collapsed to the newest "last acted", and the signed
   consent query's rebuild and verification plus the `https:`-only client link.
+- `pdfImport/` — the PDF import's cores, each taking a user id and importing no
+  Hono type: `jobs.ts` creates the job (one active per account and Catalogue,
+  seven-day expiry; the create body's name, byte size and page count are the
+  resume identity), saves the transcript and the server-owned 20-page chunk
+  plan before analysis, and mints the destination artwork ids into
+  `confirmPayload` before confirmation; `analyze.ts` owns the chunk window
+  (`20` pages, one-page overlap) and the per-chunk model call with its one
+  repair retry and bounded 429/5xx backoff; `merge.ts` joins a work split
+  across the overlap on normalised `title + artistName` and flags ambiguous
+  `"Untitled"` pairs; `adapt.ts` strips the fields the Catalogue does not
+  record into `skippedFields` and prefills a Portfolio's blank `artistName`;
+  `quota.ts` counts the account's jobs created in the current UTC day;
+  `presign.ts` signs one batch of candidate originals, `square_sm` review
+  thumbnails and scanned-page renders under the job's staging prefix;
+  `link.ts` is the pure deterministic linker (page sets, caption proximity and
+  the 1.5× margin, no candidate assigned twice); `confirm.ts` replays the saved
+  payload into Published works owned by the Catalogue's owner, promotes each
+  kept photo with Sharp into the six WebP variants, writes `artwork_photos` at
+  array order, sweeps the job prefix and stamps `importedAt`, updating
+  `confirmProgress` per row; `worker.ts` orchestrates the analyze, confirm and
+  retry actions and persists the chunk plan after each chunk so the read step's
+  window advances; `dispatch.ts` self-invokes the Lambda
+  asynchronously in a deployment and runs the worker in-process in Bun dev;
+  `openRouter.ts` is the one outbound transport, with `prompt.ts` and
+  `transcript.ts` its pure input.
 - `invitations.ts` — the pure token algebra (`mintInvitationToken`,
   `hashInvitationToken`) and the two questions the routes ask
   of a row: `isInvitationUsable` (pending and not past `expiresAt`) and
@@ -145,15 +172,19 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
   (the verified consent request, the account's Connections and Revoke), `me`,
-  `media` (the object proxy: the Catalogue's verdict, the Selection's photo
-  scope, and documents members-only), `artworkMedia` (the presign and process routes: the
+  `pdfImport` (create, batch presign, read, analyze, retry, confirm: the member
+  job surface that stores the transcript, positioned page text and scanned
+  page renders, claims the daily analysis quota only for a first analysis, and
+  dispatches the worker — a retry re-runs failed chunks without spending a
+  second slot), `media` (the object proxy: the Catalogue's verdict, the Selection's photo scope, and documents members-only), `artworkMedia` (the presign and process routes: the
   browser PUTs the bytes straight to storage under the caller's own staging
   prefix, and process is the point the server validates them —
   [ADR-0012](docs/adr/0012-media-uploads-go-direct-to-storage.md)).
 - `media/` — `keys.ts` (the object-key algebra), `pipeline.ts` (Sharp),
   `populations.ts` (what distinguishes photos from documents: tables, variants
   and key shape; the caps and types are the shared guard's),
-  `variants.ts` (the geometry), `promote.ts`
+  `declaredUpload.ts` (one refusal envelope for the single-artwork and PDF
+  presign declarations), `variants.ts` (the geometry), `promote.ts`
   (staged → final), `stagedName.ts` (the original's filename, the one thing
   that rides a signed header rather than a key or a query).
 - `email/provider.ts` — SMTP locally, Resend in production. Sharing adds exactly
@@ -165,7 +196,7 @@ offset }` and the facets counted over the filtered set. The verdict is
 
 **`packages/shared/src/`** — the contract: `schemas/` (access, artwork,
 artworkImport, artistNames, catalogue, connection, invitation, document, media,
-selection, user),
+pdfImport, selection, user),
 `artworkFields.ts` (the Artwork fields registry: the thirteen togglable keys,
 the two fixed ones, the per-Kind defaults, `resolveArtworkFields`,
 `normaliseArtworkFields` and `disabledArtworkFieldsIn`, the predicate the save
@@ -177,7 +208,8 @@ while enabled — the structured query's whole pure contract (the parse of the r
 parameters, the per-field filter predicate, the total order and the facet
 counts), its caps, the query suffix helper and `normalizeSearchText`,
 which Artist Name suggestions also collapse on), `caps.ts` (file caps + accepted
-types), `brand.ts` (`PRODUCT_NAME`, the accented name every place it stands alone
+types, and the PDF import's 350 MB / 150-page / 300-candidate / 20-analyses
+ceilings), `brand.ts` (`PRODUCT_NAME`, the accented name every place it stands alone
 reads from — the wordmark, the mail sender and the drawn mail wordmark; the
 domain and identifiers stay ASCII), `stagedUpload.ts` (the headers a staged presigned PUT signs — the list
 the media bucket's CORS rule must allow, read by path from `infra/cdk`'s test
@@ -293,6 +325,42 @@ the source Catalogue's resolved options — never a link to the Catalogue.
 not-found for a refused Selection or an uncurated work, and the skin's
 `selection` view with a one-element `artworks` array.
 
+`components/manage/import/pdf/` is the PDF import: `PdfImportPage.tsx` is the
+lazy four-stage stepper (select a PDF, read it, review, import) at
+`/manage/catalogue/{cid}/import/pdf[/{jobId}]`, and `steps/` are its four
+panels. `pdfExtract.worker.ts` is the dedicated module worker, and only it
+dynamically imports `pdfjs-dist`; `pdfPages.ts` is the page loop that reads
+positioned text and painted images together, `transcript.ts` is the pure
+positioned-text fold (top-edge order, `|` column gaps, running-header strip,
+`--- page N ---` markers, a box per line), `pdfPainting.ts` walks the operator
+list for image placements through the transformation matrix, and
+`candidates.ts` is the pure candidate fold (the 160 px floor, content-hash
+dedupe with every occurrence page, the 85% full-page flag, the 300 cap and the
+JPEG/WebP choice) with `candidateEncoder.ts` as its canvas. `pageKind.ts` is
+the 20-character text floor; a page below it is rendered by `scanRender.ts`
+(1600 px long edge, JPEG at 0.82) through `scanRenderer.ts`, staged as a scan
+and never folded into the candidates. `pdfRowModel.ts`
+attaches live validation with the CSV pipeline's own `validateImportRow` while
+keeping a row's `sourcePages` and non-blocking `possibleDuplicate`, and owns the
+photo assignment state: an entry id on at most one row, ten per row, array
+order as display order, with the confirm gate's duplicate and cap facts.
+`photos/` is the review surface — the Photos column (primary thumbnail and
+count), the manage list (reorder, remove, move to another row) and the derived
+unassigned tray showing every unassigned photo and scan, where a scan waits as
+`Page N scan` until the member moves it in by hand. `pageRanges.ts` is the review's page copy
+(consecutive pages compressed into ranges), and `PdfReviewStep.tsx` also owns
+the scanned-page notice and the failed-range banner whose retry re-runs only
+the unread chunks. `PdfActiveJobBanner.tsx` is the bare route's Resume /
+Discard prompt (a create conflict resolves to the same job), `jobPhase.ts` is
+the expiry and status fold, and `pdfReviewState.ts` keeps the member's edits,
+moves, reorders and added rows in a job-scoped `localStorage` draft: the server
+stores the linker's rows, but reassignment is client state, so a reload merges
+the draft over the job read, appends a row a retry added, and drops a photo id
+the candidate/scan catalog no longer holds. Discard clears the draft, and so
+does an `imported` answer. `services/pdfImportService.ts` owns
+create/active/presign/stage/scan-stage/read/analyze/retry/confirm/discard — the
+source PDF itself never crosses the wire.
+
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather
 than clearing it, so a hidden value survives. Availability is one of those
@@ -324,7 +392,7 @@ the Selection feature: `0014_selections` shipped alone, ahead of the code that
 uses them. `pdfImports` is a **PDF import** job — its uploader, target
 Catalogue, lifecycle status, chunk and candidate payloads, merged result,
 confirm payload and progress, expiry and imported stamp — and `0015_pdf_imports`
-shipped alone, ahead of the routes and worker that will read it.
+shipped alone, ahead of the `pdfImport/` routes and worker that read it.
 The Drizzle entity is `catalogues` and the relation property is `catalogueId`,
 but the physical Postgres tables keep their `collections` / `collection_*` names and the
 physical column stays `"collectionId"` — a storage rename is a non-additive

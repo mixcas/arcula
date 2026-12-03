@@ -31,6 +31,7 @@ import {
   type ArtworkUpdatePayload,
 } from "@arcula/shared";
 import { assertArtworkFieldsEnabled } from "./artworkFieldRefusal";
+import { artworkInsertValues } from "./artworkRows";
 import { readArtwork } from "./artworkRead";
 import {
   loadArtworkById,
@@ -75,40 +76,24 @@ export const artworkCreateValues = (
   payload: ArtworkCreateFields,
   now: Date,
   enabled: ArtworkFieldStates,
-): typeof artworksTable.$inferInsert => ({
-  id: artworkId,
-  // The mirror of the catalogue's owner, not the session user: a
-  // collaborator saves work into someone else's catalogue (ADR-0004).
-  userId: catalogue.userId,
-  catalogueId: catalogue.id,
-  title: payload.title,
-  artistName: payload.artistName,
-  serie: payload.serie ?? null,
-  dateOfCreation: payload.dateOfCreation ?? null,
-  medium: payload.medium ?? null,
-  dimensions: payload.dimensions ?? null,
-  editions: payload.editions ?? null,
-  acquisitionDate: payload.acquisitionDate ?? null,
-  acquisitionPrice: payload.acquisitionPrice ?? null,
-  placeOfOrigin: payload.placeOfOrigin ?? null,
-  provenance: payload.provenance ?? null,
-  notes: payload.notes ?? null,
-  condition: payload.condition ?? null,
-  currentValue: payload.currentValue ?? null,
-  status: payload.status,
-  // A new work starts `available` where the Catalogue records a market state;
-  // where it does not, the absence is null. A save that names a state — null
-  // included — keeps it, so an explicit clear survives.
-  availability:
-    payload.availability !== undefined
-      ? payload.availability
-      : enabled.availability
-        ? "available"
-        : null,
-  deletedAt: null,
-  createdAt: now,
-  updatedAt: now,
-});
+): typeof artworksTable.$inferInsert =>
+  artworkInsertValues({
+    catalogue,
+    artworkId,
+    now,
+    // A new work starts `available` where the Catalogue records a market state;
+    // where it does not, the absence is null. A save that names a state — null
+    // included — keeps it, so an explicit clear survives.
+    values: {
+      ...payload,
+      availability:
+        payload.availability !== undefined
+          ? payload.availability
+          : enabled.availability
+            ? "available"
+            : null,
+    },
+  });
 
 /**
  * The `set` an update writes: present sets (or, as null, clears), absent

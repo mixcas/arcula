@@ -158,7 +158,7 @@ const ImportRunStep: React.FC<ImportRunStepProps> = ({
                 // that explains what did not land.
                 <Text key={`${index}-${entry.row}`} size="sm">
                   <Text component="span" fw={600}>
-                    {row?.values.title ?? `Row ${entry.row + 1}`}
+                    {row?.values.title.trim() || `Row ${entry.row + 1}`}
                   </Text>{" "}
                   —{" "}
                   {Object.entries(entry.errors)

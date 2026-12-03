@@ -39,6 +39,12 @@ const CataloguePdfPage = React.lazy(
 const SelectionPdfPage = React.lazy(
   () => import("./components/pdf/SelectionPdfPage"),
 );
+// The PDF importer parses with pdf.js inside its own Web Worker, and the
+// worker module is imported dynamically by the page. Lazily routing the page
+// is the first half of that rule: no other route may import it.
+const PdfImportPage = React.lazy(
+  () => import("./components/manage/import/pdf/PdfImportPage"),
+);
 
 const App: React.FC = () => {
   return (
@@ -204,6 +210,45 @@ const App: React.FC = () => {
             <ProtectedRoute>
               <ManageLayout containerProps={{ fluid: true }}>
                 <CsvImportPage />
+              </ManageLayout>
+            </ProtectedRoute>
+          }
+        />
+        {/* The PDF import is two addresses for one component: the bare path
+            selects a file, and the job path is what a refresh lands on. Both
+            are lazy so pdf.js stays out of the main bundle. */}
+        <Route
+          path="/manage/catalogue/:catalogueId/import/pdf"
+          element={
+            <ProtectedRoute>
+              <ManageLayout containerProps={{ fluid: true }}>
+                <React.Suspense
+                  fallback={
+                    <Center py="xl">
+                      <Loader />
+                    </Center>
+                  }
+                >
+                  <PdfImportPage />
+                </React.Suspense>
+              </ManageLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manage/catalogue/:catalogueId/import/pdf/:jobId"
+          element={
+            <ProtectedRoute>
+              <ManageLayout containerProps={{ fluid: true }}>
+                <React.Suspense
+                  fallback={
+                    <Center py="xl">
+                      <Loader />
+                    </Center>
+                  }
+                >
+                  <PdfImportPage />
+                </React.Suspense>
               </ManageLayout>
             </ProtectedRoute>
           }

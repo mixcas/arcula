@@ -21,15 +21,22 @@
 // the pipeline encodes deterministically onto the spec's target, and
 // tests/pipeline.test.ts asserts recorded == decoded for every key.
 
+import { checkDeclaredUpload } from "@arcula/shared";
 import { ApiError } from "../errors";
-import { copyObject, headObject, listObjects, readObject } from "../storage";
+import {
+  copyObject,
+  headObject,
+  listObjects,
+  putObject,
+  readObject,
+} from "../storage";
 import {
   extensionFor,
   parseMediaKey,
   stagedOriginalPrefix,
   stagedVariantPrefix,
 } from "./keys";
-import { sourceDimensions } from "./pipeline";
+import { generateVariants, orientSource, sourceDimensions } from "./pipeline";
 import { POPULATIONS, type PopulationKind } from "./populations";
 import { variantSize } from "./variants";
 
@@ -59,8 +66,22 @@ export async function promoteEntry(params: {
   /** The account that staged the entry: every staged key's segment. */
   uploaderId: string;
   catalogueId: string;
+  /** The destination artwork: every final key's segment. */
   artworkId: string;
+  /**
+   * The source staging segment, when it is not the destination artwork id.
+   * A PDF-import batch stages its candidates under a job id, so promotion
+   * reads from there while writing the minted artwork's final keys.
+   */
+  stagedArtworkId?: string;
   entryId: string;
+  /**
+   * Regenerate the variants from the staged original instead of copying the
+   * staged variant objects. The batch path stages a review thumbnail under a
+   * real variant key, so copying would promote that thumbnail as the
+   * authoritative variant.
+   */
+  regenerateVariants?: boolean;
 }): Promise<PromotedEntry> {
   const {
     population,
@@ -68,14 +89,17 @@ export async function promoteEntry(params: {
     uploaderId,
     catalogueId,
     artworkId,
+    stagedArtworkId: sourceArtworkId,
     entryId,
+    regenerateVariants = false,
   } = params;
+  const stagedArtworkId = sourceArtworkId ?? artworkId;
   const pop = POPULATIONS[population];
 
   // 1. The staged original: stage writes exactly one, so anything else
   //    means the entry does not exist (any more).
   const originals = await listObjects(
-    stagedOriginalPrefix(uploaderId, catalogueId, artworkId, entryId),
+    stagedOriginalPrefix(uploaderId, catalogueId, stagedArtworkId, entryId),
   );
   if (originals.length !== 1) {
     throw new ApiError(
@@ -114,25 +138,68 @@ export async function promoteEntry(params: {
   // 2. The staged variants (none for a `file` document: process is a
   //    no-op for a PDF).
   const stagedVariantKeys = await listObjects(
-    stagedVariantPrefix(uploaderId, catalogueId, artworkId, entryId),
+    stagedVariantPrefix(uploaderId, catalogueId, stagedArtworkId, entryId),
   );
 
+  // The character-wise prefix reaches sibling entries (entry `abc_d` sits
+  // under the prefix `abc_`); only the parser recovers this entry's own
+  // objects, so a sibling is left for its own promotion.
+  const ownStagedVariantKeys: string[] = [];
+  for (const stagedKey of stagedVariantKeys) {
+    const parsed = parseMediaKey(stagedKey);
+    if (parsed === null || parsed.kind !== "staging") {
+      throw new ApiError(
+        "internal",
+        "Unexpected object in the entry's staging area",
+      );
+    }
+    if (parsed.entryId !== entryId) continue;
+    if (parsed.key === null) {
+      throw new ApiError(
+        "internal",
+        "Unexpected object in the entry's staging area",
+      );
+    }
+    ownStagedVariantKeys.push(stagedKey);
+  }
+
   const variantCopies: { stagedKey: string; object: PromotedObject }[] = [];
+  const regenerated: {
+    object: PromotedObject;
+    buffer: Uint8Array;
+  }[] = [];
   let sourceDims: { width: number; height: number } | null = null;
-  if (isImage) {
+  if (isImage && regenerateVariants) {
+    // The batch path bypasses process, so the stored type and length are the
+    // only authoritative verdict before Sharp decodes the bytes.
+    const verdict = checkDeclaredUpload("photo", contentType, bytes.length);
+    if (verdict !== "allowed") {
+      throw new ApiError(
+        "validation",
+        `The staged entry "${entryId}" is not an admissible photo`,
+      );
+    }
+    const oriented = await orientSource(bytes);
+    sourceDims = { width: oriented.width, height: oriented.height };
+    for (const rendered of await generateVariants(oriented, pop.specs)) {
+      regenerated.push({
+        buffer: rendered.buffer,
+        object: {
+          key: rendered.key,
+          size: rendered.size,
+          contentType: rendered.contentType,
+          width: rendered.width,
+          height: rendered.height,
+        },
+      });
+    }
+  } else if (isImage) {
     sourceDims = await sourceDimensions(bytes);
     const source = sourceDims;
-    for (const stagedKey of stagedVariantKeys) {
-      // The character-wise prefix reaches sibling entries (entry
-      // `abc_d` sits under the prefix `abc_`); only the parser recovers
-      // this entry's own objects.
+    for (const stagedKey of ownStagedVariantKeys) {
       const parsed = parseMediaKey(stagedKey);
-      if (
-        parsed === null ||
-        parsed.kind !== "staging" ||
-        parsed.entryId !== entryId ||
-        parsed.key === null
-      ) {
+      // Validated above; the second parse narrows the type.
+      if (parsed === null || parsed.kind !== "staging" || parsed.key === null) {
         throw new ApiError(
           "internal",
           "Unexpected object in the entry's staging area",
@@ -171,7 +238,7 @@ export async function promoteEntry(params: {
         },
       });
     }
-  } else if (stagedVariantKeys.length > 0) {
+  } else if (ownStagedVariantKeys.length > 0) {
     // A non-image entry has no variants: state the staging cannot hold.
     throw new ApiError(
       "internal",
@@ -179,7 +246,7 @@ export async function promoteEntry(params: {
     );
   }
 
-  // 3. Copy to the final keys. REPLACE: re-saving overwrites the same
+  // 3. Write the final keys. REPLACE: re-saving overwrites the same
   //    objects, which is what makes the promote idempotent.
   const { finalKey } = pop;
   await copyObject(
@@ -194,18 +261,36 @@ export async function promoteEntry(params: {
     ),
     contentType,
   );
-  for (const { stagedKey, object } of variantCopies) {
-    const ext = extensionFor(object.contentType);
-    if (ext === null) {
-      // Unreachable: checked above. The guard keeps a single owner of
-      // "the extension is a pure function of the recorded type".
-      throw new ApiError("internal", "An uncopyable variant content type");
+  if (isImage && regenerateVariants) {
+    for (const { object, buffer } of regenerated) {
+      // A generated buffer only exists in memory, so it cannot be a copy.
+      await putObject(
+        finalKey(
+          namespaceId,
+          catalogueId,
+          artworkId,
+          entryId,
+          object.key,
+          "webp",
+        ),
+        buffer,
+        object.contentType,
+      );
     }
-    await copyObject(
-      stagedKey,
-      finalKey(namespaceId, catalogueId, artworkId, entryId, object.key, ext),
-      object.contentType,
-    );
+  } else {
+    for (const { stagedKey, object } of variantCopies) {
+      const ext = extensionFor(object.contentType);
+      if (ext === null) {
+        // Unreachable: checked above. The guard keeps a single owner of
+        // "the extension is a pure function of the recorded type".
+        throw new ApiError("internal", "An uncopyable variant content type");
+      }
+      await copyObject(
+        stagedKey,
+        finalKey(namespaceId, catalogueId, artworkId, entryId, object.key, ext),
+        object.contentType,
+      );
+    }
   }
 
   return {
@@ -218,7 +303,12 @@ export async function promoteEntry(params: {
       height: sourceDims?.height ?? null,
       kind,
     },
-    variants: variantCopies.map(({ object }) => object),
-    stagedKeys: [originalKey, ...stagedVariantKeys],
+    variants:
+      isImage && regenerateVariants
+        ? regenerated.map(({ object }) => object)
+        : variantCopies.map(({ object }) => object),
+    // Every object the entry occupied under the source prefix — including a
+    // browser-staged preview that was not promoted.
+    stagedKeys: [originalKey, ...ownStagedVariantKeys],
   };
 }

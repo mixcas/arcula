@@ -23,6 +23,11 @@
  */
 import { app } from "./app";
 import { CLIENT_ADDRESS_HEADER } from "./clientAddress";
+import {
+  isPdfImportEvent,
+  runPdfImportJob,
+  type PdfImportEvent,
+} from "./pdfImport/worker";
 
 interface GatewayEvent {
   rawPath: string;
@@ -62,20 +67,34 @@ export function gatewayHeaders(event: GatewayEvent): Headers {
   return headers;
 }
 
-export const handler = async (event: GatewayEvent) => {
-  const method = event.requestContext?.http?.method ?? "GET";
+export const handler = async (event: GatewayEvent | PdfImportEvent) => {
+  // The internal background event has no gateway fields: it must be
+  // recognised before `new URL` and `gatewayHeaders` try to read them. This
+  // guard is deliberately the first statement of the handler.
+  if (isPdfImportEvent(event)) {
+    await runPdfImportJob(event);
+    // An asynchronous invocation ignores the answer; a shape is still owed.
+    return { statusCode: 202, headers: {}, body: "", isBase64Encoded: false };
+  }
+
+  const gatewayEvent: GatewayEvent = event;
+  const method = gatewayEvent.requestContext?.http?.method ?? "GET";
   const url = new URL(
-    `${event.rawPath}${event.rawQueryString ? `?${event.rawQueryString}` : ""}`,
+    `${gatewayEvent.rawPath}${gatewayEvent.rawQueryString ? `?${gatewayEvent.rawQueryString}` : ""}`,
     "http://localhost",
   );
 
-  const headers = gatewayHeaders(event);
+  const headers = gatewayHeaders(gatewayEvent);
 
   let body: BodyInit | undefined;
-  if (method !== "GET" && method !== "HEAD" && event.body !== undefined) {
-    body = event.isBase64Encoded
-      ? new Uint8Array(Buffer.from(event.body, "base64"))
-      : event.body;
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    gatewayEvent.body !== undefined
+  ) {
+    body = gatewayEvent.isBase64Encoded
+      ? new Uint8Array(Buffer.from(gatewayEvent.body, "base64"))
+      : gatewayEvent.body;
   }
 
   const request = new Request(url, { method, headers, body });

@@ -62,7 +62,7 @@ as **Published** works.
 5. As a member importing a born-digital PDF, I want embedded photographs
    extracted automatically (ignoring tiny icons and repeated logos) and linked
    to the matching artwork rows when unambiguous, with the remaining photos
-   organised in a page-filtered tray, so that clean catalogues need minimal
+   organised in an unassigned-photos tray, so that clean catalogues need minimal
    manual matching and crowded grids never guess wrong silently.
 6. As a member importing a PDF with scanned or photographed pages, I want the
    text on those pages read into artwork rows while never having a full-page
@@ -82,8 +82,8 @@ as **Published** works.
    attaching it as an **Artwork document**.
 10. As a member whose 150-page import hit a transient failure on one chunk, I
     want the succeeded pages to land in Review with a banner naming the unread
-    page range(s) and a **Retry failed pages** action that re-runs only those
-    chunks.
+    page range(s) and a **Try failed pages again** action that re-runs only
+    those chunks.
 11. As a member confirming up to 150 artworks and 300 photos, I want Confirm to
     run in the background with live progress (`42 / 150`) and land the selected
     works **Published** with full Sharp **Variants**, without timing out at 29
@@ -124,7 +124,7 @@ pdf_imports
   fileName        text not null             -- original PDF filename, for Resume prompt & header
   pageCount       integer not null          -- 1..150
   status          text not null             -- 'uploading' | 'analyzing' | 'ready' | 'confirming' | 'imported' | 'failed' | 'discarded'
-  chunks          jsonb not null            -- per-chunk input & outcome state ( enables targeted retry )
+  chunks          jsonb not null            -- per-chunk input & outcome state, file size (retry + resume)
   candidates      jsonb not null            -- [{ entryId, name, page, bounds, width, height, fullPage }]
   result          jsonb                     -- merged rows, auto-assignments, skippedFields, warnings
   confirmPayload  jsonb                     -- saved at Confirm so worker retries are idempotent
@@ -223,7 +223,7 @@ image)`).
 - **Chunk status**: each chunk records `pending | succeeded | failed`. If at
   least one chunk succeeds and another still fails after retries, the job still
   transitions to `ready` with `failedPageRanges` populated so the member can
-  review what succeeded or click **Retry failed pages** (which re-queues only
+  review what succeeded or click **Try failed pages again** (which re-queues only
   the failed chunks). Only when _every_ chunk fails does the job land in
   `failed`.
 
@@ -286,6 +286,29 @@ DELETE /api/v1/catalogues/:catalogueId/import/pdf/:jobId              member —
   every `:jobId` route additionally requires `job.userId === callerId` and
   `job.collectionId === catalogueId` (returning `not-found` otherwise so one
   collaborator cannot probe another's staged import).
+- **One unfinished job per member**: `GET …/import/pdf/active` and the
+  `POST …/import/pdf` guard ask the same question through one query — same
+  uploader, same Catalogue, `status NOT IN ('imported','failed','discarded')`
+  and `expiresAt > now` — and answer that job or `null`. An expired row is
+  left terminal-but-expired rather than lazily rewritten: `GET …/:jobId` still
+  answers it so the browser can explain why Resume is unavailable, and
+  `DELETE …/:jobId` clears it.
+- **Resuming an uploading job is local-file identity**: the create body records
+  the file's name and byte size beside its page count in the chunk state, and a
+  re-picked file must match all three. A mismatch keeps the member on the file
+  step with the mismatch named and Discard & start over still available; it
+  never analyses a different PDF into the old job.
+- **The job read names its uploader**: `uploaderId` is the row's `userId`,
+  the only account fact on the wire, so a collaborator's Review can rebuild
+  the staging key (`staging/{uploaderId}/{catalogueId}/{jobId}/…`) for the
+  candidate thumbnails.
+- **Discard is a status, not a row delete**: `DELETE …/:jobId` sets
+  `status = 'discarded'` and then sweeps the job's own prefix, answering
+  `204`. Keeping the row is what makes discard-and-recreate cost a daily
+  analysis slot and lets the seven-day expiry retire it. A job that is
+  `imported`, or `confirming` because a worker owns it, is refused with a
+  conflict; every other state, including an expired one, may be discarded.
+  The sweep is idempotent, so a retried DELETE is safe.
 - **Worker dispatch**: `apps/api/src/lambda.ts` inspects the incoming event
   before `gatewayHeaders`: an internal payload `{ type: "pdf-import", action:
 "analyze" | "confirm", jobId }` dispatches directly to the worker. In
@@ -351,9 +374,13 @@ total`) so a 150-work confirm streams live progress to the polling UI and
     and **Import from PDF** to the existing `⋮` (`Catalogue actions`) menu above
     a `Menu.Divider` before `Settings` and `Deleted`.
 - **Stepper stages** (`PdfImportPage.tsx`):
-  1. **Select PDF** — `.pdf` Dropzone (`maxSize={MAX_PDF_IMPORT_BYTES}`), inline
-     OpenRouter/OpenAI privacy notice + policy link, and an automatic Resume /
-     Discard banner if `GET …/import/pdf/active` returns an unfinished job.
+  1. **Select PDF** — `.pdf` Dropzone (`maxSize={MAX_PDF_IMPORT_BYTES}`), one
+     file at a time, inline OpenRouter/OpenAI privacy notice + policy link, and
+     an automatic Resume / Discard banner if `GET …/import/pdf/active` returns
+     an unfinished job. Choosing a file starts the read immediately; there is
+     no separate Next confirmation. While a job is unfinished, its Resume /
+     Discard banner replaces the dropzone: another PDF cannot replace it. An
+     `uploading` job is the exception and asks for the same file again.
   2. **Read document** — two-phase progress: browser extraction (`Reading page
 18 of 73 · 24 candidate photos`) followed by server chunk analysis
      (`Reading details: pages 40–59 of 73`). Navigating away or refreshing
@@ -363,17 +390,23 @@ total`) so a 150-work confirm streams live progress to the polling UI and
        every _selected_ row must satisfy `artworkSchema`), `skippedFields`
        notice if the PDF carried disabled fields, dropped-candidate count if
        `> 300`, scanned-page notice if any pages had no embedded photos, and
-       **Retry failed pages** if any chunk failed.
+       **Try failed pages again** if any chunk failed.
      - Toolbar: **Add row**, **View source PDF** (opens local object URL modal/tab,
        or prompts a hidden `.pdf` file input to re-attach the local file after a
-       refresh), and a toggle/drawer for the **Unassigned photos tray** with a
-       page-number filter (`All pages`, `Pages with unassigned`, or specific
-       page range).
+       refresh), and a toggle/drawer for the **Unassigned photos tray**. The
+       tray shows every unassigned candidate and scan with its page (no page
+       filter), and its button is filled orange with an alert icon whenever it
+       is non-empty, so a missed photo is not easy to overlook.
      - Paginated `DataTable` (`25` / `50` per page) reusing `EditableCell`,
        `attachIssues` and `isRowImportable`, plus a **Photos** column showing
        assigned thumbnails (badge for count, drag reorder within a row's photo
        popover/drawer so index 0 is primary, remove back to tray, or assign from
        tray — move-only, capped at 10).
+     - Footer: **Confirm N artworks** is always visible and disabled while any
+       selected row is invalid. A red **Fix N rows to continue** button to its left pages
+       to and focuses the first or next invalid cell, so a failure on page 3 of
+       a large import is one click away; it disappears once every selected row
+       is valid.
   4. **Import** — triggers `POST …/confirm`, polls `confirmProgress` (`Importing
 42 of 128 artworks…`), and renders the final summary with a link back to
      the Catalogue.

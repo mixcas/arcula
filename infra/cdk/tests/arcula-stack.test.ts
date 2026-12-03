@@ -125,6 +125,62 @@ describe("the API display name", () => {
   });
 });
 
+describe("the OpenRouter configuration", () => {
+  it("carries the key and the default model on both environments", () => {
+    const dev = functionVariables(
+      stackFor("dev", { OPENROUTER_API_KEY: "dev-key" }),
+    );
+    expect(dev.OPENROUTER_API_KEY).toBe("dev-key");
+    expect(dev.OPENROUTER_MODEL).toBe("openai/gpt-5-nano");
+
+    const prod = functionVariables(
+      stackFor("prod", {
+        OPENROUTER_API_KEY: "prod-key",
+        OPENROUTER_MODEL: "vendor/model",
+      }),
+    );
+    expect(prod.OPENROUTER_API_KEY).toBe("prod-key");
+    expect(prod.OPENROUTER_MODEL).toBe("vendor/model");
+  });
+});
+
+interface PolicyStatement {
+  Action?: string | string[];
+  Resource?: unknown;
+}
+
+interface PolicyResource {
+  Properties?: { PolicyDocument?: { Statement?: PolicyStatement[] } };
+}
+
+describe("the PDF import self-invoke permission", () => {
+  it("scopes lambda:InvokeFunction to a colon-form ARN, without a resource cycle", () => {
+    const policies = Template.fromStack(stackFor("prod")).findResources(
+      "AWS::IAM::Policy",
+    ) as unknown as Record<string, PolicyResource>;
+    const statements = Object.values(policies).flatMap(
+      (policy) => policy.Properties?.PolicyDocument?.Statement ?? [],
+    );
+    const invokes = statements.filter((statement) =>
+      (Array.isArray(statement.Action)
+        ? statement.Action
+        : [statement.Action]
+      ).includes("lambda:InvokeFunction"),
+    );
+    expect(invokes).toHaveLength(1);
+
+    const resource = JSON.stringify(invokes[0].Resource);
+    // Lambda ARNs are colon-separated; formatArn's slash default would emit
+    // `function/…`, which a real invoke does not match.
+    expect(resource).toContain(":function:");
+    expect(resource).not.toContain("function/");
+    // A GetAtt/Ref to the function is the CloudFormation cycle's fingerprint.
+    expect(resource).not.toContain("Fn::GetAtt");
+    expect(resource).not.toContain("ApiFunction.");
+    expect(resource).toContain("Arcula-ApiFunction*");
+  });
+});
+
 describe("the media bucket's browser upload allowance", () => {
   // The bucket's rule and the presign's signed set are one contract with no
   // shared build: `infra/cdk` installs its own dependencies and is not a

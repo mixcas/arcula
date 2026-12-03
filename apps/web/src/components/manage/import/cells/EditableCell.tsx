@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Box, Text, Textarea, TextInput } from "@mantine/core";
 
 interface EditableCellProps {
@@ -6,6 +6,13 @@ interface EditableCellProps {
   value: string;
   /** Multi-line fields (notes) get a textarea. */
   multiline?: boolean;
+  /**
+   * Render the input immediately instead of swapping it in on click. The PDF
+   * review uses this: a table of plain text hides that every cell is editable.
+   */
+  alwaysEditing?: boolean;
+  /** The field's label, used as the input's accessible name. */
+  label?: string;
   /**
    * The live validation message for this cell, e.g. "Artist name is required".
    * `undefined` means the cell is fine. When set, the cell is framed in red
@@ -19,41 +26,95 @@ interface EditableCellProps {
 }
 
 /**
- * Click-to-edit table cell for the review step.
+ * Editable table cell for the review step.
  *
- * Renders a plain, clickable text node by default so the datatable stays
+ * By default it renders a plain, clickable text node so the datatable stays
  * light; clicking swaps in a text input (or textarea for multiline fields)
- * that commits on Enter/blur and cancels on Escape. The draft is local state,
- * so typing never re-renders the parent or the datatable — only a commit
- * bubbles up through `onCommit`.
+ * that commits on Enter/blur and cancels on Escape. `alwaysEditing` renders
+ * the input straight away, which is the PDF review's affordance: the member
+ * should not have to discover that a value is editable.
  *
- * Cells with an `errorMessage` get a red dashed frame, bold red value (an
- * empty value stays the "—" dash but is now impossible to miss inside the
- * frame) and the message text itself, so a failing required field like an
- * empty `artistName` announces itself instead of hiding behind a lone dash.
+ * A null draft means "not editing", so the input always shows the committed
+ * value; while focused, the draft wins. That keeps typing from re-rendering
+ * the parent, lets an external value (a retry, a restored draft) appear when
+ * the field is not focused, and needs no effect to synchronise the two.
+ *
+ * Cells with an `errorMessage` get a red input and the message beneath it, so
+ * a failing required field like an empty `artistName` announces itself
+ * instead of hiding behind a lone dash.
  */
 const EditableCell: React.FC<EditableCellProps> = ({
   value,
   multiline = false,
+  alwaysEditing = false,
+  label,
   errorMessage,
   hint,
   onCommit,
 }) => {
-  const [editing, setEditing] = useState(false);
-  // Local draft while editing; seeded from the committed value only when an
-  // edit starts, so a commit that happens in another cell cannot clobber the
-  // draft being typed here.
-  const [draft, setDraft] = useState("");
+  // null = not editing; the input then shows the committed `value`.
+  const [draft, setDraft] = useState<string | null>(null);
+  const skipCommit = useRef(false);
 
-  if (editing) {
+  if (alwaysEditing) {
+    const commit = (): void => {
+      const next = draft;
+      setDraft(null);
+      if (skipCommit.current) {
+        skipCommit.current = false;
+        return;
+      }
+      if (next !== null && next !== value) onCommit(next);
+    };
+    const onKeyDown = (
+      event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ): void => {
+      if (multiline) {
+        // Cmd/Ctrl+Enter commits a textarea; Enter alone inserts a newline.
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      } else if (event.key === "Enter") {
+        event.currentTarget.blur();
+      }
+      if (event.key === "Escape") {
+        skipCommit.current = true;
+        setDraft(null);
+        event.currentTarget.blur();
+      }
+    };
+
+    const sharedProps = {
+      value: draft ?? value,
+      onChange: (
+        event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+      ) => setDraft(event.currentTarget.value),
+      onFocus: () => setDraft((current) => current ?? value),
+      onBlur: commit,
+      onKeyDown,
+      error: errorMessage || undefined,
+      placeholder: "—",
+      "aria-label": label ?? "Edit value",
+      size: "xs" as const,
+      // Fill the cell: the review table's padding is deliberately tight, and
+      // the reclaimed width belongs to the input rather than the gap.
+      styles: { root: { minWidth: 120, flex: 1 } },
+    };
+
+    return multiline ? (
+      <Textarea {...sharedProps} autosize minRows={2} maxRows={5} />
+    ) : (
+      <TextInput {...sharedProps} />
+    );
+  }
+
+  if (draft !== null) {
     const commit = () => {
-      setEditing(false);
-      onCommit(draft);
+      const next = draft;
+      setDraft(null);
+      onCommit(next);
     };
-    const cancel = () => {
-      setEditing(false);
-      setDraft("");
-    };
+    const cancel = () => setDraft(null);
 
     const sharedProps = {
       value: draft,
@@ -105,10 +166,7 @@ const EditableCell: React.FC<EditableCellProps> = ({
 
   return (
     <Box
-      onClick={() => {
-        setDraft(value);
-        setEditing(true);
-      }}
+      onClick={() => setDraft(value)}
       style={{
         cursor: "text",
         minWidth: 60,

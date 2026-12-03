@@ -19,13 +19,13 @@ import {
   artworkPhotos as artworkPhotosTable,
 } from "@arcula/db";
 import type { StagedEntry } from "@arcula/shared";
+import { upsertVariantRows } from "../artworkRows";
 import type { CatalogueRow } from "../authorize";
-import { db } from "../db";
 import { ApiError } from "../errors";
 import type { Tx } from "../http";
 import { mediaNamespaceOf, parseMediaKey } from "../media/keys";
 import { POPULATIONS, type PopulationKind } from "../media/populations";
-import { promoteEntry, type PromotedObject } from "../media/promote";
+import { promoteEntry } from "../media/promote";
 import { deleteObject, listObjects } from "../storage";
 
 export const tooMany = (field: string, cap: number): ApiError =>
@@ -49,70 +49,9 @@ export function checkUniqueEntryIds(
   }
 }
 
-/**
- * Entry ids are primary keys across the whole table. The row upsert's
- * conflict branch sets only `order`/`name` — not `artworkId` — so reusing
- * an id that belongs to ANOTHER artwork would keep that artwork's row
- * instead of creating one. That is the silent drift this save exists to
- * prevent: refuse it, like the artworkId collision check on create.
- */
-export async function assertEntriesFree(
-  kind: PopulationKind,
-  entryIds: string[],
-): Promise<void> {
-  if (entryIds.length === 0) return;
-  const { population, table } = POPULATIONS[kind];
-  const taken = await db
-    .select({ id: table.id })
-    .from(table)
-    .where(inArray(table.id, entryIds));
-  if (taken.length > 0) {
-    throw new ApiError(
-      "validation",
-      `The entry id "${taken[0].id}" is already in use`,
-      { fields: { [population]: "An entry id is already in use" } },
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Save helpers
 // ---------------------------------------------------------------------------
-
-/** Upsert one variant row: (parentId, key) is the primary key, which is
- *  exactly what makes a re-save of the same entry a no-op on the rows. */
-async function upsertVariantRows(
-  tx: Tx,
-  parentKind: "photo" | "document",
-  parentId: string,
-  objects: PromotedObject[],
-): Promise<void> {
-  for (const object of objects) {
-    await tx
-      .insert(artworkPhotoVariantsTable)
-      .values({
-        parentKind,
-        parentId,
-        key: object.key,
-        width: object.width,
-        height: object.height,
-        size: object.size,
-        contentType: object.contentType,
-      })
-      .onConflictDoUpdate({
-        target: [
-          artworkPhotoVariantsTable.parentId,
-          artworkPhotoVariantsTable.key,
-        ],
-        set: {
-          width: object.width,
-          height: object.height,
-          size: object.size,
-          contentType: object.contentType,
-        },
-      });
-  }
-}
 
 /**
  * Far above any live order (the sequence is capped well below it). Parked
