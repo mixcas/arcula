@@ -32,7 +32,11 @@ import {
   MAX_IMAGE_BYTES,
   STAGED_PUT_SIGNED_HEADERS,
 } from "@arcula/shared";
-import { listObjects, putObject } from "../src/storage";
+import {
+  listObjects,
+  PRESIGNED_PUT_TTL_SECONDS,
+  putObject,
+} from "../src/storage";
 import { API, freshUser, json } from "./helpers/api";
 import {
   discardEntry,
@@ -94,8 +98,14 @@ describe("POST …/photos/stage", () => {
     expect(originalKeyOf(target.url)).toBe(
       stagingOriginalKey(owner.userId, cid, aid, "photo1", "jpg"),
     );
-    // The expiry is an instant in the future, not the lifetime.
-    expect(new Date(target.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    // The expiry is an instant derived from the lifetime the URL was signed
+    // with, not a second number: a client can tell a stale target from a live
+    // one. The window comes from the constant, so this tracks it; the margin
+    // absorbs the time the request itself took.
+    const lifetimeMs = PRESIGNED_PUT_TTL_SECONDS * 1000;
+    const remainingMs = new Date(target.expiresAt).getTime() - Date.now();
+    expect(remainingMs).toBeGreaterThan(lifetimeMs - 60_000);
+    expect(remainingMs).toBeLessThanOrEqual(lifetimeMs);
 
     // The signed set is the contract the bucket's CORS rule must allow: a
     // header the URL signs but the preflight refuses fails the browser's PUT
