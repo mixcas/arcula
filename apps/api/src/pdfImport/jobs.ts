@@ -175,9 +175,11 @@ export async function startPdfImportAnalysis(
   catalogueId: string,
   jobId: string,
   payload: PdfImportAnalyzePayload,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   if (job.status !== "uploading") {
     throw new ApiError(
       "conflict",
@@ -236,9 +238,11 @@ export async function startPdfImportRetry(
   userId: string,
   catalogueId: string,
   jobId: string,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   assertPdfImportNotExpired(job, now);
   if (job.status !== "ready") {
     throw new ApiError("conflict", "This import is not ready to be retried");
@@ -317,9 +321,11 @@ export async function startPdfImportConfirm(
   catalogueId: string,
   jobId: string,
   payload: PdfImportConfirmPayload,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportRow> {
-  const { job } = await memberPdfImportFor(userId, catalogueId, jobId);
+  const { job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   if (job.status !== "ready") {
     throw new ApiError("conflict", "This import is not ready to be confirmed");
   }

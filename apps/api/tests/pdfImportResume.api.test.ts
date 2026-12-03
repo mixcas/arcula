@@ -365,6 +365,30 @@ describe("discarding a PDF import", () => {
       expect((await err(refused)).code).toBe("not-found");
     }
 
+    // Ownership is asked before the body is parsed: a malformed body must not
+    // turn another member's job into a 400 that confirms the job exists.
+    for (const { path, body } of [
+      {
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/analyze`,
+        body: {},
+      },
+      {
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/presign`,
+        body: {},
+      },
+      {
+        path: `/api/v1/catalogues/${catalogueId}/import/pdf/${job.id}/confirm`,
+        body: { rows: [] },
+      },
+    ]) {
+      const refused = await req("POST", path, {
+        cookies: collaborator.cookies,
+        body,
+      });
+      expect(refused.status).toBe(404);
+      expect((await err(refused)).code).toBe("not-found");
+    }
+
     const collabDiscard = await discard(collaborator, catalogueId, job.id);
     expect(collabDiscard.status).toBe(404);
     expect((await err(collabDiscard)).code).toBe("not-found");

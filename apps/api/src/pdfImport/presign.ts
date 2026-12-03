@@ -27,7 +27,11 @@ import {
 } from "../media/keys";
 import { encodeStagedName } from "../media/stagedName";
 import { PRESIGNED_PUT_TTL_SECONDS, presignPut } from "../storage";
-import { assertPdfImportNotExpired, memberPdfImportFor } from "./jobs";
+import {
+  assertPdfImportNotExpired,
+  memberPdfImportFor,
+  type MemberPdfImport,
+} from "./jobs";
 
 /**
  * POST `…/import/pdf/:jobId/presign`.
@@ -41,13 +45,13 @@ export async function presignPdfImportUploads(
   catalogueId: string,
   jobId: string,
   payload: PdfImportPresignPayload,
+  loaded?: MemberPdfImport,
   now: Date = new Date(),
 ): Promise<PdfImportPresignResponse> {
-  const { catalogue, job } = await memberPdfImportFor(
-    userId,
-    catalogueId,
-    jobId,
-  );
+  // The route has already asked the ownership question before it parsed the
+  // body; a direct caller still gets the same verdict through the wrapper.
+  const { catalogue, job } =
+    loaded ?? (await memberPdfImportFor(userId, catalogueId, jobId));
   assertPdfImportNotExpired(job, now);
   if (job.status !== "uploading") {
     throw new ApiError(
