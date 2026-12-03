@@ -96,7 +96,7 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
           aria-label="Starting the import"
         />
         <Text size="sm" c="dimmed">
-          Sending the document’s text, not the PDF.
+          Sending the document’s text and page images, not the PDF.
         </Text>
       </Card>
     );
@@ -113,8 +113,8 @@ const PdfReadStep: React.FC<PdfReadStepProps> = ({
         </Text>
         <Progress value={50} animated mb="sm" aria-label="Sending photos" />
         <Text size="sm" c="dimmed">
-          The text is already sent. The photos follow to this import’s own
-          staging area.
+          The text and page images are already sent. The photos follow to this
+          import’s own staging area.
         </Text>
       </Card>
     );

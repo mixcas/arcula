@@ -93,12 +93,13 @@ describe("merging a saved review over the server's rows", () => {
 });
 
 describe("the job-scoped review draft", () => {
-  it("round-trips the rows under a catalogue- and job-scoped versioned key", () => {
-    writeReviewState("c1", "job1", [study]);
+  it("round-trips rows and selection under a catalogue- and job-scoped versioned key", () => {
+    const draft = { rows: [study], selectedRowIds: ["row-0"] };
+    writeReviewState("c1", "job1", draft);
 
     expect(localStorage.getItem(reviewStateKey("c1", "job1"))).not.toBeNull();
     expect(reviewStateKey("c1", "job2")).not.toBe(reviewStateKey("c1", "job1"));
-    expect(readReviewState("c1", "job1")).toEqual([study]);
+    expect(readReviewState("c1", "job1")).toEqual(draft);
     expect(readReviewState("c1", "job2")).toBeNull();
   });
 
@@ -112,19 +113,28 @@ describe("the job-scoped review draft", () => {
   it("discards a row shape from another version", () => {
     localStorage.setItem(
       reviewStateKey("c1", "job1"),
-      JSON.stringify([{ rowId: "row-0", values: { title: 7 } }]),
+      JSON.stringify({
+        rows: [{ rowId: "row-0", values: { title: 7 } }],
+        selectedRowIds: [],
+      }),
     );
 
     expect(readReviewState("c1", "job1")).toBeNull();
   });
 
   it("clears only the job it was told to clear", () => {
-    writeReviewState("c1", "job1", [study]);
-    writeReviewState("c1", "job2", [blue]);
+    writeReviewState("c1", "job1", {
+      rows: [study],
+      selectedRowIds: ["row-0"],
+    });
+    writeReviewState("c1", "job2", { rows: [blue], selectedRowIds: ["row-1"] });
 
     clearReviewState("c1", "job1");
 
     expect(readReviewState("c1", "job1")).toBeNull();
-    expect(readReviewState("c1", "job2")).toEqual([blue]);
+    expect(readReviewState("c1", "job2")).toEqual({
+      rows: [blue],
+      selectedRowIds: ["row-1"],
+    });
   });
 });

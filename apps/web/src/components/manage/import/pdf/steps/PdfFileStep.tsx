@@ -19,7 +19,7 @@ interface PdfFileStepProps {
  * 350 MB before the file is read at all; the 150-page ceiling is judged in the
  * read step as soon as the page count exists, still before a job is created.
  * The notice beside the dropzone is the one place the product says that the
- * document's text goes to OpenAI through OpenRouter.
+ * document's text and page images go to OpenAI through OpenRouter.
  */
 const PdfFileStep: React.FC<PdfFileStepProps> = ({
   fileName,
@@ -66,8 +66,8 @@ const PdfFileStep: React.FC<PdfFileStepProps> = ({
     ) : null}
 
     <Text size="sm" c="dimmed" mt="md">
-      The document’s text is sent to OpenAI through OpenRouter to read the
-      artwork details.{" "}
+      The document’s text and page images are sent to OpenAI through OpenRouter
+      to read the artwork details.{" "}
       <Anchor
         href="https://openai.com/policies/privacy-policy/"
         target="_blank"

@@ -7,7 +7,7 @@ import React, {
 } from "react";
 import { Alert, Button, Group, Loader, Stepper, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   MINTED_ID_RE,
   enabledImportFields,
@@ -108,7 +108,14 @@ const PdfImportPage: React.FC = () => {
   const [candidatePreviews, setCandidatePreviews] = useState<
     Record<string, string>
   >({});
-  const [droppedCandidateCount, setDroppedCandidateCount] = useState(0);
+  /**
+   * `null` until the browser extraction (this tab) or the job read names a
+   * count. The extraction's value wins for immediate display; only a reload
+   * with no extraction this session takes the job's persisted count.
+   */
+  const [droppedCandidateCount, setDroppedCandidateCount] = useState<
+    number | null
+  >(null);
 
   // Step 3 — the editable rows.
   const [rows, setRows] = useState<PdfImportRow[]>([]);
@@ -219,18 +226,44 @@ const PdfImportPage: React.FC = () => {
     (loaded: PdfImportRead) => {
       if (!loaded.result) return;
       // The server holds the linker's rows and assignments; this browser's
-      // draft holds the member's edits and moves. Merge before the table
-      // renders so a reload never flashes the server's arrangement first.
+      // draft holds the member's edits, moves and selection. Merge before the
+      // table renders so a reload never flashes the server's arrangement first.
       const saved = readReviewState(catalogueId, loaded.id);
       const photoIds = new Set([
         ...loaded.candidates.map((candidate) => candidate.entryId),
         ...loaded.scans.map((scan) => scan.entryId),
       ]);
-      const merged = mergeReviewRows(loaded.result.rows, saved ?? [], photoIds);
+      const merged = mergeReviewRows(
+        loaded.result.rows,
+        saved?.rows ?? [],
+        photoIds,
+      );
+      const present = new Set(merged.map((row) => row.rowId));
+      const alreadyHydrated = hydratedJobRef.current === loaded.id;
       hydratedJobRef.current = loaded.id;
       setRows(merged);
-      setSelectedRowIds(new Set(merged.map((row) => row.rowId)));
+      // A saved draft restores exactly the member's ticks; only a first visit
+      // (no draft) starts with every row selected. A retry in this same
+      // session appends rows, so those join the selection rather than
+      // silently staying out of Confirm.
+      setSelectedRowIds((previous) => {
+        if (saved !== null && !alreadyHydrated) {
+          return new Set(saved.selectedRowIds.filter((id) => present.has(id)));
+        }
+        const next = new Set([...previous].filter((id) => present.has(id)));
+        for (const row of merged) {
+          if (!alreadyHydrated || !previous.has(row.rowId)) {
+            next.add(row.rowId);
+          }
+        }
+        return next;
+      });
       setSkippedFields(loaded.result.skippedFields);
+      // The session value is already on screen; the reloaded job is the one
+      // that keeps the dropped-candidate notice across a refresh.
+      setDroppedCandidateCount(
+        (current) => current ?? loaded.droppedCandidateCount,
+      );
       // An imported job's draft has served its purpose; a tab closed before
       // Confirm's answer must not leave a stale table for a finished job.
       if (loaded.status === "imported")
@@ -244,8 +277,11 @@ const PdfImportPage: React.FC = () => {
   useEffect(() => {
     if (job === null || hydratedJobRef.current !== job.id) return;
     if (job.status !== "ready" && job.status !== "analyzing") return;
-    writeReviewState(catalogueId, job.id, rows);
-  }, [rows, job, catalogueId]);
+    writeReviewState(catalogueId, job.id, {
+      rows,
+      selectedRowIds: [...selectedRowIds],
+    });
+  }, [rows, selectedRowIds, job, catalogueId]);
 
   // Only fetch a job the address names and this page does not already hold.
   // The create handler sets `job` and rewrites the address in the same turn,
@@ -361,7 +397,7 @@ const PdfImportPage: React.FC = () => {
             if (retrying) {
               setRetrying(false);
               setRetryError(
-                "The pages could not be retried. The reviewed rows are unchanged — try again.",
+                "Could not read the failed pages again. The reviewed rows are unchanged — try again.",
               );
               return;
             }
@@ -377,7 +413,7 @@ const PdfImportPage: React.FC = () => {
           if (retrying) {
             setRetrying(false);
             setRetryError(
-              "Could not read the retry's progress. The reviewed rows are unchanged — reopen this import to check.",
+              "Could not read the progress. The reviewed rows are unchanged — reopen this import to check.",
             );
             return;
           }
@@ -428,13 +464,21 @@ const PdfImportPage: React.FC = () => {
 
         let created: PdfImportRead;
         if (resume !== null) {
-          // The uploading job was created before the PDF was even staged. The
-          // page count is the only fact that can identify the same document
-          // again, so a different PDF is refused rather than analysed into
-          // the old job (whose rows would describe another file).
-          if (extracted.pageCount !== resume.pageCount) {
+          // The uploading job was created before the PDF was even staged, so
+          // the local file is the only identity it can resume with: name, byte
+          // size and page count must all agree. A different PDF is refused
+          // rather than analysed into the old job (whose rows describe
+          // another file).
+          const sameName = chosen.name === resume.fileName;
+          const sameSize = chosen.size === resume.fileSize;
+          const samePageCount = extracted.pageCount === resume.pageCount;
+          if (!sameName || !sameSize || !samePageCount) {
             setFileError(
-              `This PDF has ${extracted.pageCount} pages, but the import was started with ${resume.pageCount}. Choose the same PDF, or discard this import and start over.`,
+              !sameName
+                ? `This file is “${chosen.name}”, but the import was started with “${resume.fileName}”. Choose the same PDF, or discard this import and start over.`
+                : !sameSize
+                  ? `This file is ${chosen.size} bytes, but the import was started with ${resume.fileSize} bytes. Choose the same PDF, or discard this import and start over.`
+                  : `This PDF has ${extracted.pageCount} pages, but the import was started with ${resume.pageCount}. Choose the same PDF, or discard this import and start over.`,
             );
             setReadPhase("extracting");
             readStartedRef.current = false;
@@ -448,6 +492,7 @@ const PdfImportPage: React.FC = () => {
           setReadPhase("creating");
           created = await pdfImportService.create(catalogueId, {
             fileName: chosen.name,
+            fileSize: chosen.size,
             pageCount: extracted.pageCount,
           });
           setDiscardedJobId(null);
@@ -495,6 +540,7 @@ const PdfImportPage: React.FC = () => {
             pageText: extracted.pageText,
             scannedPages: extracted.scannedPages,
             scannedPageRenders,
+            droppedCandidateCount: extracted.droppedCandidateCount,
           },
         );
         setJob(analyzed);
@@ -546,7 +592,7 @@ const PdfImportPage: React.FC = () => {
     setReadPhase("extracting");
     setExtraction(null);
     setCandidatePreviews({});
-    setDroppedCandidateCount(0);
+    setDroppedCandidateCount(null);
     setRetrying(false);
     setRetryError(null);
     hydratedJobRef.current = null;
@@ -692,7 +738,7 @@ const PdfImportPage: React.FC = () => {
       console.error("PDF import retry failed:", error);
       setRetrying(false);
       setRetryError(
-        "The pages could not be retried. The reviewed rows are unchanged — try again.",
+        "Could not read the failed pages again. The reviewed rows are unchanged — try again.",
       );
     }
   }, [job, retrying, catalogueId, applyRows]);
@@ -731,7 +777,7 @@ const PdfImportPage: React.FC = () => {
     setReadPhase("extracting");
     setExtraction(null);
     setCandidatePreviews({});
-    setDroppedCandidateCount(0);
+    setDroppedCandidateCount(null);
     setRetrying(false);
     setRetryError(null);
     setActiveJob(null);
@@ -827,8 +873,23 @@ const PdfImportPage: React.FC = () => {
   }
   if (notFound) {
     return (
-      <Alert color="red" title="Import not found">
-        This import does not exist, or it belongs to someone else.
+      <Alert color="red" title="Could not open this import">
+        <Text size="sm">
+          This import does not exist, or it belongs to someone else. Nothing was
+          imported — return to the catalogue to start again.
+        </Text>
+        <Button
+          component={Link}
+          to={
+            loadedName === null
+              ? `/manage/catalogue/${param ?? ""}`
+              : `/manage/catalogue/${catalogueSlug(loadedName, catalogueId)}`
+          }
+          variant="default"
+          mt="sm"
+        >
+          Back to catalogue
+        </Button>
       </Alert>
     );
   }
@@ -953,7 +1014,7 @@ const PdfImportPage: React.FC = () => {
             onRetryFailedPages={() => void handleRetryFailedPages()}
             retrying={retrying}
             retryError={retryError}
-            droppedCandidateCount={droppedCandidateCount}
+            droppedCandidateCount={droppedCandidateCount ?? 0}
             expired={expired}
             hasSourceFile={file !== null}
             onViewSource={viewSource}

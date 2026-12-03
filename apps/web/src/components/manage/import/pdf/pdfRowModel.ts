@@ -34,19 +34,6 @@ export interface PdfReviewRow extends PdfImportRow {
 export const photosOf = (row: { photos?: readonly string[] }): string[] =>
   row.photos === undefined ? [] : [...row.photos];
 
-/**
- * The tray: every extracted candidate no row holds, in the linker's rank
- * order. Each candidate keeps its page, so the tray's page filter can work
- * without a second lookup.
- */
-export const unassignedCandidates = (
-  candidates: readonly PdfCandidate[],
-  rows: readonly PdfImportRow[],
-): PdfCandidate[] => {
-  const assigned = new Set(rows.flatMap((row) => photosOf(row)));
-  return candidates.filter((candidate) => !assigned.has(candidate.entryId));
-};
-
 export type PdfPhotoMoveStatus =
   "moved" | "reordered" | "removed" | "full" | "missing";
 
