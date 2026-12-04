@@ -1,11 +1,12 @@
 /**
- * Plan the one-off production rename of legacy Catalogue and Artwork ids.
+ * Plan and apply the one-off production rename of legacy Catalogue and Artwork
+ * ids.
  *
  * Legacy ids are the 32-lowercase-hex primary keys minted before the short-id
  * mint existed. The rename derives each new id from the old one — its first
- * ten characters — so no old-to-new mapping table is stored. This module owns
- * the dry run only: `planLegacyRename` is pure and makes no database or storage
- * call, and `main` reads the rows, prints the plan, and writes nothing.
+ * ten characters — so no old-to-new mapping table is stored. `planLegacyRename`
+ * is pure and makes no database or storage call; `main` reads the rows, and
+ * `--apply` copies media, then swaps the ids in one short transaction.
  *
  * The planner is deliberately separate from the CLI. `bun run test:scripts`
  * imports it without services or environment, so anything that reads
@@ -15,10 +16,12 @@
  * Run:
  *
  *   bun scripts/legacy-id-migration.ts --dry-run
+ *   bun scripts/legacy-id-migration.ts --apply --backup <path>
  *
- * `--apply` and `--cleanup` are later tickets; this file reserves their names
- * in the usage text but does not implement them.
+ * `--cleanup` is a later ticket; this file reserves its name in the usage text
+ * but does not implement it.
  */
+import { statSync } from "node:fs";
 import {
   ID_LENGTH,
   MINTED_ID_SHAPE_RE,
@@ -400,16 +403,517 @@ export function planLegacyRename(input: LegacyRenameInput): LegacyRenameResult {
   };
 }
 
-const USAGE = `Usage: bun scripts/legacy-id-migration.ts --dry-run
+/** The head facts a copy check compares: size and recorded content type. */
+export type ObjectHeadFacts = {
+  contentLength: number | null;
+  contentType: string | null;
+};
 
-Print the legacy Catalogue and Artwork id rename plan without changing any
-database row or storage object.
+/** The facts an object head answers, narrowed to what the copy check needs. */
+export function headFacts(head: {
+  ContentLength?: number;
+  ContentType?: string;
+}): ObjectHeadFacts {
+  return {
+    contentLength: head.ContentLength ?? null,
+    contentType: head.ContentType ?? null,
+  };
+}
+
+/**
+ * Decide whether a copied object matches its source.
+ *
+ * Size and content type are the two facts the operator can verify without
+ * fetching the bytes; a mismatch means the copy did not carry the source's
+ * record and the rename must abort before any database write.
+ */
+export function copyVerificationRefusal(
+  source: ObjectHeadFacts,
+  destination: ObjectHeadFacts,
+): string | null {
+  if (destination.contentLength !== source.contentLength) {
+    return (
+      `copied size ${destination.contentLength ?? "missing"} does not match ` +
+      `source size ${source.contentLength ?? "missing"}`
+    );
+  }
+  if (destination.contentType !== source.contentType) {
+    return (
+      `copied content type "${destination.contentType}" does not match ` +
+      `source content type "${source.contentType}"`
+    );
+  }
+  return null;
+}
+
+/**
+ * Refuse an apply without a database backup behind it.
+ *
+ * The path is a plain fact the operator supplies; this checks it exists and is
+ * non-empty, because an empty file is not a backup and the apply is not
+ * recoverable without one.
+ */
+export function backupRefusal(path: string): string | null {
+  let stat;
+  try {
+    stat = statSync(path);
+  } catch {
+    return `backup path "${path}" does not exist`;
+  }
+  if (!stat.isFile()) return `backup path "${path}" is not a file`;
+  if (stat.size === 0) return `backup path "${path}" is empty`;
+  return null;
+}
+
+/** One fact a post-apply check can refuse on. */
+export type PostApplyFacts = {
+  /** Parent ids that still match the legacy 32-lowercase-hex shape. */
+  remainingLegacyIds: { table: string; id: string }[];
+  /** Renamed ids that the post-apply read could not find. */
+  missingNewIds: { table: string; id: string }[];
+  /** Old ids that are still primary keys after the swap. */
+  remainingOldIds: { table: string; id: string }[];
+  /** Reference rows whose parent no longer exists. */
+  staleReferences: { table: string; column: string; id: string }[];
+  /** Copied media keys that are not present. */
+  missingMediaKeys: string[];
+  /** Copied media keys whose size differs from the source's. */
+  mismatchedMedia: {
+    key: string;
+    expectedSize: number | null;
+    actualSize: number | null;
+  }[];
+  /** Old media keys that did not survive the apply. */
+  missingRetainedMediaKeys: string[];
+};
+
+/**
+ * Turn post-apply facts into the operator's failure list.
+ *
+ * Pure: the caller gathers the facts from the database and storage, and this
+ * decides what makes the run unsuccessful. Every problem is reported, so one
+ * re-run shows the whole state rather than the first symptom.
+ */
+export function postApplyRefusals(facts: PostApplyFacts): string[] {
+  const refusals: string[] = [];
+
+  for (const { table, id } of facts.remainingLegacyIds) {
+    refusals.push(`${table}: legacy id "${id}" is still present`);
+  }
+  for (const { table, id } of facts.missingNewIds) {
+    refusals.push(`${table}: renamed id "${id}" is missing`);
+  }
+  for (const { table, id } of facts.remainingOldIds) {
+    refusals.push(`${table}: old id "${id}" is still present`);
+  }
+  for (const { table, column, id } of facts.staleReferences) {
+    refusals.push(
+      `${table}.${column}: "${id}" does not name an existing parent`,
+    );
+  }
+  for (const key of facts.missingMediaKeys) {
+    refusals.push(`media: copied object "${key}" is missing`);
+  }
+  for (const { key, expectedSize, actualSize } of facts.mismatchedMedia) {
+    refusals.push(
+      `media: copied object "${key}" is ${actualSize} bytes, expected ` +
+        `${expectedSize}`,
+    );
+  }
+  for (const key of facts.missingRetainedMediaKeys) {
+    refusals.push(`media: retained old object "${key}" is missing`);
+  }
+
+  return refusals;
+}
+
+/** The tables whose `"collectionId"` column names a Catalogue. */
+const CATALOGUE_REFERENCE_TABLES = [
+  "artworks",
+  "collection_collaborators",
+  "collection_invitations",
+  "collection_access_grants",
+  "collection_unlock_attempts",
+  "selections",
+  "pdf_imports",
+] as const;
+
+/** The tables whose `"artworkId"` column names an Artwork. */
+const ARTWORK_REFERENCE_TABLES = [
+  "artwork_photos",
+  "artwork_documents",
+  "selection_works",
+] as const;
+
+/** Whether two plans map the same old ids to the same new ids. */
+function samePairSet(
+  left: LegacyRenamePair[],
+  right: LegacyRenamePair[],
+): boolean {
+  const leftMap = new Map(left.map((pair) => [pair.oldId, pair.newId]));
+  const rightMap = new Map(right.map((pair) => [pair.oldId, pair.newId]));
+  if (leftMap.size !== rightMap.size) return false;
+  for (const [oldId, newId] of leftMap) {
+    if (rightMap.get(oldId) !== newId) return false;
+  }
+  return true;
+}
+
+/** The exit-1 report for an apply that refused or aborted. */
+class ApplyRefusal extends Error {
+  constructor(readonly refusals: string[]) {
+    super(refusals.join("\n"));
+    this.name = "ApplyRefusal";
+  }
+}
+
+type Database = (typeof import("../apps/api/src/db"))["db"];
+type Sql = (typeof import("../apps/api/src/db"))["sql"];
+type TableModule = typeof import("@arcula/db");
+type StorageModule = typeof import("../apps/api/src/storage");
+
+type ApplyDeps = {
+  db: Database;
+  sql: Sql;
+  tables: TableModule;
+  storage: StorageModule;
+  gatherInput: () => Promise<LegacyRenameInput>;
+};
+
+/**
+ * Copy every final media object to its new key, verify the copies, and only
+ * then rename the parent ids and every reference in one short transaction.
+ *
+ * Every refusal leaves the old rows, old references and old objects untouched.
+ * New copies may remain when a later step aborts; that is harmless because the
+ * old keys are what the unmigrated rows still name, and cleanup removes the
+ * retained objects after the backup window.
+ */
+async function runApply(deps: ApplyDeps): Promise<void> {
+  const initial = planLegacyRename(await deps.gatherInput());
+  if (!initial.ok) throw new ApplyRefusal(initial.refusals);
+
+  let plan = initial.plan;
+  const copiedFacts = new Map<string, ObjectHeadFacts>();
+  let copiedCount = 0;
+
+  const tryHead = async (key: string) => {
+    try {
+      return await deps.storage.headObject(key);
+    } catch (error) {
+      if (deps.storage.isObjectMissing(error)) return null;
+      throw error;
+    }
+  };
+
+  // Copy and verify, then re-read the whole input and plan again. A new active
+  // import or staged upload can appear while the copies run; the second plan
+  // sees it and refuses. Two consecutive plans that agree on the id maps and
+  // add no move mean the copy set is complete; a third round without that
+  // agreement aborts rather than chasing a moving target.
+  for (let round = 1; ; round++) {
+    const pending = plan.mediaMoves.filter(
+      (move) => !copiedFacts.has(move.toKey),
+    );
+
+    for (const move of pending) {
+      const source = await tryHead(move.fromKey);
+      if (!source) {
+        throw new ApplyRefusal([
+          `media: source object "${move.fromKey}" is missing; nothing was renamed`,
+        ]);
+      }
+      const sourceFacts = headFacts(source);
+
+      await deps.storage.copyObjectPreservingMetadata(move.fromKey, move.toKey);
+
+      const destination = await tryHead(move.toKey);
+      if (!destination) {
+        throw new ApplyRefusal([
+          `media: copied object "${move.toKey}" is missing; nothing was renamed`,
+        ]);
+      }
+      const verification = copyVerificationRefusal(
+        sourceFacts,
+        headFacts(destination),
+      );
+      if (verification) {
+        throw new ApplyRefusal([
+          `media: ${move.toKey}: ${verification}; nothing was renamed`,
+        ]);
+      }
+
+      copiedFacts.set(move.toKey, sourceFacts);
+      copiedCount += 1;
+    }
+
+    if (pending.length > 0) {
+      console.log(
+        `Copied and verified ${pending.length} media object(s) ` +
+          `(${copiedCount} total).`,
+      );
+    }
+
+    const regrouped = planLegacyRename(await deps.gatherInput());
+    if (!regrouped.ok) throw new ApplyRefusal(regrouped.refusals);
+    if (
+      !samePairSet(plan.catalogues, regrouped.plan.catalogues) ||
+      !samePairSet(plan.artworks, regrouped.plan.artworks)
+    ) {
+      throw new ApplyRefusal([
+        "the old-to-new id maps changed while media was copied; nothing was renamed",
+      ]);
+    }
+
+    plan = regrouped.plan;
+    const stillPending = plan.mediaMoves.filter(
+      (move) => !copiedFacts.has(move.toKey),
+    );
+    if (stillPending.length === 0) break;
+    if (round >= 3) {
+      throw new ApplyRefusal([
+        `media: ${stillPending.length} new move(s) kept appearing after ` +
+          `${round} rounds; nothing was renamed`,
+      ]);
+    }
+  }
+
+  await deps.db.transaction(async (tx) => {
+    // EXCLUSIVE conflicts with the ROW EXCLUSIVE every write takes and still
+    // admits ACCESS SHARE, so readers continue while the swap runs.
+    await tx.execute(deps.sql`
+      LOCK TABLE "collections", "artworks", "collection_collaborators",
+        "collection_invitations", "collection_access_grants",
+        "collection_unlock_attempts", "selections", "pdf_imports",
+        "artwork_photos", "artwork_documents", "selection_works"
+      IN EXCLUSIVE MODE;
+    `);
+
+    for (const { oldId, newId } of plan.catalogues) {
+      for (const table of CATALOGUE_REFERENCE_TABLES) {
+        await tx.execute(deps.sql`
+          update ${deps.sql.identifier(table)}
+          set "collectionId" = ${newId}
+          where "collectionId" = ${oldId}
+        `);
+      }
+      await tx.execute(deps.sql`
+        update "collections" set "id" = ${newId} where "id" = ${oldId}
+      `);
+    }
+
+    for (const { oldId, newId } of plan.artworks) {
+      for (const table of ARTWORK_REFERENCE_TABLES) {
+        await tx.execute(deps.sql`
+          update ${deps.sql.identifier(table)}
+          set "artworkId" = ${newId}
+          where "artworkId" = ${oldId}
+        `);
+      }
+      await tx.execute(deps.sql`
+        update "artworks" set "id" = ${newId} where "id" = ${oldId}
+      `);
+    }
+  });
+
+  console.log(
+    `Renamed ${plan.catalogues.length} catalogue(s) and ` +
+      `${plan.artworks.length} artwork(s) in one transaction.`,
+  );
+
+  const [
+    catalogueRows,
+    artworkRows,
+    artworkCatalogueRows,
+    collaboratorRows,
+    invitationRows,
+    accessGrantRows,
+    unlockAttemptRows,
+    selectionRows,
+    pdfImportRows,
+    photoRows,
+    documentRows,
+    selectionWorkRows,
+  ] = await Promise.all([
+    deps.db
+      .select({ id: deps.tables.catalogues.id })
+      .from(deps.tables.catalogues),
+    deps.db.select({ id: deps.tables.artworks.id }).from(deps.tables.artworks),
+    deps.db
+      .select({ catalogueId: deps.tables.artworks.catalogueId })
+      .from(deps.tables.artworks),
+    deps.db
+      .select({ catalogueId: deps.tables.catalogueCollaborators.catalogueId })
+      .from(deps.tables.catalogueCollaborators),
+    deps.db
+      .select({ catalogueId: deps.tables.catalogueInvitations.catalogueId })
+      .from(deps.tables.catalogueInvitations),
+    deps.db
+      .select({ catalogueId: deps.tables.catalogueAccessGrants.catalogueId })
+      .from(deps.tables.catalogueAccessGrants),
+    deps.db
+      .select({ catalogueId: deps.tables.catalogueUnlockAttempts.catalogueId })
+      .from(deps.tables.catalogueUnlockAttempts),
+    deps.db
+      .select({ catalogueId: deps.tables.selections.catalogueId })
+      .from(deps.tables.selections),
+    deps.db
+      .select({ catalogueId: deps.tables.pdfImports.catalogueId })
+      .from(deps.tables.pdfImports),
+    deps.db
+      .select({ artworkId: deps.tables.artworkPhotos.artworkId })
+      .from(deps.tables.artworkPhotos),
+    deps.db
+      .select({ artworkId: deps.tables.artworkDocuments.artworkId })
+      .from(deps.tables.artworkDocuments),
+    deps.db
+      .select({ artworkId: deps.tables.selectionWorks.artworkId })
+      .from(deps.tables.selectionWorks),
+  ]);
+
+  const catalogueIds = new Set(catalogueRows.map((row) => row.id));
+  const artworkIds = new Set(artworkRows.map((row) => row.id));
+
+  const remainingLegacyIds: PostApplyFacts["remainingLegacyIds"] = [
+    ...catalogueRows
+      .filter((row) => isLegacyId(row.id))
+      .map((row) => ({ table: "collections", id: row.id })),
+    ...artworkRows
+      .filter((row) => isLegacyId(row.id))
+      .map((row) => ({ table: "artworks", id: row.id })),
+  ];
+
+  const missingNewIds: PostApplyFacts["missingNewIds"] = [
+    ...plan.catalogues
+      .filter((pair) => !catalogueIds.has(pair.newId))
+      .map((pair) => ({ table: "collections", id: pair.newId })),
+    ...plan.artworks
+      .filter((pair) => !artworkIds.has(pair.newId))
+      .map((pair) => ({ table: "artworks", id: pair.newId })),
+  ];
+
+  const remainingOldIds: PostApplyFacts["remainingOldIds"] = [
+    ...plan.catalogues
+      .filter((pair) => catalogueIds.has(pair.oldId))
+      .map((pair) => ({ table: "collections", id: pair.oldId })),
+    ...plan.artworks
+      .filter((pair) => artworkIds.has(pair.oldId))
+      .map((pair) => ({ table: "artworks", id: pair.oldId })),
+  ];
+
+  const staleReferences: PostApplyFacts["staleReferences"] = [];
+  const checkCatalogueReferences = (table: string, ids: string[]) => {
+    for (const id of ids) {
+      if (!catalogueIds.has(id)) {
+        staleReferences.push({ table, column: "collectionId", id });
+      }
+    }
+  };
+  const checkArtworkReferences = (table: string, ids: string[]) => {
+    for (const id of ids) {
+      if (!artworkIds.has(id)) {
+        staleReferences.push({ table, column: "artworkId", id });
+      }
+    }
+  };
+
+  checkCatalogueReferences(
+    "artworks",
+    artworkCatalogueRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "collection_collaborators",
+    collaboratorRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "collection_invitations",
+    invitationRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "collection_access_grants",
+    accessGrantRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "collection_unlock_attempts",
+    unlockAttemptRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "selections",
+    selectionRows.map((row) => row.catalogueId),
+  );
+  checkCatalogueReferences(
+    "pdf_imports",
+    pdfImportRows.map((row) => row.catalogueId),
+  );
+  checkArtworkReferences(
+    "artwork_photos",
+    photoRows.map((row) => row.artworkId),
+  );
+  checkArtworkReferences(
+    "artwork_documents",
+    documentRows.map((row) => row.artworkId),
+  );
+  checkArtworkReferences(
+    "selection_works",
+    selectionWorkRows.map((row) => row.artworkId),
+  );
+
+  const missingMediaKeys: string[] = [];
+  const mismatchedMedia: PostApplyFacts["mismatchedMedia"] = [];
+  const missingRetainedMediaKeys: string[] = [];
+
+  for (const move of plan.mediaMoves) {
+    const expected = copiedFacts.get(move.toKey);
+    const destination = await tryHead(move.toKey);
+    if (!destination) {
+      missingMediaKeys.push(move.toKey);
+    } else if (
+      expected &&
+      (destination.ContentLength ?? null) !== expected.contentLength
+    ) {
+      mismatchedMedia.push({
+        key: move.toKey,
+        expectedSize: expected.contentLength,
+        actualSize: destination.ContentLength ?? null,
+      });
+    }
+
+    if (!(await tryHead(move.fromKey))) {
+      missingRetainedMediaKeys.push(move.fromKey);
+    }
+  }
+
+  const refusals = postApplyRefusals({
+    remainingLegacyIds,
+    missingNewIds,
+    remainingOldIds,
+    staleReferences,
+    missingMediaKeys,
+    mismatchedMedia,
+    missingRetainedMediaKeys,
+  });
+  if (refusals.length > 0) throw new ApplyRefusal(refusals);
+
+  console.log(
+    `Post-apply checks passed: no legacy ids remain, every renamed id exists, ` +
+      `every reference resolves, ${copiedFacts.size} copied media object(s) ` +
+      `match their sources, and every old media object is retained.`,
+  );
+}
+
+const USAGE = `Usage: bun scripts/legacy-id-migration.ts --dry-run
+       bun scripts/legacy-id-migration.ts --apply --backup <path>
 
 Modes:
-  --dry-run   derive the first ten characters of every legacy id and print every
-              old-to-new pair plus the affected row and object counts
-  --apply     (not implemented yet) copy media, then rename ids in one transaction
-  --cleanup   (not implemented yet) remove the old objects after the backup lapses
+  --dry-run             derive the first ten characters of every legacy id and
+                        print every old-to-new pair plus the affected row and
+                        object counts; changes nothing
+  --apply --backup <p>  copy every final media object to its new key and verify
+                        the copies, then rename the ids and every referring row
+                        in one short transaction; the backup path must name an
+                        existing, non-empty file
+  --cleanup             (not implemented yet) remove the old objects after the
+                        backup window lapses
 `;
 
 function describe(error: unknown): string {
@@ -418,12 +922,58 @@ function describe(error: unknown): string {
   return `${error.message}${cause}`;
 }
 
+type RunMode = { kind: "dry-run" } | { kind: "apply"; backup: string };
+
+function parseArgs(args: string[]): RunMode | null {
+  if (args.length === 1 && args[0] === "--dry-run") {
+    return { kind: "dry-run" };
+  }
+  if (args.length === 3 && args[0] === "--apply" && args[1] === "--backup") {
+    const backup = args[2];
+    if (backup.length > 0) return { kind: "apply", backup };
+  }
+  return null;
+}
+
+function printPlan(plan: LegacyRenamePlan): void {
+  console.log(`Catalogues (${plan.catalogues.length}):`);
+  for (const { oldId, newId } of plan.catalogues) {
+    console.log(`  ${oldId} -> ${newId}`);
+  }
+
+  console.log(`\nArtworks (${plan.artworks.length}):`);
+  for (const { oldId, newId } of plan.artworks) {
+    console.log(`  ${oldId} -> ${newId}`);
+  }
+
+  console.log(`\nMedia objects (${plan.mediaMoves.length}):`);
+  for (const { fromKey, toKey } of plan.mediaMoves) {
+    console.log(`  ${fromKey}\n    -> ${toKey}`);
+  }
+
+  console.log("\nAffected rows:");
+  for (const [name, count] of Object.entries(plan.counts)) {
+    console.log(`  ${name}: ${count}`);
+  }
+}
+
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  if (args.length !== 1 || args[0] !== "--dry-run") {
+  const mode = parseArgs(process.argv.slice(2));
+  if (!mode) {
     console.error(USAGE);
     process.exitCode = 2;
     return;
+  }
+
+  // The backup gate runs before any service import: an apply without a
+  // recoverable snapshot must not even reach the database or object store.
+  if (mode.kind === "apply") {
+    const backup = backupRefusal(mode.backup);
+    if (backup) {
+      console.error(`refusing: ${backup}`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   let closeDb: (() => Promise<unknown>) | undefined;
@@ -432,93 +982,110 @@ async function main(): Promise<void> {
     // These modules read DATABASE_URL and S3_ENDPOINT at import time, so they
     // stay out of the module's top level: the pure planner must stay importable
     // by the scripts suite with no services running.
-    const { db, closeDb: close } = await import("../apps/api/src/db");
-    closeDb = close;
-    const {
-      catalogues,
-      artworks,
-      catalogueCollaborators,
-      catalogueInvitations,
-      catalogueAccessGrants,
-      catalogueUnlockAttempts,
-      selections,
-      pdfImports,
-      artworkPhotos,
-      artworkDocuments,
-      selectionWorks,
-    } = await import("@arcula/db");
-    const { listObjects } = await import("../apps/api/src/storage");
+    const dbModule = await import("../apps/api/src/db");
+    closeDb = dbModule.closeDb;
+    const { db } = dbModule;
+    const tables = await import("@arcula/db");
+    const storage = await import("../apps/api/src/storage");
 
-    const [
-      catalogueRows,
-      artworkRows,
-      collaboratorRows,
-      invitationRows,
-      accessGrantRows,
-      unlockAttemptRows,
-      selectionRows,
-      pdfImportRows,
-      photoRows,
-      documentRows,
-      selectionWorkRows,
-      mediaKeys,
-      stagingKeys,
-    ] = await Promise.all([
-      db
-        .select({
-          id: catalogues.id,
-          mediaNamespaceId: catalogues.mediaNamespaceId,
-          userId: catalogues.userId,
-        })
-        .from(catalogues),
-      db
-        .select({ id: artworks.id, catalogueId: artworks.catalogueId })
-        .from(artworks),
-      db
-        .select({ catalogueId: catalogueCollaborators.catalogueId })
-        .from(catalogueCollaborators),
-      db
-        .select({ catalogueId: catalogueInvitations.catalogueId })
-        .from(catalogueInvitations),
-      db
-        .select({ catalogueId: catalogueAccessGrants.catalogueId })
-        .from(catalogueAccessGrants),
-      db
-        .select({ catalogueId: catalogueUnlockAttempts.catalogueId })
-        .from(catalogueUnlockAttempts),
-      db.select({ catalogueId: selections.catalogueId }).from(selections),
-      db
-        .select({
-          catalogueId: pdfImports.catalogueId,
-          status: pdfImports.status,
-          expiresAt: pdfImports.expiresAt,
-        })
-        .from(pdfImports),
-      db.select({ artworkId: artworkPhotos.artworkId }).from(artworkPhotos),
-      db
-        .select({ artworkId: artworkDocuments.artworkId })
-        .from(artworkDocuments),
-      db.select({ artworkId: selectionWorks.artworkId }).from(selectionWorks),
-      listObjects("artworks/"),
-      listObjects("staging/"),
-    ]);
+    // Every mode reads the same facts. Apply re-runs this immediately before
+    // its transaction, so a write that landed during the media copy is seen.
+    const gatherInput = async (): Promise<LegacyRenameInput> => {
+      const [
+        catalogueRows,
+        artworkRows,
+        collaboratorRows,
+        invitationRows,
+        accessGrantRows,
+        unlockAttemptRows,
+        selectionRows,
+        pdfImportRows,
+        photoRows,
+        documentRows,
+        selectionWorkRows,
+        mediaKeys,
+        stagingKeys,
+      ] = await Promise.all([
+        db
+          .select({
+            id: tables.catalogues.id,
+            mediaNamespaceId: tables.catalogues.mediaNamespaceId,
+            userId: tables.catalogues.userId,
+          })
+          .from(tables.catalogues),
+        db
+          .select({
+            id: tables.artworks.id,
+            catalogueId: tables.artworks.catalogueId,
+          })
+          .from(tables.artworks),
+        db
+          .select({
+            catalogueId: tables.catalogueCollaborators.catalogueId,
+          })
+          .from(tables.catalogueCollaborators),
+        db
+          .select({ catalogueId: tables.catalogueInvitations.catalogueId })
+          .from(tables.catalogueInvitations),
+        db
+          .select({ catalogueId: tables.catalogueAccessGrants.catalogueId })
+          .from(tables.catalogueAccessGrants),
+        db
+          .select({ catalogueId: tables.catalogueUnlockAttempts.catalogueId })
+          .from(tables.catalogueUnlockAttempts),
+        db
+          .select({ catalogueId: tables.selections.catalogueId })
+          .from(tables.selections),
+        db
+          .select({
+            catalogueId: tables.pdfImports.catalogueId,
+            status: tables.pdfImports.status,
+            expiresAt: tables.pdfImports.expiresAt,
+          })
+          .from(tables.pdfImports),
+        db
+          .select({ artworkId: tables.artworkPhotos.artworkId })
+          .from(tables.artworkPhotos),
+        db
+          .select({ artworkId: tables.artworkDocuments.artworkId })
+          .from(tables.artworkDocuments),
+        db
+          .select({ artworkId: tables.selectionWorks.artworkId })
+          .from(tables.selectionWorks),
+        storage.listObjects("artworks/"),
+        storage.listObjects("staging/"),
+      ]);
 
-    const result = planLegacyRename({
-      catalogues: catalogueRows,
-      artworks: artworkRows,
-      collaborators: collaboratorRows,
-      invitations: invitationRows,
-      accessGrants: accessGrantRows,
-      unlockAttempts: unlockAttemptRows,
-      selections: selectionRows,
-      pdfImports: pdfImportRows,
-      photos: photoRows,
-      documents: documentRows,
-      selectionWorks: selectionWorkRows,
-      mediaKeys,
-      stagingKeys,
-      now: new Date(),
-    });
+      return {
+        catalogues: catalogueRows,
+        artworks: artworkRows,
+        collaborators: collaboratorRows,
+        invitations: invitationRows,
+        accessGrants: accessGrantRows,
+        unlockAttempts: unlockAttemptRows,
+        selections: selectionRows,
+        pdfImports: pdfImportRows,
+        photos: photoRows,
+        documents: documentRows,
+        selectionWorks: selectionWorkRows,
+        mediaKeys,
+        stagingKeys,
+        now: new Date(),
+      };
+    };
+
+    if (mode.kind === "apply") {
+      await runApply({
+        db,
+        sql: dbModule.sql,
+        tables,
+        storage,
+        gatherInput,
+      });
+      return;
+    }
+
+    const result = planLegacyRename(await gatherInput());
 
     if (!result.ok) {
       for (const refusal of result.refusals) {
@@ -528,29 +1095,16 @@ async function main(): Promise<void> {
       return;
     }
 
-    const { plan } = result;
     console.log("Dry run: no database row or storage object will change.\n");
-    console.log(`Catalogues (${plan.catalogues.length}):`);
-    for (const { oldId, newId } of plan.catalogues) {
-      console.log(`  ${oldId} -> ${newId}`);
-    }
-
-    console.log(`\nArtworks (${plan.artworks.length}):`);
-    for (const { oldId, newId } of plan.artworks) {
-      console.log(`  ${oldId} -> ${newId}`);
-    }
-
-    console.log(`\nMedia objects (${plan.mediaMoves.length}):`);
-    for (const { fromKey, toKey } of plan.mediaMoves) {
-      console.log(`  ${fromKey}\n    -> ${toKey}`);
-    }
-
-    console.log("\nAffected rows:");
-    for (const [name, count] of Object.entries(plan.counts)) {
-      console.log(`  ${name}: ${count}`);
-    }
+    printPlan(result.plan);
   } catch (error) {
-    console.error(`legacy id migration: ${describe(error)}`);
+    if (error instanceof ApplyRefusal) {
+      for (const refusal of error.refusals) {
+        console.error(`refusing: ${refusal}`);
+      }
+    } else {
+      console.error(`legacy id migration: ${describe(error)}`);
+    }
     process.exitCode = 1;
   } finally {
     await closeDb?.();

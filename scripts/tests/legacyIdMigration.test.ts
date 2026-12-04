@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  backupRefusal,
+  copyVerificationRefusal,
   planLegacyRename,
+  postApplyRefusals,
   type LegacyRenameInput,
   type LegacyRenamePlan,
   type LegacyRenameResult,
@@ -467,5 +473,117 @@ describe("planLegacyRename media", () => {
       },
     ]);
     expect(plan.counts.mediaObjects).toBe(3);
+  });
+});
+
+describe("backupRefusal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "arcula-backup-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("refuses a path that does not exist", () => {
+    expect(backupRefusal(join(dir, "missing.dump"))).toMatch(/does not exist/);
+  });
+
+  it("refuses an empty file", () => {
+    const path = join(dir, "empty.dump");
+    writeFileSync(path, "");
+    expect(backupRefusal(path)).toMatch(/is empty/);
+  });
+
+  it("accepts a non-empty file", () => {
+    const path = join(dir, "backup.dump");
+    writeFileSync(path, "-- a database backup\n");
+    expect(backupRefusal(path)).toBeNull();
+  });
+});
+
+describe("copyVerificationRefusal", () => {
+  const source = { contentLength: 42, contentType: "image/jpeg" };
+
+  it("passes when size and content type match", () => {
+    expect(copyVerificationRefusal(source, { ...source })).toBeNull();
+  });
+
+  it("refuses a size mismatch", () => {
+    expect(
+      copyVerificationRefusal(source, {
+        contentLength: 41,
+        contentType: source.contentType,
+      }),
+    ).toMatch(/size/);
+  });
+
+  it("refuses a content-type mismatch", () => {
+    expect(
+      copyVerificationRefusal(source, {
+        contentLength: source.contentLength,
+        contentType: "image/png",
+      }),
+    ).toMatch(/content type/);
+  });
+});
+
+describe("postApplyRefusals", () => {
+  it("returns no failures for a clean result", () => {
+    expect(
+      postApplyRefusals({
+        remainingLegacyIds: [],
+        missingNewIds: [],
+        remainingOldIds: [],
+        staleReferences: [],
+        missingMediaKeys: [],
+        mismatchedMedia: [],
+        missingRetainedMediaKeys: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it("reports every legacy, remaining and stale fact in order", () => {
+    const refusals = postApplyRefusals({
+      remainingLegacyIds: [{ table: "collections", id: legacyCatalogue }],
+      missingNewIds: [{ table: "collections", id: "743b2238c8" }],
+      remainingOldIds: [{ table: "artworks", id: legacyArtwork }],
+      staleReferences: [
+        {
+          table: "selection_works",
+          column: "artworkId",
+          id: legacyArtwork,
+        },
+      ],
+      missingMediaKeys: [],
+      mismatchedMedia: [],
+      missingRetainedMediaKeys: [],
+    });
+
+    expect(refusals).toEqual([
+      `collections: legacy id "${legacyCatalogue}" is still present`,
+      'collections: renamed id "743b2238c8" is missing',
+      `artworks: old id "${legacyArtwork}" is still present`,
+      `selection_works.artworkId: "${legacyArtwork}" does not name an existing parent`,
+    ]);
+  });
+
+  it("reports missing, mismatched and vanished media", () => {
+    const refusals = postApplyRefusals({
+      remainingLegacyIds: [],
+      missingNewIds: [],
+      remainingOldIds: [],
+      staleReferences: [],
+      missingMediaKeys: ["artworks/n/c/a/photos/e_medium.webp"],
+      mismatchedMedia: [
+        {
+          key: "artworks/n/c/a/photos/e_original.jpg",
+          expectedSize: 42,
+          actualSize: 41,
+        },
+      ],
+      missingRetainedMediaKeys: ["artworks/n/legacy/a/photos/e_original.jpg"],
+    });
+
+    expect(refusals).toEqual([
+      'media: copied object "artworks/n/c/a/photos/e_medium.webp" is missing',
+      'media: copied object "artworks/n/c/a/photos/e_original.jpg" is 41 bytes, expected 42',
+      'media: retained old object "artworks/n/legacy/a/photos/e_original.jpg" is missing',
+    ]);
   });
 });
