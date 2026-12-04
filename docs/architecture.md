@@ -243,7 +243,8 @@ it, so the two sides cannot drift),
 `email.ts` (`normalizeEmail`, the trim-and-lowercase both sides use),
 `invitationTime.ts` (the invitation durations and the two questions the access
 card asks of a row), `ids.ts` (the one mint — `ID_LENGTH`, `ID_ALPHABET`,
-`MINTED_ID_SHAPE_RE`, `mintId`; ten base62 characters, the recorded #436
+`MINTED_ID_SHAPE_RE`, `mintId`, plus the legacy rule `LEGACY_ID_RE`,
+`isLegacyId`, `shortIdFromLegacy`; ten base62 characters, the recorded #436
 operation shortened the legacy Catalogue and Artwork ids once),
 `slug.ts`, `types.ts`. `schemas/artwork.ts` holds `artworkStatusSchema` and
 `artworkAvailabilitySchema` (`available`/`reserved`/`sold`/`on-consignment`,

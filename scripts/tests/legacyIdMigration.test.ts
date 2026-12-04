@@ -1,10 +1,15 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  BACKUP_MAX_AGE_MS,
+  RENAME_REFERENCES,
+  activeImportRefusal,
   backupRefusal,
+  copyCountRefusal,
   copyVerificationRefusal,
+  parseArgs,
   planCleanup,
   planLegacyRename,
   postApplyRefusals,
@@ -135,6 +140,29 @@ describe("planLegacyRename mapping", () => {
           mediaObjects: 0,
         },
       },
+    });
+  });
+});
+
+describe("RENAME_REFERENCES", () => {
+  it("covers every referring column the rename must update", () => {
+    // The destructive path's completeness floor: removing a table here would
+    // silently orphan its rows, so the exact set is asserted once.
+    expect(RENAME_REFERENCES).toEqual({
+      catalogue: [
+        { table: "artworks", column: "collectionId" },
+        { table: "collection_collaborators", column: "collectionId" },
+        { table: "collection_invitations", column: "collectionId" },
+        { table: "collection_access_grants", column: "collectionId" },
+        { table: "collection_unlock_attempts", column: "collectionId" },
+        { table: "selections", column: "collectionId" },
+        { table: "pdf_imports", column: "collectionId" },
+      ],
+      artwork: [
+        { table: "artwork_photos", column: "artworkId" },
+        { table: "artwork_documents", column: "artworkId" },
+        { table: "selection_works", column: "artworkId" },
+      ],
     });
   });
 });
@@ -493,25 +521,38 @@ describe("backupRefusal", () => {
     expect(backupRefusal(path)).toMatch(/is empty/);
   });
 
-  it("accepts a non-empty file", () => {
+  it("accepts a fresh non-empty file", () => {
     const path = join(dir, "backup.dump");
     writeFileSync(path, "-- a database backup\n");
     expect(backupRefusal(path)).toBeNull();
   });
+
+  it("refuses a file older than the freshness window", () => {
+    const path = join(dir, "stale.dump");
+    writeFileSync(path, "-- an old database backup\n");
+    const stale = new Date(Date.now() - BACKUP_MAX_AGE_MS - 60_000);
+    utimesSync(path, stale, stale);
+
+    expect(backupRefusal(path)).toMatch(/older than 24 hours/);
+  });
 });
 
 describe("copyVerificationRefusal", () => {
-  const source = { contentLength: 42, contentType: "image/jpeg" };
+  const source = {
+    contentLength: 42,
+    contentType: "image/jpeg",
+    metadata: { name: "sketch%2001.png" },
+  };
 
-  it("passes when size and content type match", () => {
+  it("passes when size, content type and metadata match", () => {
     expect(copyVerificationRefusal(source, { ...source })).toBeNull();
   });
 
   it("refuses a size mismatch", () => {
     expect(
       copyVerificationRefusal(source, {
+        ...source,
         contentLength: 41,
-        contentType: source.contentType,
       }),
     ).toMatch(/size/);
   });
@@ -519,10 +560,59 @@ describe("copyVerificationRefusal", () => {
   it("refuses a content-type mismatch", () => {
     expect(
       copyVerificationRefusal(source, {
-        contentLength: source.contentLength,
+        ...source,
         contentType: "image/png",
       }),
     ).toMatch(/content type/);
+  });
+
+  it("refuses a metadata mismatch", () => {
+    expect(
+      copyVerificationRefusal(source, {
+        ...source,
+        metadata: { name: "other.png" },
+      }),
+    ).toMatch(/metadata/);
+  });
+
+  it("refuses missing source metadata that the copy carries", () => {
+    expect(
+      copyVerificationRefusal(
+        { ...source, metadata: {} },
+        { ...source, metadata: { name: "sketch%2001.png" } },
+      ),
+    ).toMatch(/metadata/);
+  });
+});
+
+describe("copyCountRefusal", () => {
+  const planned = [
+    { toKey: "artworks/n/c/a/photos/e1.jpg" },
+    { toKey: "artworks/n/c/a/docs/e2.pdf" },
+  ];
+
+  it("passes when every planned move has a verified copy", () => {
+    expect(
+      copyCountRefusal(
+        planned,
+        planned.map((move) => move.toKey),
+      ),
+    ).toBeNull();
+  });
+
+  it("refuses a planned move with no verified copy", () => {
+    expect(copyCountRefusal(planned, [planned[0].toKey])).toMatch(
+      /no verified copy/,
+    );
+  });
+
+  it("refuses when the verified count differs from the plan", () => {
+    expect(
+      copyCountRefusal(planned, [
+        ...planned.map((move) => move.toKey),
+        "artworks/n/c/a/photos/extra.jpg",
+      ]),
+    ).toMatch(/verified 3 copied object\(s\) but planned 2/);
   });
 });
 
@@ -550,7 +640,6 @@ const cleanupInput = (overrides: Partial<CleanupInput> = {}): CleanupInput => ({
   now: afterRetention,
   backupTakenAt,
   retentionDays,
-  confirmed: true,
   ...overrides,
 });
 
@@ -569,15 +658,85 @@ function expectCleanupRefusals(result: CleanupResult): string[] {
   return result.refusals;
 }
 
-describe("planCleanup retention gate", () => {
-  it("refuses without the explicit confirmation", () => {
-    const refusals = expectCleanupRefusals(
-      planCleanup(cleanupInput({ confirmed: false })),
-    );
-
-    expect(refusals.join("\n")).toContain("--confirm-retention");
+describe("activeImportRefusal", () => {
+  it("passes when no import is active under the lock", () => {
+    expect(activeImportRefusal(undefined)).toBeNull();
   });
 
+  it("refuses an import seen under the transaction lock", () => {
+    expect(
+      activeImportRefusal({ collectionId: legacyCatalogue, status: "ready" }),
+    ).toMatch(/active PDF import/);
+  });
+});
+
+describe("parseArgs", () => {
+  const timestamp = "2026-01-01T00:00:00Z";
+
+  it("parses --dry-run", () => {
+    expect(parseArgs(["--dry-run"])).toEqual({ kind: "dry-run" });
+  });
+
+  it("parses --apply with its backup path", () => {
+    expect(parseArgs(["--apply", "--backup", "/tmp/backup.dump"])).toEqual({
+      kind: "apply",
+      backup: "/tmp/backup.dump",
+    });
+  });
+
+  it("refuses an apply without a backup path", () => {
+    expect(parseArgs(["--apply"])).toBeNull();
+    expect(parseArgs(["--apply", "--backup"])).toBeNull();
+  });
+
+  it("refuses a missing or unknown mode", () => {
+    expect(parseArgs([])).toBeNull();
+    expect(parseArgs(["--nonsense"])).toBeNull();
+  });
+
+  it("requires every cleanup part, including the retention confirmation", () => {
+    const complete = [
+      "--cleanup",
+      "--backup-taken-at",
+      timestamp,
+      "--retention-days",
+      "30",
+      "--confirm-retention",
+    ];
+    expect(parseArgs(complete)).toEqual({
+      kind: "cleanup",
+      backupTakenAt: new Date(timestamp),
+      retentionDays: 30,
+    });
+
+    for (const missing of [
+      "--confirm-retention",
+      "--backup-taken-at",
+      "--retention-days",
+      "--cleanup",
+    ]) {
+      const args = complete.filter((arg) => arg !== missing);
+      expect(parseArgs(args)).toBeNull();
+    }
+  });
+
+  for (const days of ["0", "-1", "1.5", "abc"]) {
+    it(`refuses retention days of ${days}`, () => {
+      expect(
+        parseArgs([
+          "--cleanup",
+          "--backup-taken-at",
+          timestamp,
+          "--retention-days",
+          days,
+          "--confirm-retention",
+        ]),
+      ).toBeNull();
+    });
+  }
+});
+
+describe("planCleanup retention gate", () => {
   for (const days of [0, -1, 1.5, Number.NaN]) {
     it(`refuses retention days of ${days}`, () => {
       const refusals = expectCleanupRefusals(

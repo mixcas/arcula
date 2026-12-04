@@ -91,6 +91,9 @@ describe("copy", () => {
     expect(Array.from(await objectBytes(to))).toEqual(Array.from(BANNER));
   });
 
+  // The rename helper reads the source so it can forward the recorded type and
+  // metadata explicitly; this proves the destination's record is the source's,
+  // not a caller-held guess. The read is about forwarding, not a COPY defect.
   it("copies while preserving the content type and custom metadata", async () => {
     const from = track(stagingOriginalKey(USER, CID, AID, "preserved", "png"));
     const to = track(

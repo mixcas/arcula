@@ -4,7 +4,7 @@
 // restated at each call site.
 
 import { describe, expect, it } from "vitest";
-import { ID_LENGTH, LEGACY_ID_RE, isLegacyId, shortIdFromLegacy } from "../src";
+import { LEGACY_ID_RE, isLegacyId, shortIdFromLegacy } from "../src";
 
 describe("LEGACY_ID_RE / isLegacyId", () => {
   it("accepts exactly 32 lowercase hexadecimal characters", () => {
@@ -34,9 +34,6 @@ describe("shortIdFromLegacy", () => {
   it("returns the first ID_LENGTH characters of the legacy id", () => {
     expect(shortIdFromLegacy("743b2238c86f425182cc06c6b68ef95c")).toBe(
       "743b2238c8",
-    );
-    expect(shortIdFromLegacy("743b2238c86f425182cc06c6b68ef95c")).toHaveLength(
-      ID_LENGTH,
     );
   });
 });

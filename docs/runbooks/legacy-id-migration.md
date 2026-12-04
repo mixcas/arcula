@@ -28,10 +28,12 @@ reverse.
 
 ## 2. Take a fresh database backup and record it
 
-Take a fresh database snapshot/backup. Record two facts and keep both until
-cleanup has run and you are certain you will not roll back:
+Take a fresh database snapshot/backup **within the last 24 hours** of the apply:
+the tool refuses a backup file whose mtime is older than that, because an old
+file is not the snapshot the rollback depends on. Record two facts and keep both
+until cleanup has run and you are certain you will not roll back:
 
-- the backup's path (apply requires it as a file path), and
+- the backup's path (apply requires it as an existing, non-empty file path), and
 - the time it was taken, as an ISO 8601 timestamp (cleanup requires it).
 
 The snapshot is what makes the old media recoverable after the rename: it
@@ -39,13 +41,17 @@ restores rows that still name the old media keys.
 
 ## 3. Source the production environment and dry-run
 
-From the repository root, source the production environment's values. The
-environment file carries `DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET` and the
-other storage settings the tool reads:
+From the repository root, source the production environment through the
+repository's loader. It resolves production's `.env.prod`, falls back to the
+shared `.env` when production has only that file, and stops with the missing
+filename rather than running with an empty environment. The file carries
+`DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET` and the other storage settings the
+tool reads:
 
 ```bash
-# Production's file; if this environment uses the fallback, source that one.
-set -a; . infra/cdk/.env.prod; set +a
+export ROOT="$PWD" ENV=prod
+. scripts/environment.sh
+load_env
 ```
 
 Then run the dry run:
@@ -66,18 +72,31 @@ upload exists, or if the media count is not the set you expect.
 bun scripts/legacy-id-migration.ts --apply --backup <existing non-empty file>
 ```
 
-The backup path must name an existing, non-empty file; the tool refuses before
-reaching the database or object store otherwise. Apply then:
+The backup path must name an existing, non-empty file taken within the last 24
+hours; the tool refuses before reaching the database or object store otherwise.
+Apply then:
 
 1. copies each final media object whose key embeds a renamed Catalogue or
-   Artwork id to the new key prefix, preserving the recorded content type and
-   metadata, and verifies the copy's size and content type before the swap;
+   Artwork id to the new key prefix, preserving and then comparing the recorded
+   content type, custom metadata and size. Before the database swap it asserts
+   that every planned move has a verified copy and that the verified count
+   equals the planned count;
 2. opens one transaction that takes `EXCLUSIVE` table locks on the affected
-   tables — writes wait, reads continue — and renames the primary keys and every
-   referring row together;
+   tables — writes wait, reads continue — re-checks under that lock that no
+   active, unexpired PDF import exists, and only then renames the primary keys
+   and every referring row together;
 3. runs the post-apply checks: no legacy id remains, every renamed id exists,
    every reference resolves, every copied object matches its source, and every
    old media object is still retained.
+
+The staged-upload check runs immediately before the transaction, not under it:
+S3 is not covered by the database lock. A staged upload that appears in that
+narrow window is the one residual race; it is not rewritten, and its catalogue
+prefix would be left under the old id. The dry run and the immediate pre-apply
+check are what keep that window as small as the database allows, and the check
+is taken from the same listing regardless. Apply never lists S3 while holding
+the table lock, because that would extend the write freeze by the object-store
+round trip.
 
 A refusal leaves the old rows, references and objects untouched. Copies already
 made before a later refusal are harmless; cleanup handles the retained old

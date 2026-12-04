@@ -44,9 +44,11 @@ interface LegacySegment extends AddressPosition {
 /**
  * The id-bearing segment positions of the page shapes this feature recognises.
  *
- * Public pages have three shapes; manage pages share the Catalogue at index 2
- * at every depth and add the Artwork at index 4 only on the edit shape. Every
- * other position is a literal, a tab, a selection id or a job id.
+ * `apps/web/src/App.tsx` owns these route shapes; this list must stay in step
+ * with that router. Public pages have three shapes; manage pages share the
+ * Catalogue at index 2 at every depth and add the Artwork at index 4 only on
+ * the edit shape. Every other position is a literal, a tab, a selection id or
+ * a job id.
  */
 function addressPositions(segments: string[]): AddressPosition[] {
   if (segments[0] === "manage") {
@@ -68,8 +70,18 @@ function addressPositions(segments: string[]): AddressPosition[] {
   return [];
 }
 
-/** Whether a row already carries `id` — the rename target, not the old id. */
-async function entityExists(entity: Entity, id: string): Promise<boolean> {
+/**
+ * Whether a row already carries `id` — the rename target, not the old id.
+ *
+ * An Artwork target only counts when it belongs to the Catalogue the same path
+ * names. Existence alone could redirect to a same-id Artwork under a different
+ * Catalogue, which would turn one old address into another page's address.
+ */
+async function targetExists(
+  entity: Entity,
+  id: string,
+  catalogueId: string | null,
+): Promise<boolean> {
   if (entity === "catalogue") {
     const [row] = await db
       .select({ id: catalogues.id })
@@ -79,12 +91,16 @@ async function entityExists(entity: Entity, id: string): Promise<boolean> {
     return row !== undefined;
   }
 
+  if (catalogueId === null) return false;
   const [row] = await db
-    .select({ id: artworks.id })
+    .select({
+      id: artworks.id,
+      catalogueId: artworks.catalogueId,
+    })
     .from(artworks)
     .where(eq(artworks.id, id))
     .limit(1);
-  return row !== undefined;
+  return row !== undefined && row.catalogueId === catalogueId;
 }
 
 /** Replace only the id part of a `{slug}-{id}` segment, preserving the slug. */
@@ -100,9 +116,10 @@ export const legacyAddressMiddleware = async (c: Context, next: Next) => {
   }
 
   const segments = c.req.path.split("/").filter(Boolean);
+  const positions = addressPositions(segments);
   const legacy: LegacySegment[] = [];
 
-  for (const { index, entity } of addressPositions(segments)) {
+  for (const { index, entity } of positions) {
     const segment = segments[index];
     if (segment === undefined) continue;
     const id = parseId(segment);
@@ -115,8 +132,23 @@ export const legacyAddressMiddleware = async (c: Context, next: Next) => {
     return;
   }
 
+  // The Catalogue id this path names, whether that segment is legacy-shaped or
+  // already short. The Artwork target must belong to it.
+  const cataloguePosition = positions.find(
+    ({ entity }) => entity === "catalogue",
+  );
+  const catalogueId =
+    cataloguePosition === undefined
+      ? null
+      : (() => {
+          const id = parseId(segments[cataloguePosition.index] ?? "");
+          return isLegacyId(id) ? shortIdFromLegacy(id) : id;
+        })();
+
   const targets = await Promise.all(
-    legacy.map(({ entity, shortId }) => entityExists(entity, shortId)),
+    legacy.map(({ entity, shortId }) =>
+      targetExists(entity, shortId, catalogueId),
+    ),
   );
   if (!targets.every(Boolean)) {
     await next();

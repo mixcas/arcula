@@ -128,43 +128,96 @@ const TERMINAL_PDF_IMPORT_STATUSES = new Set([
   "discarded",
 ]);
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How recent a database backup must be before apply accepts it. */
+export const BACKUP_MAX_AGE_MS = DAY_MS;
+
+/** One physical column that stores a renamed parent's id. */
+export type RenameReference = {
+  table: string;
+  column: "collectionId" | "artworkId";
+};
+
+/**
+ * Every referring column the rename must update.
+ *
+ * One source of truth: the planner's collision check, the locked-table set, the
+ * transaction's update loops and the post-apply reference check all read this
+ * list. A table added or removed here changes every one of those paths together,
+ * so no reference can be renamed on one path and silently orphaned on another.
+ *
+ * `artwork_photo_variants.parentId` is a photo/document entry id, not an
+ * Artwork id, so it deliberately stays out. Media namespace ids never move.
+ */
+export const RENAME_REFERENCES = {
+  catalogue: [
+    { table: "artworks", column: "collectionId" },
+    { table: "collection_collaborators", column: "collectionId" },
+    { table: "collection_invitations", column: "collectionId" },
+    { table: "collection_access_grants", column: "collectionId" },
+    { table: "collection_unlock_attempts", column: "collectionId" },
+    { table: "selections", column: "collectionId" },
+    { table: "pdf_imports", column: "collectionId" },
+  ],
+  artwork: [
+    { table: "artwork_photos", column: "artworkId" },
+    { table: "artwork_documents", column: "artworkId" },
+    { table: "selection_works", column: "artworkId" },
+  ],
+} as const satisfies {
+  catalogue: readonly RenameReference[];
+  artwork: readonly RenameReference[];
+};
+
+type CatalogueReferenceTable =
+  (typeof RENAME_REFERENCES.catalogue)[number]["table"];
+type ArtworkReferenceTable =
+  (typeof RENAME_REFERENCES.artwork)[number]["table"];
+
+/** Where each catalogue-referring table's ids come from in the planner input. */
+const catalogueReferenceIds: Record<
+  CatalogueReferenceTable,
+  (input: LegacyRenameInput) => string[]
+> = {
+  artworks: (input) => input.artworks.map((row) => row.catalogueId),
+  collection_collaborators: (input) =>
+    input.collaborators.map((row) => row.catalogueId),
+  collection_invitations: (input) =>
+    input.invitations.map((row) => row.catalogueId),
+  collection_access_grants: (input) =>
+    input.accessGrants.map((row) => row.catalogueId),
+  collection_unlock_attempts: (input) =>
+    input.unlockAttempts.map((row) => row.catalogueId),
+  selections: (input) => input.selections.map((row) => row.catalogueId),
+  pdf_imports: (input) => input.pdfImports.map((row) => row.catalogueId),
+};
+
+/** Where each artwork-referring table's ids come from in the planner input. */
+const artworkReferenceIds: Record<
+  ArtworkReferenceTable,
+  (input: LegacyRenameInput) => string[]
+> = {
+  artwork_photos: (input) => input.photos.map((row) => row.artworkId),
+  artwork_documents: (input) => input.documents.map((row) => row.artworkId),
+  selection_works: (input) => input.selectionWorks.map((row) => row.artworkId),
+};
+
 const catalogueReferences = (
   input: LegacyRenameInput,
-): { table: string; ids: string[] }[] => [
-  { table: "artworks", ids: input.artworks.map((row) => row.catalogueId) },
-  {
-    table: "collection_collaborators",
-    ids: input.collaborators.map((row) => row.catalogueId),
-  },
-  {
-    table: "collection_invitations",
-    ids: input.invitations.map((row) => row.catalogueId),
-  },
-  {
-    table: "collection_access_grants",
-    ids: input.accessGrants.map((row) => row.catalogueId),
-  },
-  {
-    table: "collection_unlock_attempts",
-    ids: input.unlockAttempts.map((row) => row.catalogueId),
-  },
-  { table: "selections", ids: input.selections.map((row) => row.catalogueId) },
-  { table: "pdf_imports", ids: input.pdfImports.map((row) => row.catalogueId) },
-];
+): { table: string; ids: string[] }[] =>
+  RENAME_REFERENCES.catalogue.map(({ table }) => ({
+    table,
+    ids: catalogueReferenceIds[table](input),
+  }));
 
 const artworkReferences = (
   input: LegacyRenameInput,
-): { table: string; ids: string[] }[] => [
-  { table: "artwork_photos", ids: input.photos.map((row) => row.artworkId) },
-  {
-    table: "artwork_documents",
-    ids: input.documents.map((row) => row.artworkId),
-  },
-  {
-    table: "selection_works",
-    ids: input.selectionWorks.map((row) => row.artworkId),
-  },
-];
+): { table: string; ids: string[] }[] =>
+  RENAME_REFERENCES.artwork.map(({ table }) => ({
+    table,
+    ids: artworkReferenceIds[table](input),
+  }));
 
 /** A refusal list that never repeats the same sentence. */
 function refusalCollector(): {
@@ -428,8 +481,6 @@ export type CleanupInput = {
   /** When the database snapshot that makes the old media recoverable was taken. */
   backupTakenAt: Date;
   retentionDays: number;
-  /** The operator's explicit statement that the retention window is accepted. */
-  confirmed: boolean;
 };
 
 export type CleanupResult = {
@@ -439,8 +490,6 @@ export type CleanupResult = {
   refusals: string[];
   skipped: CleanupSkip[];
 };
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Plan the removal of the old-key media objects left behind by the rename.
@@ -459,13 +508,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function planCleanup(input: CleanupInput): CleanupResult {
   const refusals: string[] = [];
 
-  if (!input.confirmed) {
-    refusals.push(
-      "cleanup requires --confirm-retention: the old objects are only " +
-        "recoverable from the database snapshot",
-    );
-  }
-
+  // The CLI parser owns `--confirm-retention`: a confirmation that can never be
+  // false is not a gate, so the planner only validates the retention facts.
   if (!Number.isInteger(input.retentionDays) || input.retentionDays <= 0) {
     refusals.push(
       `retention days must be a positive integer, got ${input.retentionDays}`,
@@ -610,29 +654,53 @@ export function planCleanup(input: CleanupInput): CleanupResult {
   return { ok: true, deletions, refusals: [], skipped };
 }
 
-/** The head facts a copy check compares: size and recorded content type. */
+/** The head facts a copy check compares: size, content type and metadata. */
 export type ObjectHeadFacts = {
   contentLength: number | null;
   contentType: string | null;
+  metadata: Record<string, string>;
 };
+
+/**
+ * A metadata map with lowercase keys in a stable order.
+ *
+ * S3 metadata names are case-insensitive, so the comparison must not turn a
+ * case difference into a failed copy; sorting also makes a mismatch message
+ * name the same key on every run.
+ */
+function normaliseMetadata(
+  metadata: Record<string, string> | undefined,
+): Record<string, string> {
+  const lowercase: Record<string, string> = {};
+  for (const [key, value] of Object.entries(metadata ?? {})) {
+    lowercase[key.toLowerCase()] = value;
+  }
+  return Object.fromEntries(
+    Object.entries(lowercase).sort(([left], [right]) =>
+      left.localeCompare(right),
+    ),
+  );
+}
 
 /** The facts an object head answers, narrowed to what the copy check needs. */
 export function headFacts(head: {
   ContentLength?: number;
   ContentType?: string;
+  Metadata?: Record<string, string>;
 }): ObjectHeadFacts {
   return {
     contentLength: head.ContentLength ?? null,
     contentType: head.ContentType ?? null,
+    metadata: normaliseMetadata(head.Metadata),
   };
 }
 
 /**
  * Decide whether a copied object matches its source.
  *
- * Size and content type are the two facts the operator can verify without
- * fetching the bytes; a mismatch means the copy did not carry the source's
- * record and the rename must abort before any database write.
+ * Size, content type and custom metadata are the facts the operator can verify
+ * without fetching the bytes; a mismatch means the copy did not carry the
+ * source's record and the rename must abort before any database write.
  */
 export function copyVerificationRefusal(
   source: ObjectHeadFacts,
@@ -650,15 +718,58 @@ export function copyVerificationRefusal(
       `source content type "${source.contentType}"`
     );
   }
+
+  const keys = new Set([
+    ...Object.keys(source.metadata),
+    ...Object.keys(destination.metadata),
+  ]);
+  for (const key of [...keys].sort()) {
+    if (source.metadata[key] !== destination.metadata[key]) {
+      return (
+        `copied metadata "${key}" is ` +
+        `"${destination.metadata[key] ?? "missing"}", source is ` +
+        `"${source.metadata[key] ?? "missing"}"`
+      );
+    }
+  }
   return null;
 }
 
 /**
- * Refuse an apply without a database backup behind it.
+ * Refuse an apply unless every planned move has a verified copy and the counts
+ * agree.
  *
- * The path is a plain fact the operator supplies; this checks it exists and is
- * non-empty, because an empty file is not a backup and the apply is not
- * recoverable without one.
+ * This is the last gate before the transaction: the copy loop records a source
+ * fact per destination, and the plan may have regrouped since. Equal counts and
+ * a verified fact for every planned move are what make the database swap safe.
+ */
+export function copyCountRefusal(
+  planned: readonly { toKey: string }[],
+  verifiedToKeys: Iterable<string>,
+): string | null {
+  const verified = new Set(verifiedToKeys);
+  const unverified = planned.filter((move) => !verified.has(move.toKey));
+  if (unverified.length > 0) {
+    return (
+      `${unverified.length} planned media move(s) have no verified copy: ` +
+      unverified.map((move) => move.toKey).join(", ")
+    );
+  }
+  if (verified.size !== planned.length) {
+    return (
+      `verified ${verified.size} copied object(s) but planned ` +
+      `${planned.length}`
+    );
+  }
+  return null;
+}
+
+/**
+ * Refuse an apply without a fresh database backup behind it.
+ *
+ * The path is a plain fact the operator supplies; this checks it exists, is a
+ * non-empty file and was taken within the last day, because an empty or stale
+ * file is not the snapshot the rollback depends on.
  */
 export function backupRefusal(path: string): string | null {
   let stat;
@@ -669,7 +780,26 @@ export function backupRefusal(path: string): string | null {
   }
   if (!stat.isFile()) return `backup path "${path}" is not a file`;
   if (stat.size === 0) return `backup path "${path}" is empty`;
+  if (Date.now() - stat.mtimeMs > BACKUP_MAX_AGE_MS) {
+    return `backup path "${path}" is older than 24 hours`;
+  }
   return null;
+}
+
+/**
+ * The refusal an active PDF import earns under the transaction lock, or null
+ * when none exists. Split out so the destructive path's last in-flight gate has
+ * a unit seam even though the transaction itself stays manual.
+ */
+export function activeImportRefusal(
+  job: { collectionId: string; status: string } | undefined,
+): string | null {
+  if (!job) return null;
+  return (
+    `pdf_imports: active PDF import for catalogue "${job.collectionId}" ` +
+    `(status "${job.status}") appeared while the rename transaction was ` +
+    "starting; nothing was renamed"
+  );
 }
 
 /** One fact a post-apply check can refuse on. */
@@ -734,23 +864,30 @@ export function postApplyRefusals(facts: PostApplyFacts): string[] {
   return refusals;
 }
 
-/** The tables whose `"collectionId"` column names a Catalogue. */
-const CATALOGUE_REFERENCE_TABLES = [
-  "artworks",
-  "collection_collaborators",
-  "collection_invitations",
-  "collection_access_grants",
-  "collection_unlock_attempts",
-  "selections",
-  "pdf_imports",
-] as const;
+/** Every table the rename's transaction locks, primary keys included. */
+function lockedTables(): string[] {
+  const tables = new Set<string>(["collections", "artworks"]);
+  for (const { table } of [
+    ...RENAME_REFERENCES.catalogue,
+    ...RENAME_REFERENCES.artwork,
+  ]) {
+    tables.add(table);
+  }
+  return [...tables];
+}
 
-/** The tables whose `"artworkId"` column names an Artwork. */
-const ARTWORK_REFERENCE_TABLES = [
-  "artwork_photos",
-  "artwork_documents",
-  "selection_works",
-] as const;
+/** The ids one referring column currently holds, read through raw SQL. */
+async function readReferenceIds(
+  db: Database,
+  sql: Sql,
+  table: string,
+  column: string,
+): Promise<{ table: string; column: string; ids: string[] }> {
+  const rows = (await db.execute(
+    sql`select ${sql.identifier(column)} from ${sql.identifier(table)}`,
+  )) as unknown as Record<string, unknown>[];
+  return { table, column, ids: rows.map((row) => String(row[column])) };
+}
 
 /** Whether two plans map the same old ids to the same new ids. */
 function samePairSet(
@@ -885,23 +1022,46 @@ async function runApply(deps: ApplyDeps): Promise<void> {
     }
   }
 
+  // The copy loop records one source fact per destination, but the plan can
+  // regroup while it runs. Before the swap, every planned move must have a
+  // verified copy and the verified count must equal the planned count.
+  const copyCount = copyCountRefusal(plan.mediaMoves, copiedFacts.keys());
+  if (copyCount) {
+    throw new ApplyRefusal([`media: ${copyCount}; nothing was renamed`]);
+  }
+
   await deps.db.transaction(async (tx) => {
     // EXCLUSIVE conflicts with the ROW EXCLUSIVE every write takes and still
     // admits ACCESS SHARE, so readers continue while the swap runs.
+    const tables = lockedTables().map((table) => deps.sql.identifier(table));
     await tx.execute(deps.sql`
-      LOCK TABLE "collections", "artworks", "collection_collaborators",
-        "collection_invitations", "collection_access_grants",
-        "collection_unlock_attempts", "selections", "pdf_imports",
-        "artwork_photos", "artwork_documents", "selection_works"
-      IN EXCLUSIVE MODE;
+      LOCK TABLE ${deps.sql.join(tables, deps.sql`, `)} IN EXCLUSIVE MODE;
     `);
 
+    // The staging pre-check ran immediately before this transaction, but an
+    // import can start in the window since. Re-ask under the lock, before any
+    // update, so an in-flight job cannot be orphaned by the swap. This is the
+    // one check the S3 staging listing cannot make under the DB lock.
+    const terminalStatuses = deps.sql.join(
+      [...TERMINAL_PDF_IMPORT_STATUSES].map((status) => deps.sql`${status}`),
+      deps.sql`, `,
+    );
+    const activeImports = (await tx.execute(deps.sql`
+      select "collectionId", "status"
+      from "pdf_imports"
+      where "status" not in (${terminalStatuses})
+        and "expiresAt" > ${new Date().toISOString()}
+      limit 1
+    `)) as unknown as { collectionId: string; status: string }[];
+    const inFlight = activeImportRefusal(activeImports[0]);
+    if (inFlight) throw new ApplyRefusal([inFlight]);
+
     for (const { oldId, newId } of plan.catalogues) {
-      for (const table of CATALOGUE_REFERENCE_TABLES) {
+      for (const { table, column } of RENAME_REFERENCES.catalogue) {
         await tx.execute(deps.sql`
           update ${deps.sql.identifier(table)}
-          set "collectionId" = ${newId}
-          where "collectionId" = ${oldId}
+          set ${deps.sql.identifier(column)} = ${newId}
+          where ${deps.sql.identifier(column)} = ${oldId}
         `);
       }
       await tx.execute(deps.sql`
@@ -910,11 +1070,11 @@ async function runApply(deps: ApplyDeps): Promise<void> {
     }
 
     for (const { oldId, newId } of plan.artworks) {
-      for (const table of ARTWORK_REFERENCE_TABLES) {
+      for (const { table, column } of RENAME_REFERENCES.artwork) {
         await tx.execute(deps.sql`
           update ${deps.sql.identifier(table)}
-          set "artworkId" = ${newId}
-          where "artworkId" = ${oldId}
+          set ${deps.sql.identifier(column)} = ${newId}
+          where ${deps.sql.identifier(column)} = ${oldId}
         `);
       }
       await tx.execute(deps.sql`
@@ -931,51 +1091,23 @@ async function runApply(deps: ApplyDeps): Promise<void> {
   const [
     catalogueRows,
     artworkRows,
-    artworkCatalogueRows,
-    collaboratorRows,
-    invitationRows,
-    accessGrantRows,
-    unlockAttemptRows,
-    selectionRows,
-    pdfImportRows,
-    photoRows,
-    documentRows,
-    selectionWorkRows,
+    catalogueReferenceRows,
+    artworkReferenceRows,
   ] = await Promise.all([
     deps.db
       .select({ id: deps.tables.catalogues.id })
       .from(deps.tables.catalogues),
     deps.db.select({ id: deps.tables.artworks.id }).from(deps.tables.artworks),
-    deps.db
-      .select({ catalogueId: deps.tables.artworks.catalogueId })
-      .from(deps.tables.artworks),
-    deps.db
-      .select({ catalogueId: deps.tables.catalogueCollaborators.catalogueId })
-      .from(deps.tables.catalogueCollaborators),
-    deps.db
-      .select({ catalogueId: deps.tables.catalogueInvitations.catalogueId })
-      .from(deps.tables.catalogueInvitations),
-    deps.db
-      .select({ catalogueId: deps.tables.catalogueAccessGrants.catalogueId })
-      .from(deps.tables.catalogueAccessGrants),
-    deps.db
-      .select({ catalogueId: deps.tables.catalogueUnlockAttempts.catalogueId })
-      .from(deps.tables.catalogueUnlockAttempts),
-    deps.db
-      .select({ catalogueId: deps.tables.selections.catalogueId })
-      .from(deps.tables.selections),
-    deps.db
-      .select({ catalogueId: deps.tables.pdfImports.catalogueId })
-      .from(deps.tables.pdfImports),
-    deps.db
-      .select({ artworkId: deps.tables.artworkPhotos.artworkId })
-      .from(deps.tables.artworkPhotos),
-    deps.db
-      .select({ artworkId: deps.tables.artworkDocuments.artworkId })
-      .from(deps.tables.artworkDocuments),
-    deps.db
-      .select({ artworkId: deps.tables.selectionWorks.artworkId })
-      .from(deps.tables.selectionWorks),
+    Promise.all(
+      RENAME_REFERENCES.catalogue.map(({ table, column }) =>
+        readReferenceIds(deps.db, deps.sql, table, column),
+      ),
+    ),
+    Promise.all(
+      RENAME_REFERENCES.artwork.map(({ table, column }) =>
+        readReferenceIds(deps.db, deps.sql, table, column),
+      ),
+    ),
   ]);
 
   const catalogueIds = new Set(catalogueRows.map((row) => row.id));
@@ -1008,62 +1140,18 @@ async function runApply(deps: ApplyDeps): Promise<void> {
       .map((pair) => ({ table: "artworks", id: pair.oldId })),
   ];
 
+  // The post-apply check reads the same reference list the update loops used,
+  // so a forgotten column cannot pass the swap and then go unchecked.
   const staleReferences: PostApplyFacts["staleReferences"] = [];
-  const checkCatalogueReferences = (table: string, ids: string[]) => {
+  for (const { table, column, ids } of [
+    ...catalogueReferenceRows,
+    ...artworkReferenceRows,
+  ]) {
+    const parents = column === "collectionId" ? catalogueIds : artworkIds;
     for (const id of ids) {
-      if (!catalogueIds.has(id)) {
-        staleReferences.push({ table, column: "collectionId", id });
-      }
+      if (!parents.has(id)) staleReferences.push({ table, column, id });
     }
-  };
-  const checkArtworkReferences = (table: string, ids: string[]) => {
-    for (const id of ids) {
-      if (!artworkIds.has(id)) {
-        staleReferences.push({ table, column: "artworkId", id });
-      }
-    }
-  };
-
-  checkCatalogueReferences(
-    "artworks",
-    artworkCatalogueRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "collection_collaborators",
-    collaboratorRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "collection_invitations",
-    invitationRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "collection_access_grants",
-    accessGrantRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "collection_unlock_attempts",
-    unlockAttemptRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "selections",
-    selectionRows.map((row) => row.catalogueId),
-  );
-  checkCatalogueReferences(
-    "pdf_imports",
-    pdfImportRows.map((row) => row.catalogueId),
-  );
-  checkArtworkReferences(
-    "artwork_photos",
-    photoRows.map((row) => row.artworkId),
-  );
-  checkArtworkReferences(
-    "artwork_documents",
-    documentRows.map((row) => row.artworkId),
-  );
-  checkArtworkReferences(
-    "selection_works",
-    selectionWorkRows.map((row) => row.artworkId),
-  );
+  }
 
   const missingMediaKeys: string[] = [];
   const mismatchedMedia: PostApplyFacts["mismatchedMedia"] = [];
@@ -1138,7 +1226,6 @@ async function runCleanup(deps: CleanupDeps, args: CleanupArgs): Promise<void> {
     now: input.now,
     backupTakenAt: args.backupTakenAt,
     retentionDays: args.retentionDays,
-    confirmed: true,
   });
 
   if (!plan.ok) throw new ApplyRefusal(plan.refusals);
@@ -1198,7 +1285,7 @@ Modes:
   --apply --backup <p>  copy every final media object to its new key and verify
                         the copies, then rename the ids and every referring row
                         in one short transaction; the backup path must name an
-                        existing, non-empty file
+                        existing, non-empty file taken within the last 24 hours
   --cleanup ...         after the snapshot's retention window, delete only the
                         old-key objects whose short rows and new keys exist; it
                         changes no database row and is never part of apply
@@ -1222,11 +1309,13 @@ type RunMode =
 /**
  * Parse the cleanup shape: four parts, each exactly once, in any order.
  *
- * The confirmation flag is a presence, never a value. Every other token is a
- * flag or the value beside it, so a missing, repeated or unknown argument
+ * The confirmation flag is a presence, never a value, and it is the parser's
+ * gate: a cleanup without `--confirm-retention` is not a run mode at all, so it
+ * exits with the usage text before any service is imported. Every other token
+ * is a flag or the value beside it, so a missing, repeated or unknown argument
  * falls through to the usage text rather than starting a destructive run.
  */
-function parseCleanup(
+export function parseCleanup(
   args: string[],
 ): Extract<RunMode, { kind: "cleanup" }> | null {
   const flags = [
@@ -1258,7 +1347,8 @@ function parseCleanup(
   return { kind: "cleanup", backupTakenAt, retentionDays };
 }
 
-function parseArgs(args: string[]): RunMode | null {
+/** Parse the whole command line into a run mode, or null for the usage text. */
+export function parseArgs(args: string[]): RunMode | null {
   if (args.length === 1 && args[0] === "--dry-run") {
     return { kind: "dry-run" };
   }

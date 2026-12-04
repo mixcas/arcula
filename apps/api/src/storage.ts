@@ -172,9 +172,10 @@ export const copyObject = (
  * The rename tool moves final media to a key that embeds the new Catalogue or
  * Artwork id. Unlike `copyObject`, which replaces the destination's record
  * with the caller's content type, this reads the source first and forwards its
- * `ContentType` and every custom `x-amz-meta-*` value. The read is required:
- * S3's `COPY` directive cannot be trusted here because the destination record
- * must be verifiably equal to the source's after the copy.
+ * `ContentType` and every custom `x-amz-meta-*` value explicitly, so the
+ * destination record is the source's record by construction and the copy can be
+ * verified against it afterwards. The `HEAD` is about forwarding the record,
+ * not a workaround for the `COPY` directive.
  */
 export const copyObjectPreservingMetadata = async (
   fromKey: string,
