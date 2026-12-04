@@ -41,6 +41,24 @@ export const ID_ALPHABET =
  */
 export const MINTED_ID_SHAPE_RE = /^[0-9A-Za-z]{10}$/;
 
+/**
+ * The shape of an id minted before the short-id mint existed: exactly 32
+ * lowercase hexadecimal characters.
+ *
+ * Legacy addresses carry this id in a page segment. The one-off production
+ * rename shortens each such id to `shortIdFromLegacy`, so the old page address
+ * derives its new target from this shape and the rule lives here rather than in
+ * the redirect or the operator tool.
+ */
+export const LEGACY_ID_RE = /^[0-9a-f]{32}$/;
+
+/** Whether `id` is a pre-short-id (32 lowercase hex) id. */
+export const isLegacyId = (id: string): boolean => LEGACY_ID_RE.test(id);
+
+/** The short id a legacy id is shortened to: its first `ID_LENGTH` characters. */
+export const shortIdFromLegacy = (legacyId: string): string =>
+  legacyId.slice(0, ID_LENGTH);
+
 /** The one method of the platform's secure source this module needs. */
 interface SecureRandomSource {
   getRandomValues<T extends Uint8Array>(array: T): T;

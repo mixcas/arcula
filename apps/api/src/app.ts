@@ -33,6 +33,7 @@ import { mediaRoutes } from "./routes/media";
 import { pdfRoutes } from "./routes/pdf";
 import { pdfImportRoutes } from "./routes/pdfImport";
 import { selectionRoutes, publicSelectionRoutes } from "./routes/selections";
+import { legacyAddressMiddleware } from "./legacyAddress";
 import { spaMiddleware } from "./spa";
 
 export const app = new Hono();
@@ -120,6 +121,12 @@ app.use("*", async (c, next) => {
     c.res.headers.set("X-Robots-Tag", "noindex");
   }
 });
+
+// A legacy `{slug}-{32-hex-id}` page address redirects to its shortened
+// address before the SPA runs; the middleware falls through for everything
+// else, so short addresses and unrecognised paths are untouched. Mounted after
+// the API so no API request pays for (or is caught by) it.
+app.use("*", legacyAddressMiddleware);
 
 // The built SPA, after every API mount: a request the API
 // already answered never reaches here, and the middleware guards /api
