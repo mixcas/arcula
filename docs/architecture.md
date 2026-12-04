@@ -72,6 +72,12 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered by use then display name and silently capped at 2,000. No Hono type;
   the route owns the wire and `401`, and the future curated index can replace
   the module's source behind the same contract.
+- `legacyAddress.ts` — the pre-SPA redirect for old page addresses: a
+  legacy-shaped id segment on a `/catalogue/` or `/manage/catalogue/` page
+  derives its short id, and the request answers a 308 only when every derived
+  target already exists. Before the recorded #436 rename the target is absent
+  and the old URL falls through; after it, the old address redirects with its
+  slug and query string intact. A short address is untouched.
 - `spa.ts` — refuses `/api/*` and `/.well-known/*` (never the app shell) and
   serves `WEB_DIST` for everything else.
 - `auth.ts` — the Better Auth instance (Drizzle adapter), with `jwt()`, `mcp()`
@@ -237,7 +243,9 @@ it, so the two sides cannot drift),
 `email.ts` (`normalizeEmail`, the trim-and-lowercase both sides use),
 `invitationTime.ts` (the invitation durations and the two questions the access
 card asks of a row), `ids.ts` (the one mint — `ID_LENGTH`, `ID_ALPHABET`,
-`MINTED_ID_SHAPE_RE`, `mintId`; ten base62 characters, older ids permanent),
+`MINTED_ID_SHAPE_RE`, `mintId`, plus the legacy rule `LEGACY_ID_RE`,
+`isLegacyId`, `shortIdFromLegacy`; ten base62 characters, the recorded #436
+operation shortened the legacy Catalogue and Artwork ids once),
 `slug.ts`, `types.ts`. `schemas/artwork.ts` holds `artworkStatusSchema` and
 `artworkAvailabilitySchema` (`available`/`reserved`/`sold`/`on-consignment`,
 both pinned to their client types); the save schemas accept availability as

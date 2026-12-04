@@ -167,6 +167,34 @@ export const copyObject = (
   );
 
 /**
+ * Copy within the bucket, keeping the source's recorded type and metadata.
+ *
+ * The rename tool moves final media to a key that embeds the new Catalogue or
+ * Artwork id. Unlike `copyObject`, which replaces the destination's record
+ * with the caller's content type, this reads the source first and forwards its
+ * `ContentType` and every custom `x-amz-meta-*` value explicitly, so the
+ * destination record is the source's record by construction and the copy can be
+ * verified against it afterwards. The `HEAD` is about forwarding the record,
+ * not a workaround for the `COPY` directive.
+ */
+export const copyObjectPreservingMetadata = async (
+  fromKey: string,
+  toKey: string,
+) => {
+  const source = await headObject(fromKey);
+  return s3.send(
+    new CopyObjectCommand({
+      Bucket: BUCKET,
+      CopySource: `${BUCKET}/${fromKey}`,
+      Key: toKey,
+      MetadataDirective: "REPLACE",
+      ContentType: source.ContentType,
+      ...(source.Metadata === undefined ? {} : { Metadata: source.Metadata }),
+    }),
+  );
+};
+
+/**
  * Mint a short-lived, single-object `PUT` URL for a staged upload.
  *
  * This is the same client, bucket and credentials every other operation
