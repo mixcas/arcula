@@ -65,9 +65,9 @@ ids were shortened to the first ten characters of their old ids. Their final
 media objects were copied to the new key prefixes, every referring row moved in
 the same transaction, and a pre-SPA 308 keeps the old page addresses working.
 This is a recorded one-off data operation, not a mechanism and not a second id
-form: no code path migrates an existing id, the general rule above still governs
-every future row, and the rename touched no invitation, Selection or
-media-namespace id. The old media objects were retained until the database
+form: no product/runtime code path migrates an existing id, the general rule
+above still governs every future row, and the rename touched no invitation,
+Selection or media-namespace id. The old media objects were retained until the database
 snapshot's retention window and then removed by the tool's separate cleanup
 mode.
 

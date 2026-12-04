@@ -127,6 +127,19 @@ describe("legacy page addresses", () => {
     expect(res.headers.get("location")).toBe(`/catalogue/${short}`);
   });
 
+  it("redirects a legacy Catalogue PDF address", async () => {
+    const legacy = legacyId();
+    const short = shortIdFromLegacy(legacy);
+    await insertCatalogue(short);
+
+    const res = await req("GET", `/catalogue/flores-solares-${legacy}/pdf`);
+
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe(
+      `/catalogue/flores-solares-${short}/pdf`,
+    );
+  });
+
   it("redirects a legacy manage Catalogue path, including its deeper tab", async () => {
     const legacy = legacyId();
     const short = shortIdFromLegacy(legacy);
@@ -183,6 +196,23 @@ describe("legacy page addresses", () => {
     );
   });
 
+  it("falls through when the target Artwork belongs to another Catalogue", async () => {
+    // Both derived rows exist, but the Artwork is another Catalogue's. A
+    // redirect here would hand the visitor a different page's address.
+    const legacyCat = legacyId();
+    const legacyArt = legacyId();
+    const shortCat = shortIdFromLegacy(legacyCat);
+    const shortArt = shortIdFromLegacy(legacyArt);
+    const otherCat = shortIdFromLegacy(legacyId());
+    await insertCatalogue(shortCat);
+    await insertCatalogue(otherCat);
+    await insertArtwork(shortArt, otherCat);
+
+    await expectShell(
+      `/catalogue/flores-solares-${legacyCat}/artwork/untitled-${legacyArt}`,
+    );
+  });
+
   it("leaves a current short address untouched", async () => {
     const short = shortIdFromLegacy(legacyId());
     await insertCatalogue(short);
@@ -197,7 +227,21 @@ describe("legacy page addresses", () => {
     expect(await res.json()).toEqual({ status: "ok" });
   });
 
-  it("only answers GET and HEAD", async () => {
+  it("answers a HEAD request with the same permanent redirect and no body", async () => {
+    const legacy = legacyId();
+    const short = shortIdFromLegacy(legacy);
+    await insertCatalogue(short);
+
+    const res = await req("HEAD", `/catalogue/flores-solares-${legacy}`);
+
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe(
+      `/catalogue/flores-solares-${short}`,
+    );
+    expect(await res.text()).toBe("");
+  });
+
+  it("only redirects GET and HEAD", async () => {
     const legacy = legacyId();
     await insertCatalogue(shortIdFromLegacy(legacy));
 
