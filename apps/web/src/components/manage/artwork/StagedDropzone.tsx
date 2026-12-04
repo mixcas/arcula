@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Alert, Group, Progress, Stack, Text } from "@mantine/core";
+import { Alert, Group, Stack, Text } from "@mantine/core";
 import { Dropzone, type FileRejection } from "@mantine/dropzone";
 import { IconAlertTriangle } from "@tabler/icons-react";
+import Progress from "@/components/Progress";
 import type { Rejection } from "@/hooks/useUploadPool";
 
 /**

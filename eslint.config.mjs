@@ -112,6 +112,30 @@ export default tseslint.config(
     },
   },
 
+  // Every bar in the web app goes through the shared Progress wrapper, so a
+  // direct Mantine import is banned. The rule and its reasoning live in
+  // apps/web/src/components/Progress.tsx.
+  {
+    name: "web/no-direct-mantine-progress",
+    files: ["apps/web/src/**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/components/Progress.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@mantine/core",
+              importNames: ["Progress"],
+              message:
+                'Import Progress from "@/components/Progress" instead of "@mantine/core": Mantine draws nothing at 0, which reads like a stalled bar.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Prettier LAST so it wins any rule conflict with @typescript-eslint stylistic.
   prettierRecommended,
 );
