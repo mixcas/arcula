@@ -55,8 +55,21 @@ out of links the product wrote, never retyped, so a flipped capital is a clean
 not-found rather than another collection.
 
 **Existing ids are never migrated.** A collection, artwork, invitation or media
-namespace created before this change keeps its 32-character id. The tree holds
-both lengths indefinitely.
+namespace created before this change keeps its 32-character id, by the product
+and by any future operator run. The tree holds both lengths indefinitely.
+
+**One recorded exception: the #436 production rename.** In a single, manually
+operated production operation
+([runbook](../runbooks/legacy-id-migration.md)) the legacy Catalogue and Artwork
+ids were shortened to the first ten characters of their old ids. Their final
+media objects were copied to the new key prefixes, every referring row moved in
+the same transaction, and a pre-SPA 308 keeps the old page addresses working.
+This is a recorded one-off data operation, not a mechanism and not a second id
+form: no code path migrates an existing id, the general rule above still governs
+every future row, and the rename touched no invitation, Selection or
+media-namespace id. The old media objects were retained until the database
+snapshot's retention window and then removed by the tool's separate cleanup
+mode.
 
 **Out of scope, deliberately.** The user id stays Better Auth's — it never
 appears in an address. Upload entry ids keep their hyphen-free UUID shape: they
@@ -66,15 +79,19 @@ the address.
 
 ## Consequences
 
-- **A new row's address is shorter; an old row's address does not change.** The
-  slug is still cosmetic, so the URL remains readable regardless of which id
-  length follows it.
+- **A new row's address is shorter; an ordinary row's address does not change.**
+  The one recorded #436 rename is the exception: its old page addresses answer a
+  308 to the short one. The slug is still cosmetic, so the URL remains readable
+  regardless of which id length follows it.
 - **Two id lengths in one database is the intended state, not a bug.** A reader
   who finds a ten-character id beside a 32-character one is looking at when the
-  row was created. This record exists so that conclusion is available.
-- **No object moves and no media key changes.** Collections created now use the
-  short id as their media namespace; old collections keep the long one. Both are
-  just key segments.
+  row was created, unless it is one of the recorded #436 rows. This record
+  exists so that conclusion is available.
+- **No object moves and no media key changes, except the recorded rename.**
+  Collections created now use the short id as their media namespace; old
+  collections keep the long one. Both are just key segments. The #436 operation
+  copied each renamed row's final media to the new key prefix and kept the old
+  object until cleanup removed it after the snapshot's retention window.
 - **A mistyped or truncated link fails cleanly.** Any id-shaped string that does
   not name a row is a not-found; it cannot resolve to another collection.
 - **The id's entropy is a cost floor, never a security boundary.** A Protected
@@ -83,12 +100,16 @@ the address.
 
 ## Alternatives rejected
 
-**Migrate existing ids to the new shape.** This would give the database one id
-length, which is the only thing the coexistence costs. It buys that with a
-rewrite of primary keys, every final media object key that embeds them, and
-every link already handed out — and a partial failure leaves media orphaned
-from its rows. The addresses a reader already has are the product's promises;
-the readable segment is what they read, and it is present either way.
+**Migrate existing ids to the new shape as a mechanism.** This would give the
+database one id length, which is the only thing the coexistence costs. It buys
+that with a rewrite of primary keys, every final media object key that embeds
+them, and every link already handed out — and a partial failure leaves media
+orphaned from its rows. The addresses a reader already has are the product's
+promises; the readable segment is what they read, and it is present either way.
+A general migration, or a code path that can run on future rows, remains
+rejected for that reason. The #436 production rename was a single recorded
+operation against one account's legacy rows, run once by hand; it is the
+recorded exception, not this mechanism.
 
 **Keep the 32-character ids.** No break, but two thirds of every address stays
 noise, and the mint would still be duplicated on both sides.

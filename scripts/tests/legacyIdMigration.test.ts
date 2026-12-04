@@ -5,8 +5,11 @@ import { join } from "node:path";
 import {
   backupRefusal,
   copyVerificationRefusal,
+  planCleanup,
   planLegacyRename,
   postApplyRefusals,
+  type CleanupInput,
+  type CleanupResult,
   type LegacyRenameInput,
   type LegacyRenamePlan,
   type LegacyRenameResult,
@@ -520,6 +523,298 @@ describe("copyVerificationRefusal", () => {
         contentType: "image/png",
       }),
     ).toMatch(/content type/);
+  });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const backupTakenAt = new Date("2026-01-01T00:00:00Z");
+const afterRetention = new Date(backupTakenAt.getTime() + 30 * DAY_MS);
+const retentionDays = 30;
+const otherCatalogue = "Zx9Yw8Vu7T";
+const shortLegacyCatalogue = "743b2238c8";
+const shortLegacyArtwork = "a1b2c3d4e5";
+
+const oldPhotoKey =
+  `artworks/${namespace}/${legacyCatalogue}/${legacyArtwork}` +
+  "/photos/entry1_original.jpg";
+const newPhotoKey =
+  `artworks/${namespace}/${shortLegacyCatalogue}/${shortLegacyArtwork}` +
+  "/photos/entry1_original.jpg";
+
+const cleanupInput = (overrides: Partial<CleanupInput> = {}): CleanupInput => ({
+  catalogueIds: [shortLegacyCatalogue],
+  artworks: [artworkRow(shortLegacyArtwork, shortLegacyCatalogue)],
+  finalKeys: [],
+  stagingKeys: [],
+  pdfImports: [],
+  now: afterRetention,
+  backupTakenAt,
+  retentionDays,
+  confirmed: true,
+  ...overrides,
+});
+
+function expectCleanup(result: CleanupResult): CleanupResult & { ok: true } {
+  if (!result.ok) {
+    throw new Error(
+      `expected cleanup, got refusals: ${result.refusals.join("; ")}`,
+    );
+  }
+  return result as CleanupResult & { ok: true };
+}
+
+function expectCleanupRefusals(result: CleanupResult): string[] {
+  expect(result.ok).toBe(false);
+  expect(result.deletions).toEqual([]);
+  return result.refusals;
+}
+
+describe("planCleanup retention gate", () => {
+  it("refuses without the explicit confirmation", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(cleanupInput({ confirmed: false })),
+    );
+
+    expect(refusals.join("\n")).toContain("--confirm-retention");
+  });
+
+  for (const days of [0, -1, 1.5, Number.NaN]) {
+    it(`refuses retention days of ${days}`, () => {
+      const refusals = expectCleanupRefusals(
+        planCleanup(cleanupInput({ retentionDays: days })),
+      );
+
+      expect(refusals.join("\n")).toMatch(/positive integer/);
+    });
+  }
+
+  it("refuses an invalid backup timestamp", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(cleanupInput({ backupTakenAt: new Date("not a date") })),
+    );
+
+    expect(refusals.join("\n")).toContain("not a valid timestamp");
+  });
+
+  it("refuses a backup taken in the future", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(
+        cleanupInput({
+          backupTakenAt: new Date(afterRetention.getTime() + DAY_MS),
+        }),
+      ),
+    );
+
+    expect(refusals.join("\n")).toContain("in the future");
+  });
+
+  it("refuses while the retention window has not elapsed", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(
+        cleanupInput({
+          now: new Date(backupTakenAt.getTime() + 29 * DAY_MS),
+          finalKeys: [oldPhotoKey, newPhotoKey],
+        }),
+      ),
+    );
+
+    expect(refusals.join("\n")).toContain("retention window has not elapsed");
+  });
+
+  it("allows cleanup when the window has exactly elapsed", () => {
+    const plan = expectCleanup(
+      planCleanup(cleanupInput({ finalKeys: [oldPhotoKey, newPhotoKey] })),
+    );
+
+    expect(plan.deletions).toEqual([
+      { oldKey: oldPhotoKey, newKey: newPhotoKey },
+    ]);
+  });
+});
+
+describe("planCleanup incomplete state and in-flight work", () => {
+  it("refuses while a legacy Catalogue id remains", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(cleanupInput({ catalogueIds: [legacyCatalogue] })),
+    );
+
+    expect(refusals.join("\n")).toContain(legacyCatalogue);
+    expect(refusals.join("\n")).toContain("did not complete");
+  });
+
+  it("refuses while a legacy Artwork id remains", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(
+        cleanupInput({
+          artworks: [artworkRow(legacyArtwork, shortCatalogue)],
+        }),
+      ),
+    );
+
+    expect(refusals.join("\n")).toContain(legacyArtwork);
+    expect(refusals.join("\n")).toContain("did not complete");
+  });
+
+  it("refuses while an active PDF import exists", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(
+        cleanupInput({
+          pdfImports: [
+            {
+              catalogueId: shortCatalogue,
+              status: "ready",
+              expiresAt: new Date(afterRetention.getTime() + DAY_MS),
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(refusals.join("\n")).toMatch(/PDF import/);
+  });
+
+  it("does not refuse a terminal or expired PDF import", () => {
+    const plan = expectCleanup(
+      planCleanup(
+        cleanupInput({
+          pdfImports: [
+            {
+              catalogueId: shortCatalogue,
+              status: "imported",
+              expiresAt: new Date(afterRetention.getTime() + DAY_MS),
+            },
+            {
+              catalogueId: shortCatalogue,
+              status: "ready",
+              expiresAt: new Date(afterRetention.getTime() - DAY_MS),
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(plan.deletions).toEqual([]);
+  });
+
+  it("refuses while any staged object exists", () => {
+    const refusals = expectCleanupRefusals(
+      planCleanup(
+        cleanupInput({
+          stagingKeys: ["staging/user/catalogue/artwork/page.pdf"],
+        }),
+      ),
+    );
+
+    expect(refusals.join("\n")).toContain("staging/");
+  });
+});
+
+describe("planCleanup deletions", () => {
+  it("deletes an old key whose short rows and new key exist", () => {
+    const plan = expectCleanup(
+      planCleanup(
+        cleanupInput({
+          finalKeys: [oldPhotoKey, newPhotoKey],
+        }),
+      ),
+    );
+
+    expect(plan.deletions).toEqual([
+      { oldKey: oldPhotoKey, newKey: newPhotoKey },
+    ]);
+    expect(plan.skipped).toEqual([
+      { key: newPhotoKey, reason: "key already uses the current ids" },
+    ]);
+  });
+
+  it("deletes a document old key with the document builder", () => {
+    const oldDocumentKey =
+      `artworks/${namespace}/${legacyCatalogue}/${legacyArtwork}` +
+      "/documents/entry2_original.pdf";
+    const newDocumentKey =
+      `artworks/${namespace}/743b2238c8/a1b2c3d4e5` +
+      "/documents/entry2_original.pdf";
+
+    const plan = expectCleanup(
+      planCleanup(
+        cleanupInput({
+          finalKeys: [oldDocumentKey, newDocumentKey],
+        }),
+      ),
+    );
+
+    expect(plan.deletions).toEqual([
+      { oldKey: oldDocumentKey, newKey: newDocumentKey },
+    ]);
+  });
+
+  it("never deletes a current short-key object", () => {
+    const currentKey =
+      `artworks/${namespace}/${shortCatalogue}/${shortArtwork}` +
+      "/photos/entry3_original.jpg";
+
+    const plan = expectCleanup(
+      planCleanup(cleanupInput({ finalKeys: [currentKey] })),
+    );
+
+    expect(plan.deletions).toEqual([]);
+    expect(plan.skipped).toEqual([
+      { key: currentKey, reason: "key already uses the current ids" },
+    ]);
+  });
+
+  it("keeps an old key whose new key does not exist", () => {
+    const plan = expectCleanup(
+      planCleanup(cleanupInput({ finalKeys: [oldPhotoKey] })),
+    );
+
+    expect(plan.deletions).toEqual([]);
+    expect(plan.skipped).toEqual([
+      {
+        key: oldPhotoKey,
+        reason: `new key "${newPhotoKey}" does not exist`,
+      },
+    ]);
+  });
+
+  it("keeps an old key whose artwork belongs to another catalogue", () => {
+    const plan = expectCleanup(
+      planCleanup(
+        cleanupInput({
+          catalogueIds: [shortLegacyCatalogue, otherCatalogue],
+          artworks: [artworkRow(shortLegacyArtwork, otherCatalogue)],
+          finalKeys: [oldPhotoKey, newPhotoKey],
+        }),
+      ),
+    );
+
+    expect(plan.deletions).toEqual([]);
+    expect(plan.skipped).toContainEqual({
+      key: oldPhotoKey,
+      reason:
+        `Artwork "${shortLegacyArtwork}" belongs to Catalogue ` +
+        `"${otherCatalogue}", not "${shortLegacyCatalogue}"`,
+    });
+  });
+
+  it("rewrites only the catalogue segment when the artwork id is already short", () => {
+    const oldKey =
+      `artworks/${namespace}/${legacyCatalogue}/${shortArtwork}` +
+      "/photos/entry4_original.jpg";
+    const newKey =
+      `artworks/${namespace}/${shortLegacyCatalogue}/${shortArtwork}` +
+      "/photos/entry4_original.jpg";
+
+    const plan = expectCleanup(
+      planCleanup(
+        cleanupInput({
+          artworks: [artworkRow(shortArtwork, shortLegacyCatalogue)],
+          finalKeys: [oldKey, newKey],
+        }),
+      ),
+    );
+
+    expect(plan.deletions).toEqual([{ oldKey, newKey }]);
   });
 });
 

@@ -97,8 +97,9 @@ the prose says catalogue.
 
 Every row id is short and opaque: ten base62 characters minted by `mintId` in
 `packages/shared/src/ids.ts`, never a sequence or a UUID. Ids minted before that
-shape existed are permanent, so both forms remain valid
-([ADR-0007](docs/adr/0007-ids-are-ten-base62-characters.md)).
+shape existed normally stay as they are; one recorded production operation (#436)
+shortened the legacy Catalogue and Artwork ids to ten characters, and both forms
+remain valid ([ADR-0007](docs/adr/0007-ids-are-ten-base62-characters.md)).
 
 Every table enables RLS with zero policies, and `0006_enable_rls` revokes the
 Supabase client roles' grants — `anon` and `authenticated`, on the tables, the

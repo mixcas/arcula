@@ -1,9 +1,10 @@
 // The validator that governs client-minted ids and upload entry ids. Its
 // accepted set is exactly the characters the shared mint can emit — plus the
-// 32-character hex ids minted before the mint existed, which are never
-// rewritten. The hyphen's absence is what the route parser depends on, so it
-// is asserted here rather than left to the API suite, which needs the local
-// stack.
+// 32-character hex ids minted before the mint existed, which stay valid because
+// the recorded #436 production operation shortened only the legacy Catalogue
+// and Artwork rows. The hyphen's absence is what the route parser depends on,
+// so it is asserted here rather than left to the API suite, which needs the
+// local stack.
 
 import { describe, expect, it } from "vitest";
 import { MINTED_ID_RE } from "../src/schemas/artwork";

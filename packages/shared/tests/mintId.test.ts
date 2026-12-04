@@ -1,8 +1,9 @@
 // The id mint's contract: the shape it emits is a route segment and an
 // object-key segment, so the length and the absence of a hyphen are the
 // product's own invariants, not preferences. The tree holds two id lengths on
-// purpose — ids minted before the shared mint keep their 32 hex characters —
-// and the validator (not this module) is what accepts both.
+// purpose — ids minted before the shared mint keep their 32 hex characters,
+// except the legacy Catalogue and Artwork rows the recorded #436 operation
+// shortened — and the validator (not this module) is what accepts both.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ID_ALPHABET, ID_LENGTH, MINTED_ID_SHAPE_RE, mintId } from "../src/ids";

@@ -52,8 +52,10 @@ name, never a subpath:
 - `ids.ts` — the one id mint both sides use: `ID_LENGTH` (ten), the base62
   `ID_ALPHABET`, `MINTED_ID_SHAPE_RE` and `mintId`. Sampling is unbiased and
   throws rather than degrading when the platform has no secure source. Ids
-  minted before this module keep their 32-character hex shape; both lengths
-  coexist ([ADR-0007](../../docs/adr/0007-ids-are-ten-base62-characters.md)).
+  minted before this module keep their 32-character hex shape; one recorded
+  #436 production operation shortened the legacy Catalogue and Artwork ids
+  once, and both lengths still coexist
+  ([ADR-0007](../../docs/adr/0007-ids-are-ten-base62-characters.md)).
 - `artworkFields.ts` — the Artwork fields registry: the togglable record keys,
   the two fixed ones (`title`, `artistName`), the per-Kind default map, and the
   `resolveArtworkFields`/`normaliseArtworkFields` pair the server that stores
