@@ -23,11 +23,19 @@ design record the map points into, including the request path.
   named for that catalogue) where a visitor needs one, and answers the one
   write question — `requireMemberCatalogue` / `requireMemberArtwork`, owner or
   collaborator — that every write path asks.
-- `catalogueGrants.ts` — the Access grant's pure facts: `mintGrantToken`,
-  `hashGrantToken`, `grantCookieName` and `isGrantUsable` (not past
-  `expiresAt`); `GRANT_TTL_MS` (twelve hours) is the one number behind both the
-  cookie's `Max-Age` and the row's expiry. No database and no Hono — the unlock
-  route mints and stores, the read paths load the row and ask this.
+- `grants.ts` — the Access grant's pure facts: the 32-byte token,
+  `hashGrantToken`, both cookie names (`grantCookieName` for a Catalogue,
+  `selectionGrantCookieName` for a Selection), the cookie's path,
+  `isGrantUsable` (not past `expiresAt`) and `GRANT_TTL_MS` (twelve hours, the
+  one number behind both the cookie's `Max-Age` and the row's expiry). No
+  database and no Hono.
+- `unlock.ts` — the one unlock path. `unlockProtected` runs the sequence —
+  protection check, atomic claim, verify, clear the debt, mint — over a scope:
+  one gate's attempts table, grant table, id column and cookie name. The two
+  grants stay separate tables and cookies (ADR-0015); `heldGrant` is the
+  cookie-to-row lookup the two readers in `authorize.ts` delegate to, and
+  `unlockThrottle.ts` keeps the window policy. The routes keep the row load,
+  the body and the `Set-Cookie`.
 - `cataloguePassword.ts` — hashing (`hashPassword`) and the check
   (`verifyPassword`) for a catalogue's password.
 - `catalogueScope.ts` — the membership scope the reads share: the left join
@@ -130,8 +138,9 @@ offset }` and the facets counted over the filtered set. The verdict is
   password write revokes every grant in the same transaction.
   `selectionAccess.ts` is the pure verdict
   (`canSeeSelection` ignores the source Catalogue's visibility; its deletion is
-  the loader's join), `selectionGrants.ts` owns the Selection's cookie name over
-  the shared token algebra, and `authorize.ts` owns `loadSelection`,
+  the loader's join), `grants.ts` owns both cookie names over the shared token
+  algebra, `unlock.ts` owns the two gates' one unlock sequence, and
+  `authorize.ts` owns `loadSelection`,
   `loadSelectionWithCatalogue`, `memberSelectionFor`, `readableSelectionFor`
   (a non-challenge refusal folds to the visitor's not-found) and
   `selectionGrantHeld`. There is no cap and no media: a Selection references

@@ -22,7 +22,7 @@
 //     visitor rule decides what is inside.
 //
 // The grant arrives as a fact, never as a database read: the caller loads the
-// grant row and asks `catalogueGrants.isGrantUsable`, so an absent, malformed
+// grant row and asks `grants.isGrantUsable`, so an absent, malformed
 // or wrong-catalogue grant is simply `hasValidGrant = false` here.
 //
 // Documents carry no visitor rule at all: they are readable by the owner and

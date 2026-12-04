@@ -31,10 +31,8 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
   artworks as artworksTable,
-  catalogueAccessGrants as grantsTable,
   catalogueCollaborators as catalogueCollaboratorsTable,
   catalogues as cataloguesTable,
-  selectionAccessGrants as selectionGrantsTable,
   selections as selectionsTable,
 } from "@arcula/db";
 import {
@@ -47,16 +45,15 @@ import {
   type CatalogueFacts,
   type Membership,
 } from "./access";
-import {
-  grantCookieName,
-  hashGrantToken,
-  isGrantUsable,
-} from "./catalogueGrants";
 import { db } from "./db";
 import { ApiError } from "./errors";
 import { canSeeSelection, selectionRefusal } from "./selectionAccess";
-import { selectionGrantCookieName } from "./selectionGrants";
 import { resolveSession } from "./session";
+import {
+  catalogueUnlockScope,
+  heldGrant,
+  selectionUnlockScope,
+} from "./unlock";
 
 export type CatalogueRow = typeof cataloguesTable.$inferSelect;
 export type ArtworkRow = typeof artworksTable.$inferSelect;
@@ -225,34 +222,20 @@ function catalogueRefusal(catalogue: CatalogueFacts & { name: string }) {
 /**
  * Whether this request holds a usable grant for THIS catalogue.
  *
- * The cookie's name is the scope: only `arcula_grant_{catalogueId}` is read,
- * so a grant minted for another catalogue is never consulted (ADR-0005). The
- * row is looked up by the catalogue id and the token's hash, so a token
- * replayed under the wrong name finds nothing either, and expiry is the same
- * pure question everywhere (`isGrantUsable`).
- *
- * A request with no such cookie costs no query — which is every member's and
+ * The cookie's name is the scope, and the lookup is `heldGrant`'s: this only
+ * reads the name the Catalogue's scope declared and hands the token over. A
+ * request with no such cookie costs no query — which is every member's and
  * every visitor's ordinary read.
  */
 export const grantHeld = async (
   c: Context,
   catalogueId: string,
-): Promise<boolean> => {
-  const token = getCookie(c, grantCookieName(catalogueId));
-  if (!token) return false;
-  const row = (
-    await db
-      .select({ expiresAt: grantsTable.expiresAt })
-      .from(grantsTable)
-      .where(
-        and(
-          eq(grantsTable.catalogueId, catalogueId),
-          eq(grantsTable.tokenHash, hashGrantToken(token)),
-        ),
-      )
-  )[0];
-  return row !== undefined && isGrantUsable(row);
-};
+): Promise<boolean> =>
+  heldGrant(
+    catalogueUnlockScope,
+    catalogueId,
+    getCookie(c, catalogueUnlockScope.cookieName(catalogueId)),
+  );
 
 /**
  * The write-side check: the catalogue exists and the caller is a member of
@@ -511,31 +494,16 @@ export async function readableSelectionFor(
 /**
  * Whether this request holds a usable grant for THIS Selection.
  *
- * The cookie's name is the scope: only `arcula_selection_grant_{selectionId}`
- * is read, so a grant minted for another Selection — or for a Catalogue — is
- * never consulted. The row is looked up by the Selection id and the token's
- * hash, so a token replayed under the wrong name finds nothing either, and
- * expiry is the same pure question everywhere (`isGrantUsable`).
- *
- * A request with no such cookie costs no query — which is every member's and
- * every visitor's ordinary read.
+ * The Selection's own cookie name is the scope, and the lookup is
+ * `heldGrant`'s — a grant minted for a Catalogue, or for another Selection, is
+ * never consulted. A request with no such cookie costs no query.
  */
 export const selectionGrantHeld = async (
   c: Context,
   selectionId: string,
-): Promise<boolean> => {
-  const token = getCookie(c, selectionGrantCookieName(selectionId));
-  if (!token) return false;
-  const row = (
-    await db
-      .select({ expiresAt: selectionGrantsTable.expiresAt })
-      .from(selectionGrantsTable)
-      .where(
-        and(
-          eq(selectionGrantsTable.selectionId, selectionId),
-          eq(selectionGrantsTable.tokenHash, hashGrantToken(token)),
-        ),
-      )
-  )[0];
-  return row !== undefined && isGrantUsable(row);
-};
+): Promise<boolean> =>
+  heldGrant(
+    selectionUnlockScope,
+    selectionId,
+    getCookie(c, selectionUnlockScope.cookieName(selectionId)),
+  );

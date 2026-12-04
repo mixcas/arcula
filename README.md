@@ -502,7 +502,7 @@ apps/
       main.ts / lambda.ts    # the two entry points
       spa.ts                 # serves the built SPA in production
       access.ts authorize.ts artworkRead.ts auth.ts invitations.ts
-      cataloguePassword.ts catalogueGrants.ts unlockThrottle.ts
+      cataloguePassword.ts grants.ts unlock.ts unlockThrottle.ts
       session.ts clientAddress.ts
       routes/                # me, access, invitations, media, catalogues,
                              # artworkMedia, artworks, pdf

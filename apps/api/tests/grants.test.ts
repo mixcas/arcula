@@ -3,11 +3,7 @@
 // still usable?".
 
 import { describe, expect, it } from "vitest";
-import {
-  hashGrantToken,
-  isGrantUsable,
-  mintGrantToken,
-} from "../src/catalogueGrants";
+import { hashGrantToken, isGrantUsable, mintGrantToken } from "../src/grants";
 
 const NOW = new Date("2026-01-01T00:00:00Z");
 

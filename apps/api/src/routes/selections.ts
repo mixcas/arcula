@@ -28,13 +28,8 @@
 // page — decides what may be read. The unlock route's grant, throttle and
 // cookie are the Selection's own; the Catalogue's are untouched.
 
-import { and, eq, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
-import {
-  selectionAccessGrants as selectionGrantsTable,
-  selectionUnlockAttempts as selectionUnlockTable,
-} from "@arcula/db";
 import {
   selectionCreateSchema,
   selectionUnlockSchema,
@@ -54,9 +49,7 @@ import {
   selectionGrantHeld,
   memberCatalogueForSelection,
 } from "../authorize";
-import { verifyPassword } from "../cataloguePassword";
 import { CLIENT_ADDRESS_HEADER, clientAddress } from "../clientAddress";
-import { db } from "../db";
 import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
 import { param, parseBody } from "../http";
@@ -68,13 +61,6 @@ import {
   readSelectionWorks,
 } from "../selectionRead";
 import {
-  GRANT_COOKIE_PATH,
-  GRANT_TTL_MS,
-  hashGrantToken,
-  mintGrantToken,
-  selectionGrantCookieName,
-} from "../selectionGrants";
-import {
   addSelectionWorks,
   createSelection,
   deleteSelection,
@@ -83,10 +69,10 @@ import {
 } from "../selectionWrite";
 import { requireSession, resolveSession } from "../session";
 import {
-  UNLOCK_MAX_FAILURES,
-  UNLOCK_WINDOW_MINUTES,
-  unlockWindowStart,
-} from "../unlockThrottle";
+  requireProtected,
+  selectionUnlockScope,
+  unlockProtected,
+} from "../unlock";
 
 export const selectionRoutes = new Hono();
 
@@ -353,70 +339,21 @@ publicSelectionRoutes.post("/selections/:selectionId/unlock", async (c) => {
     throw new ApiError("not-found", "The selection does not exist");
   }
   const { selection } = pair;
-  if (!selection.isPublic || selection.passwordHash === null) {
-    throw new ApiError("conflict", "This selection is not protected");
-  }
+  // Asked before the body is parsed, so a Selection with nothing to unlock
+  // answers its conflict rather than a validation error.
+  requireProtected(selectionUnlockScope, selection);
   const payload: SelectionUnlockPayload = await parseBody(
     c,
     selectionUnlockSchema,
   );
 
-  const ip = clientAddress(c.req.header(CLIENT_ADDRESS_HEADER));
-  const windowStart = unlockWindowStart(new Date());
-  const [claim] = await db
-    .insert(selectionUnlockTable)
-    .values({ ip, selectionId: selection.id, windowStart, attempts: 1 })
-    .onConflictDoUpdate({
-      target: [
-        selectionUnlockTable.ip,
-        selectionUnlockTable.selectionId,
-        selectionUnlockTable.windowStart,
-      ],
-      set: { attempts: sql`${selectionUnlockTable.attempts} + 1` },
-      // Past the allowance the UPDATE matches nothing, so the claim returns
-      // no row and nothing about this attempt is recorded.
-      setWhere: lt(selectionUnlockTable.attempts, UNLOCK_MAX_FAILURES),
-    })
-    .returning({ attempts: selectionUnlockTable.attempts });
-  if (!claim) {
-    throw new ApiError(
-      "too-many-attempts",
-      `Too many failed attempts. Try again once this ${UNLOCK_WINDOW_MINUTES}-minute window has passed.`,
-      { windowMinutes: UNLOCK_WINDOW_MINUTES },
-    );
-  }
-
-  if (!(await verifyPassword(payload.password, selection.passwordHash))) {
-    throw new ApiError("invalid-password", "That is not the password");
-  }
-
-  // A right password leaves no debt: every counter row for this address and
-  // Selection goes, so the next attempt starts the window from zero even if
-  // this one was the ninth.
-  await db
-    .delete(selectionUnlockTable)
-    .where(
-      and(
-        eq(selectionUnlockTable.ip, ip),
-        eq(selectionUnlockTable.selectionId, selection.id),
-      ),
-    );
-
-  const now = new Date();
-  const token = mintGrantToken();
-  await db.insert(selectionGrantsTable).values({
-    selectionId: selection.id,
-    tokenHash: hashGrantToken(token),
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + GRANT_TTL_MS),
-  });
-  // One number for both clocks: the cookie lapses when the row does.
-  setCookie(c, selectionGrantCookieName(selection.id), token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: GRANT_COOKIE_PATH,
-    maxAge: GRANT_TTL_MS / 1000,
+  const grant = await unlockProtected({
+    scope: selectionUnlockScope,
+    target: selection,
+    password: payload.password,
+    ip: clientAddress(c.req.header(CLIENT_ADDRESS_HEADER)),
     secure: useSecureCookies,
   });
+  setCookie(c, grant.cookieName, grant.token, grant.cookie);
   return c.json({ unlocked: true }, 201);
 });

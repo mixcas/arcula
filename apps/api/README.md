@@ -337,9 +337,13 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   (scrypt, with the cost encoded in the string) and `verifyPassword`. No
   plaintext is stored or logged, and a malformed hash is a failed check, not a
   `500`.
-- `catalogueGrants.ts` — the Access grant's pure facts: the 32-byte token,
-  its SHA-256 hash, the cookie name and path, the twelve-hour lifetime, and
+- `grants.ts` — the Access grant's pure facts: the 32-byte token, its SHA-256
+  hash, both cookie names, the cookie path, the twelve-hour lifetime, and
   whether a row is still usable. No database and no Hono.
+- `unlock.ts` — the one unlock path: `unlockProtected` over a Catalogue's or a
+  Selection's scope, and `heldGrant`, the cookie-to-row lookup the read paths
+  share. The sequence lives here; the routes keep the row load and the
+  `Set-Cookie`, and the two grants stay separate tables and cookies.
 - `unlockThrottle.ts` — the throttle's policy: the fixed ten-minute window and
   the flooring that names the span an attempt belongs to.
 - `clientAddress.ts` — the address the unlock throttle counts against, read
