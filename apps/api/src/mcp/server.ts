@@ -17,6 +17,7 @@ import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { ApiError } from "../errors";
 import { dispatchTool } from "./dispatcher";
 import { tools } from "./registry";
+import { isImageResult } from "./tool";
 
 const text = (value: string) => ({ type: "text" as const, text: value });
 
@@ -49,6 +50,20 @@ export const mcpHandler = createMcpHandler(
               name: tool.name,
               args,
             });
+            // An image answer becomes a real image content block, with the
+            // caption beside it; every other answer stays JSON text.
+            if (isImageResult(result)) {
+              return {
+                content: [
+                  {
+                    type: "image" as const,
+                    data: result.data,
+                    mimeType: result.mimeType,
+                  },
+                  text(result.caption),
+                ],
+              };
+            }
             return { content: [text(JSON.stringify(result))] };
           } catch (error) {
             const failure = asApiError(error);

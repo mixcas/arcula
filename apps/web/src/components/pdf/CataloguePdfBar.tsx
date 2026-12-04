@@ -15,18 +15,10 @@
  */
 
 import React from "react";
-import {
-  Anchor,
-  Box,
-  Button,
-  Group,
-  Progress,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Anchor, Box, Button, Group, Stack, Text, Title } from "@mantine/core";
 import { Link } from "react-router-dom";
 
+import Progress from "@/components/Progress";
 import PdfFileActions from "./PdfFileActions";
 import type { PdfBarDetail, PdfBarView } from "./pdfBarView";
 

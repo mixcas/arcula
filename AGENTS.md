@@ -12,10 +12,14 @@ The code is six directories: `apps/web`, `apps/api`, `packages/shared`,
 
 ```bash
 bun run dev
-bun run check   # the gate before a PR
-bun run test
+bun run check   # static gate: types, lint, docs and dead code
+bun run test    # all suites; must pass before a PR
 bun run build
 ```
+
+Ticket worktrees: `sh scripts/worktree-new.sh <branch>` — it installs both
+workspaces and mints a free port. A raw `git worktree add` leaves the checkout
+without dependencies and colliding on `:8000`.
 
 `infra/cdk` is deliberately not a workspace member: run
 `cd infra/cdk && bun install` once after a fresh checkout, before `bun run check`
@@ -29,8 +33,8 @@ can resolve `aws-cdk-lib`.
   it, PR into it, squash-merge. A release is a PR from `dev` into `main`, merged
   as a merge commit, never squashed; a hotfix branches from `main` and is
   back-merged.
-- **The check is an obligation.** `bun run check` passes before and after any
-  change, and before a PR.
+- **Both commands are obligations.** `bun run check` passes before and after any
+  change, and `bun run test` before a PR.
 - **Never commit a secret.** Per-environment values live in
   `infra/cdk/.env.<env>` (gitignored) and in the GitHub Environments.
 - **Never use `pull_request_target`.** A PR workflow uses plain
@@ -89,7 +93,9 @@ is [ADR-0004](docs/adr/0004-collections-are-shared-by-membership.md) and
   [Hono](https://hono.dev/llms.txt) first and follow only their links; never
   paste upstream documentation into the chat.
 - **Skills.** Load an installed skill with the Skill tool when the task matches
-  its description.
+  its description. They are pulled with `npx skills`, so an edit under
+  `.agents/skills/` is overwritten by the next update; repo guidance lives in
+  `docs/`.
 - **Vocabulary and decisions** are recorded in [GLOSSARY.md](GLOSSARY.md) and
   [docs/adr/](docs/adr/); issues are in GitHub, via `gh` — see
   [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).

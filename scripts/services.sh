@@ -69,19 +69,29 @@ validate_services() {
   WANT=${WANT# }
 }
 
-# Wait until the probe command $1 succeeds, at most $2 seconds ($3 =
-# label). The probe is a command string, not a function: it runs under
-# `sh -c`.
-wait_ready() {
+# Wait until the probe command $1 succeeds, at most $2 seconds, printing
+# nothing. The probe is a command string, not a function: it runs under
+# `sh -c`. `wait_ready` is the labelled form for a service, while a caller
+# with a stronger readiness question of its own waits silently and reports
+# its own answer.
+wait_until() {
   i=0
   while [ "$i" -lt "$2" ]; do
     if sh -c "$1" 2>/dev/null; then
-      echo "$3: ready"
       return 0
     fi
     i=$((i + 1))
     sleep 1
   done
-  echo "$3: not ready after ${2}s" >&2
   return 1
+}
+
+# Wait until the probe command $1 succeeds, at most $2 seconds ($3 = label).
+wait_ready() {
+  if wait_until "$1" "$2"; then
+    echo "$3: ready"
+  else
+    echo "$3: not ready after ${2}s" >&2
+    return 1
+  fi
 }

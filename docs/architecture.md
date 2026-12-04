@@ -72,6 +72,12 @@ offset }` and the facets counted over the filtered set. The verdict is
   ordered by use then display name and silently capped at 2,000. No Hono type;
   the route owns the wire and `401`, and the future curated index can replace
   the module's source behind the same contract.
+- `legacyAddress.ts` — the pre-SPA redirect for old page addresses: a
+  legacy-shaped id segment on a `/catalogue/` or `/manage/catalogue/` page
+  derives its short id, and the request answers a 308 only when every derived
+  target already exists. Before the recorded #436 rename the target is absent
+  and the old URL falls through; after it, the old address redirects with its
+  slug and query string intact. A short address is untouched.
 - `spa.ts` — refuses `/api/*` and `/.well-known/*` (never the app shell) and
   serves `WEB_DIST` for everything else.
 - `auth.ts` — the Better Auth instance (Drizzle adapter), with `jwt()`, `mcp()`
@@ -83,18 +89,28 @@ offset }` and the facets counted over the filtered set. The verdict is
   transport (`legacy: "reject"`, `responseMode: "json"`), `dispatcher.ts`
   parses a tool's arguments and claims the account's write before `call`,
   `tool.ts` declares one, `registry.ts` lists the groups and `tools/` holds
-  `catalogues`, `artworks` and `import`.
+  `catalogues`, `artworks`, `media` and `import`. A tool may answer a neutral
+  image result — bytes, a media type and a caption — which the transport turns
+  into an image content block with the caption beside it; no dispatcher or tool
+  signature gains an MCP type.
 - `agentLimiter.ts` — the write allowance's policy and claims: a rolling
   20-write / 20-second window summed from whole-second rows, and five imports
   per UTC hour, both in `account_write_windows`, keyed by the verified subject.
   Reads never call it.
 - `catalogueWrite.ts` · `artworkWrite.ts` · `artworkRows.ts` ·
-  `artworkImport.ts` — the write cores an agent and a route share: create/update
-  a Catalogue with the tier cap, create/update an Artwork's fields, the row
-  upserts and `artworkSchema`→insert mapping a save and a PDF confirmation both
-  need, and import a batch with its per-row verdict and one transaction. They
-  take a user id, not a Context; `artworkSave.ts` keeps the route's media
-  sequence.
+  `artworkSequence.ts` · `artworkImport.ts` — the write cores an agent and a
+  route share: create/update a Catalogue with the tier cap, create/update an
+  Artwork's fields, the row upserts and `artworkSchema`→insert mapping a save
+  and a PDF confirmation both need, the sequence writer that promotes, orders
+  and deletes entries after commit, and import a batch with its per-row verdict
+  and one transaction. They take a user id, not a Context.
+- `artworkMedia.ts` · `photoAppend.ts` · `artworkPhotoRead.ts` ·
+  `remoteImage.ts` — the media cores the routes and the agent's photo tools
+  share: reservation (presign), process and discard as functions of a user id;
+  the photo reservation, completion and append with the ten-photo cap and the
+  retry no-op; the vision read that picks the first photo or a named entry and
+  the `large` → `medium` → `square_lg` Variant; and the guarded remote fetch
+  plus the URL attach that ends in the same pipeline. None imports a Hono type.
 - `catalogueList.ts` · `catalogueCounts.ts` — the reads the Catalogue tools
   share: the signed-in owned-or-shared list (`catalogueScope.ts` is the filter,
   each row's role and a shared row's owner name) and a Catalogue's live works
@@ -165,9 +181,9 @@ offset }` and the facets counted over the filtered set. The verdict is
   delete/restore), `access` (the access
   read, removal, leaving and transfer), `invitations` (create,
   resend, revoke, public preview, accept, decline, the invitee's inbox and
-  in-app decline), `artworks`, `artworkSave` (the write half of a save: the
-  staged entries promoted, upserted and deleted once the payload validates),
-  `selections` (the Catalogue's Selections list, create, read,
+  in-app decline), `artworks` (create and update; the write half of a save lives
+  in `artworkSequence.ts`), `selections` (the Catalogue's Selections list,
+  create, read,
   rename/describe/publish/protect and delete, plus the flat public read, the
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
@@ -186,7 +202,12 @@ offset }` and the facets counted over the filtered set. The verdict is
   `declaredUpload.ts` (one refusal envelope for the single-artwork and PDF
   presign declarations), `variants.ts` (the geometry), `promote.ts`
   (staged → final), `stagedName.ts` (the original's filename, the one thing
-  that rides a signed header rather than a key or a query).
+  that rides a signed header rather than a key or a query), and
+  `remoteImagePolicy.ts` (the pure SSRF verdict the guarded fetch asks before
+  any connection: scheme, address class in both families, redirect, content
+  type and byte-cap rules; the resolver is injected for the local HTTPS
+  fixture), and `remoteImageName.ts` (the display name a fetched URL gives: its
+  last path segment, or "untitled").
 - `email/provider.ts` — SMTP locally, Resend in production. Sharing adds exactly
   two mails, the invitation and the ownership-transfer notice; a provider
   failure surfaces as `emailSent: false`, never as a failed write.
@@ -222,7 +243,9 @@ it, so the two sides cannot drift),
 `email.ts` (`normalizeEmail`, the trim-and-lowercase both sides use),
 `invitationTime.ts` (the invitation durations and the two questions the access
 card asks of a row), `ids.ts` (the one mint — `ID_LENGTH`, `ID_ALPHABET`,
-`MINTED_ID_SHAPE_RE`, `mintId`; ten base62 characters, older ids permanent),
+`MINTED_ID_SHAPE_RE`, `mintId`, plus the legacy rule `LEGACY_ID_RE`,
+`isLegacyId`, `shortIdFromLegacy`; ten base62 characters, the recorded #436
+operation shortened the legacy Catalogue and Artwork ids once),
 `slug.ts`, `types.ts`. `schemas/artwork.ts` holds `artworkStatusSchema` and
 `artworkAvailabilitySchema` (`available`/`reserved`/`sold`/`on-consignment`,
 both pinned to their client types); the save schemas accept availability as

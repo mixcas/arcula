@@ -6,7 +6,7 @@
 // new work starts with one follows the Catalogue's resolved Artwork fields.
 
 import { describe, expect, it } from "vitest";
-import { ARTWORK_FIELD_DEFAULTS, EMPTY_ARTWORK_FORM } from "@arcula/shared";
+import { ARTWORK_FIELD_KEYS, EMPTY_ARTWORK_FORM } from "@arcula/shared";
 import {
   ARTWORK_AVAILABILITY_LABELS,
   ARTWORK_AVAILABILITY_STATES,
@@ -14,14 +14,17 @@ import {
   catalogueSurface,
   newArtworkForm,
 } from "@/catalogueSurface";
-import type { ArtworkFieldStates, CatalogueKind } from "@arcula/shared";
+import type { ArtworkFieldStates } from "@arcula/shared";
 
-/** The catalogue's resolved fields, with Availability at the state under test. */
-const enabled = (
-  kind: CatalogueKind,
-  availability: boolean,
-): ArtworkFieldStates => ({
-  ...ARTWORK_FIELD_DEFAULTS[kind],
+/**
+ * The catalogue's resolved fields, with Availability at the state under test.
+ * Every other switch is on, declared here rather than inherited from a Kind's
+ * defaults, so a default that moves cannot change what these cases read.
+ */
+const enabled = (availability: boolean): ArtworkFieldStates => ({
+  ...(Object.fromEntries(
+    ARTWORK_FIELD_KEYS.map((field) => [field, true]),
+  ) as ArtworkFieldStates),
   availability,
 });
 
@@ -70,7 +73,7 @@ describe("the market states", () => {
 describe("newArtworkForm", () => {
   it("starts a Portfolio work credited to the portfolio, at available", () => {
     expect(
-      newArtworkForm("portfolio", "Flores Solares", enabled("portfolio", true)),
+      newArtworkForm("portfolio", "Flores Solares", enabled(true)),
     ).toEqual({
       ...EMPTY_ARTWORK_FORM,
       artistName: "Flores Solares",
@@ -81,9 +84,7 @@ describe("newArtworkForm", () => {
   it("leaves an Inventory's Artist name empty, with its market state", () => {
     // An Inventory sells work it represents, so the state is still there;
     // only the artist is unknown.
-    expect(
-      newArtworkForm("inventory", "Galería Sur", enabled("inventory", true)),
-    ).toEqual({
+    expect(newArtworkForm("inventory", "Galería Sur", enabled(true))).toEqual({
       ...EMPTY_ARTWORK_FORM,
       availability: "available",
     });
@@ -93,11 +94,7 @@ describe("newArtworkForm", () => {
     // Nothing prefilled and no market state: a kind that gains no default must
     // not lose the ones the form already had.
     expect(
-      newArtworkForm(
-        "collection",
-        "Colección Privada",
-        enabled("collection", false),
-      ),
+      newArtworkForm("collection", "Colección Privada", enabled(false)),
     ).toEqual(EMPTY_ARTWORK_FORM);
   });
 
@@ -105,11 +102,7 @@ describe("newArtworkForm", () => {
     // The flattening: a Collection's market state is the same field as any
     // other Catalogue's, not a Kind that carries nothing.
     expect(
-      newArtworkForm(
-        "collection",
-        "Colección Privada",
-        enabled("collection", true),
-      ),
+      newArtworkForm("collection", "Colección Privada", enabled(true)),
     ).toEqual({
       ...EMPTY_ARTWORK_FORM,
       availability: "available",
@@ -120,11 +113,7 @@ describe("newArtworkForm", () => {
     // The enabled set, not the Kind, decides: a Kind can say nothing, because
     // the form that follows it has no control to fill.
     expect(
-      newArtworkForm(
-        "portfolio",
-        "Flores Solares",
-        enabled("portfolio", false),
-      ),
+      newArtworkForm("portfolio", "Flores Solares", enabled(false)),
     ).toEqual({
       ...EMPTY_ARTWORK_FORM,
       artistName: "Flores Solares",

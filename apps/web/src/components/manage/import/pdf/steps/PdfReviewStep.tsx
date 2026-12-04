@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, Badge, Button, Group, Progress, Text } from "@mantine/core";
+import { Alert, Badge, Button, Group, Text } from "@mantine/core";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
 import {
   IconAlertTriangle,
@@ -15,6 +15,7 @@ import {
   type PdfFailedPageRange,
   type PdfScanRender,
 } from "@arcula/shared";
+import Progress from "@/components/Progress";
 import EditableCell from "../../cells/EditableCell";
 import {
   pdfPhotoGate,

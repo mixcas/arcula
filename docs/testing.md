@@ -59,6 +59,44 @@ Each of these could only fail by editing the thing it read:
 - Copy. Rendering a component and asserting a string we wrote appeared.
 - A title claiming more than its assertion.
 
+## Fixtures declare their world
+
+A suite's fixture names the fields it records. A test that writes Serie,
+Editions or Availability turns those fields on itself; only the defaults test
+reads a Kind's defaults. Without the rule, a new default rewrites every suite
+whose fixture silently inherited it — which is what the minimal-defaults change
+did to twenty-one test files for two production files.
+
+The two shapes differ in what the test is about:
+
+- **A fixture catalogue names its deviations.** An API suite that creates a real
+  Catalogue declares the fields it needs, so the fixture keeps recording them
+  when the Kind's defaults change:
+
+  ```ts
+  const cid = await makeCatalogue(owner.userId, {
+    kind: "collection",
+    artworkFields: { serie: true, editions: true, availability: true },
+  });
+  ```
+
+- **An all-fields fixture is built from the registry, not the defaults.** A pure
+  or component test about layout, import or rendering needs every switch on and
+  says so, whatever Kind the code under test handles:
+
+  ```ts
+  const everyFieldOn = Object.fromEntries(
+    ARTWORK_FIELD_KEYS.map((field) => [field, true]),
+  ) as ArtworkFieldStates;
+  ```
+
+Never resolve a Kind with no deviations and use the result as "all fields on":
+that is a fixture inheriting an answer it did not declare, and the next default
+change breaks a test about something else. The defaults test
+(`packages/shared/tests/artworkFields.test.ts`) is the exception, because its
+subject _is_ the table. This is a reviewer standard, not a lintable pattern: the
+right fixture is the one whose fields the test would notice losing.
+
 ## What has not moved
 
 The bar cuts one way and it is easy to overshoot it in a tidy-up. Unchanged:
@@ -103,9 +141,11 @@ anchors, fenced code blocks, globs and placeholders, and unanchored shorthand �
 a bare name or a directory like `routes/` or `src/App.tsx` — so a stale path
 written without an anchor is still a review call.
 
-The `knip` config carries no `ignore` entries. It excludes two rules — `types`,
-because a component's prop type is API even when knip cannot tell it from a dead
-one, and `enumMembers`, which are read through their enum — and it keeps
+The `knip` config carries no `ignore` entries. Its one `ignoreBinaries` entry
+names the system `openssl` the local HTTPS fixture invokes: a binary allowlist,
+not a suppressed finding. It excludes two rules — `types`, because a
+component's prop type is API even when knip cannot tell it from a dead one, and
+`enumMembers`, which are read through their enum — and it keeps
 `scripts/lambda-smoke.mjs` out of the in-repo project because the file is
 analysed inside the staged Lambda package it is copied into. A suppression
 carries a written reason in the config and is not added silently.
@@ -197,10 +237,34 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   test, so a sibling worktree must not assume the schema it expected. A fresh
   worktree also has no `node_modules`: `worktree-new.sh` runs both installs
   (the workspace's, then `infra/cdk`'s), which is what `bun run check` needs.
-- **SeaweedFS must advertise an address that still exists.**
-  `scripts/stack-up.sh` pins it to loopback, so a DHCP change cannot break a
-  stack that script started; a `weed server` started before the pin, or by hand,
-  advertises the address the machine had at the time, and its own replication
-  then dials a host that may no longer exist. Storage tests answer `500` or time
-  out with nothing pointing at the cause. Restart it: `pkill -f "weed server"`,
-  then `sh scripts/stack-up.sh s3`.
+  Stop a worktree's API before removing the worktree: `sh scripts/stack-down.sh
+api` finds it by port.
+- **SeaweedFS readiness proves a write.** `scripts/stack-up.sh` keeps the
+  S3-root check only as a fast pre-check, then puts a scratch object under
+  `_readiness/` through `apps/api/src/storage.ts` — the API's own endpoint,
+  bucket, credentials, region and path-style settings — reads the bytes back,
+  compares them and deletes the key. The key is unique to one run and is
+  deleted after a successful or failed write or read; a delete that itself
+  fails is also a readiness failure, because the scratch object may remain. A
+  gateway that answers `GET /` but cannot serve object I/O
+  (no writable volume, an advertised address that no longer exists, or a lost
+  `s3.leader` lock) exits the script non-zero before a suite starts, instead of
+  the first API run reporting a wall of storage timeouts. The failure names the
+  endpoint and bucket, prints the tail of `$STACK_STATE/logs/seaweedfs.log`
+  when the checkout has one, and ends with the restart recipe below; the
+  external CI stack, which has no such log, points at its compose service
+  instead. The probe cannot prevent the gateway losing its leader lock
+  mid-suite, which is out of scope.
+- **A stale advertised address is one cause, not the only one.**
+  `scripts/stack-up.sh` pins SeaweedFS to loopback, so a DHCP change cannot
+  break a stack that script started; a `weed server` started before the pin, or
+  by hand, advertises the address the machine had at the time, and its own
+  replication then dials a host that may no longer exist. Storage tests answer
+  `500` or time out with nothing pointing at the cause. Restart it:
+  `pkill -f "weed server"`, then `sh scripts/stack-up.sh s3`.
+- **The remote-image fixture generates its own certificate.** The suite's
+  `beforeAll` runs the system `openssl` once to write a self-signed certificate
+  to a temp directory. The fixture trusts it only by passing it as `ca` to the
+  request — never by changing the process store — and injects the address
+  resolver so its loopback server can be served while the real verdict stays
+  the production one. Production never sees the injection.

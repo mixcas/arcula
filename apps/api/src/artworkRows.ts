@@ -1,8 +1,8 @@
 // The shared artwork-row writers: the pieces a single-artwork save and the PDF
 // import's confirmation both need.
 //
-// They live here rather than in `routes/artworkSave.ts` because a core may not
-// import a route (apps/api/AGENTS.md). The route keeps the sequences, the
+// They live here rather than in the save route because a core may not import a
+// route (apps/api/AGENTS.md). `artworkSequence.ts` keeps the sequences, the
 // promotion order and the post-commit deletes; this module keeps the row
 // upserts and the field mapping that must be identical on both paths.
 

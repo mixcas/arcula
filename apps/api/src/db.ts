@@ -15,3 +15,7 @@ export const client = postgres(
 );
 export const db = drizzle(client, { schema });
 export const closeDb = () => client.end({ timeout: 5 });
+
+// Re-exported for operator scripts that must send a raw, parameterised
+// statement through the same driver and transaction type this module owns.
+export { sql } from "drizzle-orm";

@@ -19,6 +19,9 @@ const config: KnipConfig = {
   // A component's prop type is API even when knip cannot tell it from a dead
   // one, and enum members are read through their enum. Both stay review calls.
   exclude: ["types", "enumMembers"],
+  // The remote-image fixture asks the system OpenSSL for one self-signed
+  // certificate; it is a test tool, not a package dependency.
+  ignoreBinaries: ["openssl"],
   workspaces: {
     ".": {
       // `scripts/tests` holds the repository tooling's own suite, run by

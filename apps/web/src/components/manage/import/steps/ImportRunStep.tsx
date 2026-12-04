@@ -1,14 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  Group,
-  Progress,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Alert, Button, Card, Group, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
+import Progress from "@/components/Progress";
 import { artworkService } from "@/services/artworkService";
 import {
   isRowImportable,

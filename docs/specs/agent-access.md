@@ -4,9 +4,12 @@
 access (MCP)" is the as-built record. Known deltas: the CSV route is
 `/import/csv`; the tool's `status` defaults to `draft` but accepts
 `published` when the person asks; the suite is broader than the three seams
-named under [Tests](#tests); and the Artwork fields registry (ADR-0013) later
-made Availability a per-Catalogue choice, superseding the old Collection rule.
-The decision and its rejected alternatives are
+named under [Tests](#tests); the Artwork fields registry (ADR-0013) later
+made Availability a per-Catalogue choice, superseding the old Collection rule;
+and the photo tools and vision read arrived later under
+[ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)
+and the agent photo spec (#401), so the tool surface is now thirteen. The
+decision and its rejected alternatives are
 [ADR-0014](../adr/0014-agents-reach-arcula-through-a-hosted-mcp-server.md); this
 document is the build.
 
@@ -67,20 +70,33 @@ revoking a Connection is immediate even though access tokens are JWTs.
 
 ## The tool inventory
 
-Nine tools. Names are the contract; descriptions are prompt text and are
-reviewed like UI copy.
+Thirteen tools. The first release shipped nine; the four photo tools arrived
+with [ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md).
+Names are the contract; descriptions are prompt text and are reviewed like UI
+copy.
 
-| Tool               | Arguments                                                       | Answers                                                     |
-| ------------------ | --------------------------------------------------------------- | ----------------------------------------------------------- |
-| `list_catalogues`  | —                                                               | the caller's owned and shared Catalogues, with their role   |
-| `get_catalogue`    | `catalogueId`                                                   | one Catalogue: kind, visibility, counts of works by status  |
-| `create_catalogue` | `name`, `kind`, `description?`                                  | the new Catalogue                                           |
-| `update_catalogue` | `catalogueId`, `name?`, `description?`, `isPublic?`             | the Catalogue as written                                    |
-| `search_artworks`  | `catalogueId`, filters, `sort?`, `limit?`, `offset?`, `facets?` | a page of work summaries, the total match count, and facets |
-| `get_artwork`      | `catalogueId`, `artworkId`                                      | one work, full record                                       |
-| `create_artwork`   | `catalogueId`, the writable fields                              | the new work                                                |
-| `update_artwork`   | `catalogueId`, `artworkId`, the fields to change                | the work as written                                         |
-| `import_artworks`  | `catalogueId`, `rows[]`, `status?` (default `draft`)            | `{ inserted, rejected }`                                    |
+| Tool                    | Arguments                                                       | Answers                                                                       |
+| ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `list_catalogues`       | —                                                               | the caller's owned and shared Catalogues, with their role                     |
+| `get_catalogue`         | `catalogueId`                                                   | one Catalogue: kind, visibility, counts of works by status                    |
+| `create_catalogue`      | `name`, `kind`, `description?`                                  | the new Catalogue                                                             |
+| `update_catalogue`      | `catalogueId`, `name?`, `description?`, `isPublic?`             | the Catalogue as written                                                      |
+| `search_artworks`       | `catalogueId`, filters, `sort?`, `limit?`, `offset?`, `facets?` | a page of work summaries, the total match count, and facets                   |
+| `get_artwork`           | `catalogueId`, `artworkId`                                      | one work, full record                                                         |
+| `create_artwork`        | `catalogueId`, the writable fields                              | the new work                                                                  |
+| `update_artwork`        | `catalogueId`, `artworkId`, the fields to change                | the work as written                                                           |
+| `start_photo_upload`    | `catalogueId`, `artworkId`, `contentType`, `size`               | a presigned `PUT` target, its entry id and its expiry                         |
+| `complete_photo_upload` | `catalogueId`, `artworkId`, `entryId`, `name?`                  | the work as it now reads, with the new photo last                             |
+| `add_photo_from_url`    | `catalogueId`, `artworkId`, `url`, `name?`                      | the work as it now reads, with the fetched photo last                         |
+| `get_artwork_photo`     | `catalogueId`, `artworkId`, `entryId?`                          | one photo as an image content block with a caption, first by order by default |
+| `import_artworks`       | `catalogueId`, `rows[]`, `status?` (default `draft`)            | `{ inserted, rejected }`                                                      |
+
+The three photo writes attach by reference: `start_photo_upload` reserves a
+presigned `PUT` so the bytes go straight to storage, `complete_photo_upload`
+validates the stored object and appends it, and `add_photo_from_url` fetches a
+direct `https:` image through the guarded path. `get_artwork_photo` reads one
+Variant back as an image under `get_artwork`'s verdict — one photo per call,
+never the original.
 
 Every write is member-scoped through `requireMemberCatalogue` /
 `requireMemberArtwork`; an owner and a Collaborator may do exactly what they may
@@ -247,13 +263,15 @@ diff does not show.
 
 ## What is not in the first release
 
-- **No media tools.** The bytes can only be uploaded by a client that can make an
-  outbound `PUT` — Claude Code can, Claude Desktop cannot — and a tool that
-  dead-ends on half the supported clients is worse than an absent one.
+- **No media tools in the first release.** Superseded by
+  [ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)
+  and the agent photo spec (#401): photos now attach by reservation or URL and
+  one reads back as an image. The first release's reasoning stood — a client
+  that can neither `PUT` nor host a URL still uses the app.
 - **No destructive or administrative acts**: no deleting a Catalogue or an
-  Artwork, no bulk delete or restore, no ownership transfer, no removing a
-  Collaborator, no password, no invitation. Two of those send mail, and a
-  deleted Catalogue has no restore in the app.
+  Artwork, no bulk delete or restore, no removal or reordering of a photo, no
+  ownership transfer, no removing a Collaborator, no password, no invitation.
+  Two of those send mail, and a deleted Catalogue has no restore in the app.
 - **No file parsing.** The agent reads the PDF or PowerPoint and sends rows;
   Arcula never sees the file.
 
@@ -261,8 +279,11 @@ diff does not show.
 
 The **Import** pipeline itself — a dropped PDF or PowerPoint becoming works and
 images, reviewed on a screen, with extracted images named by page so the
-deterministic case needs no model at all. Media tools once a client-facing
-upload path exists. Facets over Catalogues, artists and other resources. A
-kind-aware tool surface, which needs `catalogueSurface.ts` moved from `apps/web`
-to `packages/shared` first. A local stdio server, which would be a thin shell
-over this same tool module.
+deterministic case needs no model at all. A browser-mediated upload page for a
+local file on a client that can neither upload nor host a URL (the reservation
+and URL roads are in
+[ADR-0019](../adr/0019-agents-attach-photos-by-reference-and-read-them-back.md)).
+Facets over Catalogues, artists and other resources. A kind-aware tool surface,
+which needs `catalogueSurface.ts` moved from `apps/web` to `packages/shared`
+first. A local stdio server, which would be a thin shell over this same tool
+module.
