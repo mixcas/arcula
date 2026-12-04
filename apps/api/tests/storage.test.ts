@@ -8,6 +8,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import {
   copyObject,
+  copyObjectPreservingMetadata,
   deleteObject,
   headObject,
   isObjectMissing,
@@ -87,6 +88,29 @@ describe("copy", () => {
 
     const head = await headObject(to);
     expect(head.ContentType).toBe("image/webp");
+    expect(Array.from(await objectBytes(to))).toEqual(Array.from(BANNER));
+  });
+
+  it("copies while preserving the content type and custom metadata", async () => {
+    const from = track(stagingOriginalKey(USER, CID, AID, "preserved", "png"));
+    const to = track(
+      finalPhotoKey(USER, CID, AID, "preserved", "original", "png"),
+    );
+    const name = encodeStagedName("sketch 01.png");
+    const upload = await presignPut(from, "image/png", { name });
+    const res = await fetch(upload.url, {
+      method: "PUT",
+      headers: upload.headers,
+      body: BANNER,
+    });
+    expect(res.status).toBe(200);
+
+    const source = await headObject(from);
+    await copyObjectPreservingMetadata(from, to);
+
+    const destination = await headObject(to);
+    expect(destination.ContentType).toBe(source.ContentType);
+    expect(destination.Metadata?.name).toBe(name);
     expect(Array.from(await objectBytes(to))).toEqual(Array.from(BANNER));
   });
 });
