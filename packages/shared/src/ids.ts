@@ -14,8 +14,10 @@
  *   lookup against a different id.
  *
  * Ids minted before this module existed keep their 32-character hex shape.
- * They are primary keys and object-key segments, so they are never rewritten;
- * both lengths coexist permanently.
+ * One recorded production operation (#436) shortened the legacy Catalogue and
+ * Artwork ids to their first ten characters; that is an exception, not a
+ * mechanism, and both lengths still coexist. The mint rule for every future row
+ * is unchanged.
  */
 
 /**

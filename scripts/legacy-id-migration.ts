@@ -13,13 +13,17 @@
  * `DATABASE_URL` or `S3_ENDPOINT` — `apps/api/src/db.ts` and
  * `apps/api/src/storage.ts` — is imported dynamically inside `main`.
  *
+ * `--cleanup` is a separate mode, never part of apply: after the database
+ * snapshot's retention window it deletes only the old-key objects whose short
+ * rows and new keys now exist. It changes no database row.
+ *
  * Run:
  *
  *   bun scripts/legacy-id-migration.ts --dry-run
  *   bun scripts/legacy-id-migration.ts --apply --backup <path>
- *
- * `--cleanup` is a later ticket; this file reserves its name in the usage text
- * but does not implement it.
+ *   bun scripts/legacy-id-migration.ts --cleanup \
+ *     --backup-taken-at <ISO timestamp> --retention-days <n> \
+ *     --confirm-retention
  */
 import { statSync } from "node:fs";
 import {
@@ -401,6 +405,209 @@ export function planLegacyRename(input: LegacyRenameInput): LegacyRenameResult {
       counts,
     },
   };
+}
+
+/** One retained old object and the new key that replaced it. */
+export type CleanupDeletion = { oldKey: string; newKey: string };
+
+/** A final key that was examined but deliberately left alone. */
+export type CleanupSkip = { key: string; reason: string };
+
+/** Everything the pure cleanup planner reads. The CLI supplies it, tests fake it. */
+export type CleanupInput = {
+  /** Every Catalogue primary key, after the rename. */
+  catalogueIds: string[];
+  /** Every Artwork row, with the Catalogue it belongs to. */
+  artworks: ArtworkRow[];
+  /** Every final `artworks/...` key, old and new. */
+  finalKeys: string[];
+  /** Every `staging/` key, whose presence refuses the cleanup. */
+  stagingKeys: string[];
+  pdfImports: PdfImportRow[];
+  now: Date;
+  /** When the database snapshot that makes the old media recoverable was taken. */
+  backupTakenAt: Date;
+  retentionDays: number;
+  /** The operator's explicit statement that the retention window is accepted. */
+  confirmed: boolean;
+};
+
+export type CleanupResult = {
+  /** Whether every gate passed; `false` means nothing may be deleted. */
+  ok: boolean;
+  deletions: CleanupDeletion[];
+  refusals: string[];
+  skipped: CleanupSkip[];
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Plan the removal of the old-key media objects left behind by the rename.
+ *
+ * Pure: the only effect is the returned value. The gates run in the order an
+ * operator reads them — retention, then an unmigrated row, then in-flight work
+ * — and any refusal returns before a single key is considered deletable, so a
+ * half-finished apply can never delete the objects its old rows still name.
+ *
+ * A key is deletable only when its legacy-shaped segment(s) derive short ids
+ * that name an existing Catalogue and Artwork, the Artwork belongs to that
+ * Catalogue, and the new key already exists. An object that fails any of those
+ * checks is reported as skipped, never deleted: removing it would be
+ * irreversible and there is no alias table to recover the mapping from.
+ */
+export function planCleanup(input: CleanupInput): CleanupResult {
+  const refusals: string[] = [];
+
+  if (!input.confirmed) {
+    refusals.push(
+      "cleanup requires --confirm-retention: the old objects are only " +
+        "recoverable from the database snapshot",
+    );
+  }
+
+  if (!Number.isInteger(input.retentionDays) || input.retentionDays <= 0) {
+    refusals.push(
+      `retention days must be a positive integer, got ${input.retentionDays}`,
+    );
+  }
+
+  const backupTime = input.backupTakenAt.getTime();
+  const nowTime = input.now.getTime();
+  if (!Number.isFinite(backupTime)) {
+    refusals.push("backup taken-at is not a valid timestamp");
+  } else if (backupTime > nowTime) {
+    refusals.push("backup taken-at is in the future");
+  } else if (
+    Number.isInteger(input.retentionDays) &&
+    input.retentionDays > 0 &&
+    nowTime < backupTime + input.retentionDays * DAY_MS
+  ) {
+    refusals.push(
+      `retention window has not elapsed: the backup is ` +
+        `${input.retentionDays} day(s) old at the earliest, and it was taken ` +
+        `${Math.floor((nowTime - backupTime) / DAY_MS)} day(s) ago`,
+    );
+  }
+
+  // A still-legacy primary key means the apply did not finish, so the old
+  // object is still the one its row names. Refuse the whole run rather than
+  // delete an object a live row depends on.
+  for (const id of input.catalogueIds) {
+    if (isLegacyId(id)) {
+      refusals.push(
+        `collections: legacy Catalogue id "${id}" is still present; the ` +
+          "rename did not complete",
+      );
+    }
+  }
+  for (const { id } of input.artworks) {
+    if (isLegacyId(id)) {
+      refusals.push(
+        `artworks: legacy Artwork id "${id}" is still present; the rename ` +
+          "did not complete",
+      );
+    }
+  }
+
+  for (const job of input.pdfImports) {
+    if (
+      !TERMINAL_PDF_IMPORT_STATUSES.has(job.status) &&
+      job.expiresAt.getTime() > nowTime
+    ) {
+      refusals.push(
+        `pdf_imports: active PDF import for catalogue "${job.catalogueId}" ` +
+          `(status "${job.status}"); refusing while work is in flight`,
+      );
+    }
+  }
+
+  if (input.stagingKeys.length > 0) {
+    refusals.push(
+      `staging/ prefix: ${input.stagingKeys.length} staged object(s) exist; ` +
+        "refusing while uploads are in flight",
+    );
+  }
+
+  if (refusals.length > 0) {
+    return { ok: false, deletions: [], refusals, skipped: [] };
+  }
+
+  const catalogueIds = new Set(input.catalogueIds);
+  const artworks = new Map(input.artworks.map((row) => [row.id, row]));
+  const finalKeys = new Set(input.finalKeys);
+  const deletions: CleanupDeletion[] = [];
+  const skipped: CleanupSkip[] = [];
+
+  for (const key of input.finalKeys) {
+    const parsed = parseMediaKey(key);
+    if (!parsed || parsed.kind !== "final") {
+      skipped.push({ key, reason: "not a final media key" });
+      continue;
+    }
+
+    const resolvedCatalogueId = isLegacyId(parsed.catalogueId)
+      ? shortIdFromLegacy(parsed.catalogueId)
+      : parsed.catalogueId;
+    const resolvedArtworkId = isLegacyId(parsed.artworkId)
+      ? shortIdFromLegacy(parsed.artworkId)
+      : parsed.artworkId;
+
+    if (
+      resolvedCatalogueId === parsed.catalogueId &&
+      resolvedArtworkId === parsed.artworkId
+    ) {
+      skipped.push({ key, reason: "key already uses the current ids" });
+      continue;
+    }
+
+    if (!catalogueIds.has(resolvedCatalogueId)) {
+      skipped.push({
+        key,
+        reason: `no Catalogue "${resolvedCatalogueId}" exists`,
+      });
+      continue;
+    }
+
+    const artwork = artworks.get(resolvedArtworkId);
+    if (!artwork) {
+      skipped.push({
+        key,
+        reason: `no Artwork "${resolvedArtworkId}" exists`,
+      });
+      continue;
+    }
+
+    if (artwork.catalogueId !== resolvedCatalogueId) {
+      skipped.push({
+        key,
+        reason:
+          `Artwork "${resolvedArtworkId}" belongs to Catalogue ` +
+          `"${artwork.catalogueId}", not "${resolvedCatalogueId}"`,
+      });
+      continue;
+    }
+
+    const build =
+      parsed.population === "photos" ? finalPhotoKey : finalDocumentKey;
+    const newKey = build(
+      parsed.namespaceId,
+      resolvedCatalogueId,
+      resolvedArtworkId,
+      parsed.entryId,
+      parsed.key,
+      parsed.ext,
+    );
+
+    if (!finalKeys.has(newKey)) {
+      skipped.push({ key, reason: `new key "${newKey}" does not exist` });
+      continue;
+    }
+
+    deletions.push({ oldKey: key, newKey });
+  }
+
+  return { ok: true, deletions, refusals: [], skipped };
 }
 
 /** The head facts a copy check compares: size and recorded content type. */
@@ -901,8 +1108,88 @@ async function runApply(deps: ApplyDeps): Promise<void> {
   );
 }
 
+type CleanupDeps = {
+  storage: StorageModule;
+  gatherInput: () => Promise<LegacyRenameInput>;
+};
+
+type CleanupArgs = {
+  backupTakenAt: Date;
+  retentionDays: number;
+};
+
+/**
+ * Delete the retained old-key objects, then check the old keys are gone and
+ * the new ones remain.
+ *
+ * This writes no database row and never runs as part of apply. Deleting an old
+ * key is irreversible, so the planner's `ok` is the only gate that admits a
+ * deletion, and a post-delete check reports anything that did not take.
+ */
+async function runCleanup(deps: CleanupDeps, args: CleanupArgs): Promise<void> {
+  const input = await deps.gatherInput();
+
+  const plan = planCleanup({
+    catalogueIds: input.catalogues.map((row) => row.id),
+    artworks: input.artworks,
+    finalKeys: input.mediaKeys,
+    stagingKeys: input.stagingKeys,
+    pdfImports: input.pdfImports,
+    now: input.now,
+    backupTakenAt: args.backupTakenAt,
+    retentionDays: args.retentionDays,
+    confirmed: true,
+  });
+
+  if (!plan.ok) throw new ApplyRefusal(plan.refusals);
+
+  console.log(
+    `Cleanup: ${plan.deletions.length} old-key object(s) to delete; ` +
+      `${plan.skipped.length} key(s) kept.\n`,
+  );
+  for (const { oldKey, newKey } of plan.deletions) {
+    console.log(`  ${oldKey}\n    -> ${newKey} (kept)`);
+  }
+
+  for (const { oldKey } of plan.deletions) {
+    await deps.storage.deleteObject(oldKey);
+  }
+
+  const failures: string[] = [];
+  for (const { oldKey, newKey } of plan.deletions) {
+    let oldStillExists = true;
+    try {
+      await deps.storage.headObject(oldKey);
+    } catch (error) {
+      if (deps.storage.isObjectMissing(error)) oldStillExists = false;
+      else throw error;
+    }
+    if (oldStillExists) failures.push(`old object "${oldKey}" still exists`);
+
+    let newStillExists = true;
+    try {
+      await deps.storage.headObject(newKey);
+    } catch (error) {
+      if (deps.storage.isObjectMissing(error)) newStillExists = false;
+      else throw error;
+    }
+    if (!newStillExists) failures.push(`new object "${newKey}" is missing`);
+  }
+
+  if (failures.length > 0) throw new ApplyRefusal(failures);
+
+  console.log(
+    `Deleted ${plan.deletions.length} old-key object(s); ` +
+      `${plan.skipped.length} key(s) were not old keys. ` +
+      "The old keys are gone and the new keys remain.",
+  );
+}
+
 const USAGE = `Usage: bun scripts/legacy-id-migration.ts --dry-run
        bun scripts/legacy-id-migration.ts --apply --backup <path>
+       bun scripts/legacy-id-migration.ts --cleanup \\
+         --backup-taken-at <ISO timestamp> --retention-days <positive integer> \\
+         --confirm-retention
 
 Modes:
   --dry-run             derive the first ten characters of every legacy id and
@@ -912,8 +1199,9 @@ Modes:
                         the copies, then rename the ids and every referring row
                         in one short transaction; the backup path must name an
                         existing, non-empty file
-  --cleanup             (not implemented yet) remove the old objects after the
-                        backup window lapses
+  --cleanup ...         after the snapshot's retention window, delete only the
+                        old-key objects whose short rows and new keys exist; it
+                        changes no database row and is never part of apply
 `;
 
 function describe(error: unknown): string {
@@ -922,7 +1210,53 @@ function describe(error: unknown): string {
   return `${error.message}${cause}`;
 }
 
-type RunMode = { kind: "dry-run" } | { kind: "apply"; backup: string };
+type RunMode =
+  | { kind: "dry-run" }
+  | { kind: "apply"; backup: string }
+  | {
+      kind: "cleanup";
+      backupTakenAt: Date;
+      retentionDays: number;
+    };
+
+/**
+ * Parse the cleanup shape: four parts, each exactly once, in any order.
+ *
+ * The confirmation flag is a presence, never a value. Every other token is a
+ * flag or the value beside it, so a missing, repeated or unknown argument
+ * falls through to the usage text rather than starting a destructive run.
+ */
+function parseCleanup(
+  args: string[],
+): Extract<RunMode, { kind: "cleanup" }> | null {
+  const flags = [
+    "--cleanup",
+    "--backup-taken-at",
+    "--retention-days",
+    "--confirm-retention",
+  ];
+  if (args.length !== 6) return null;
+  for (const flag of flags) {
+    if (args.filter((arg) => arg === flag).length !== 1) return null;
+  }
+
+  const valueAfter = (flag: string): string | undefined => {
+    const value = args[args.indexOf(flag) + 1];
+    return value !== undefined && !value.startsWith("--") ? value : undefined;
+  };
+
+  const backupRaw = valueAfter("--backup-taken-at");
+  const daysRaw = valueAfter("--retention-days");
+  if (backupRaw === undefined || daysRaw === undefined) return null;
+  if (!/^\d+$/.test(daysRaw)) return null;
+
+  const backupTakenAt = new Date(backupRaw);
+  const retentionDays = Number(daysRaw);
+  if (Number.isNaN(backupTakenAt.getTime())) return null;
+  if (!Number.isInteger(retentionDays) || retentionDays <= 0) return null;
+
+  return { kind: "cleanup", backupTakenAt, retentionDays };
+}
 
 function parseArgs(args: string[]): RunMode | null {
   if (args.length === 1 && args[0] === "--dry-run") {
@@ -932,6 +1266,7 @@ function parseArgs(args: string[]): RunMode | null {
     const backup = args[2];
     if (backup.length > 0) return { kind: "apply", backup };
   }
+  if (args.includes("--cleanup")) return parseCleanup(args);
   return null;
 }
 
@@ -1082,6 +1417,11 @@ async function main(): Promise<void> {
         storage,
         gatherInput,
       });
+      return;
+    }
+
+    if (mode.kind === "cleanup") {
+      await runCleanup({ storage, gatherInput }, mode);
       return;
     }
 
