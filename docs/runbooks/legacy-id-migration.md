@@ -118,10 +118,17 @@ aws s3 ls "s3://$S3_BUCKET/" --region us-east-1
 If that listing fails, fix the AWS credentials before going further: the dry
 run lists the bucket, and apply copies and deletes objects there.
 
+Run the tool with **`--no-env-file`**. The repository's root `.env` belongs to
+the local stack — it carries SeaweedFS's static `S3_ACCESS_KEY`/`S3_SECRET_KEY`
+and a local `DATABASE_URL` — and Bun loads it automatically for any
+`bun scripts/...` invocation. `--no-env-file` keeps that file out of a real-AWS
+run, so the exports above are the whole environment the tool sees. Without it,
+the static local keys override the AWS credential chain and AWS rejects them.
+
 Then run the dry run:
 
 ```bash
-bun scripts/legacy-id-migration.ts --dry-run
+bun --no-env-file scripts/legacy-id-migration.ts --dry-run
 ```
 
 Review **every** old-to-new id pair and every affected row and object count the
@@ -133,7 +140,7 @@ upload exists, or if the media count is not the set you expect.
 ## 4. Apply the rename
 
 ```bash
-bun scripts/legacy-id-migration.ts --apply --backup "$dump"
+bun --no-env-file scripts/legacy-id-migration.ts --apply --backup "$dump"
 ```
 
 `$dump` is the file created in step 2. The backup path must name an existing,
@@ -193,7 +200,7 @@ snapshot before the retention decision is final.
 Only after the retention window has elapsed, run:
 
 ```bash
-bun scripts/legacy-id-migration.ts --cleanup \
+bun --no-env-file scripts/legacy-id-migration.ts --cleanup \
   --backup-taken-at "$taken_at" \
   --retention-days <positive integer> \
   --confirm-retention
