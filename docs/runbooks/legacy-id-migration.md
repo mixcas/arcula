@@ -28,16 +28,60 @@ reverse.
 
 ## 2. Take a fresh database backup and record it
 
-Take a fresh database snapshot/backup **within the last 24 hours** of the apply:
+Production Postgres is Supabase (Postgres 17, reached through the session
+pooler). Take a logical dump to a file **within the last 24 hours** of the apply:
 the tool refuses a backup file whose mtime is older than that, because an old
-file is not the snapshot the rollback depends on. Record two facts and keep both
-until cleanup has run and you are certain you will not roll back:
+file is not the snapshot the rollback depends on.
 
-- the backup's path (apply requires it as an existing, non-empty file path), and
-- the time it was taken, as an ISO 8601 timestamp (cleanup requires it).
+A dashboard backup record is not a file path, so download it or use `pg_dump`.
+The dump client must be at least the server's major version (17); the session
+pooler's port 5432 accepts `pg_dump` — the transaction pooler's 6543 does not.
+
+```bash
+brew install libpq
+export PATH="$(brew --prefix libpq)/bin:$PATH"
+pg_dump --version
+```
+
+From the repository root, load production's values and dump to a file outside
+the repository:
+
+```bash
+export ROOT="$PWD" ENV=prod
+. scripts/environment.sh
+load_env
+
+export BACKUP_DIR="$HOME/Development/cas/arcula-backups"
+mkdir -p "$BACKUP_DIR/prod"
+chmod 700 "$BACKUP_DIR"
+taken_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+dump="$BACKUP_DIR/prod/arcula-prod-$(date -u +%Y%m%dT%H%M%SZ).dump"
+
+pg_dump "$DATABASE_URL" \
+  --format=custom \
+  --no-owner \
+  --no-acl \
+  --file="$dump"
+
+pg_restore --list "$dump" | head
+```
+
+`pg_restore --list` proves the file is readable and non-empty. Treat the dump as
+sensitive: it contains every catalogue and account row, including password
+hashes. Keep it outside the repo, readable only by you, and optionally encrypt
+it — the tool only checks the file's existence, size and mtime, not its
+contents.
+
+Record two facts and keep both until cleanup has run and you are certain you
+will not roll back:
+
+- the dump's path (apply requires it as an existing, non-empty file path), and
+- `taken_at`, the ISO 8601 time the dump completed (cleanup requires it).
 
 The snapshot is what makes the old media recoverable after the rename: it
-restores rows that still name the old media keys.
+restores rows that still name the old media keys. The tool's 24-hour check uses
+the file's mtime, so run apply before it expires; copying the file resets that
+clock.
 
 ## 3. Source the production environment and dry-run
 
@@ -45,8 +89,7 @@ From the repository root, source the production environment through the
 repository's loader. It resolves production's `.env.prod`, falls back to the
 shared `.env` when production has only that file, and stops with the missing
 filename rather than running with an empty environment. The file carries
-`DATABASE_URL`, `S3_ENDPOINT`, `S3_BUCKET` and the other storage settings the
-tool reads:
+`DATABASE_URL` and the deploy's other secrets:
 
 ```bash
 export ROOT="$PWD" ENV=prod
@@ -54,10 +97,38 @@ export ROOT="$PWD" ENV=prod
 load_env
 ```
 
+The deployed Lambda receives its storage settings from CDK, so the environment
+file does not carry them. An operator running the tool from a laptop must supply
+the same facts explicitly: the bucket name from the stack output, the regional
+endpoint, and AWS credentials with read/write/delete access to that bucket.
+
+```bash
+export S3_ENDPOINT="https://s3.us-east-1.amazonaws.com"
+export S3_REGION="us-east-1"
+export S3_BUCKET="$(aws cloudformation describe-stacks \
+  --stack-name Arcula --region us-east-1 \
+  --query 'Stacks[0].Outputs[?OutputKey==`MediaBucket`].OutputValue' \
+  --output text)"
+
+# Credentials come from the default AWS chain: AWS_PROFILE/SSO, or
+# S3_ACCESS_KEY/S3_SECRET_KEY when the environment carries static keys.
+aws s3 ls "s3://$S3_BUCKET/" --region us-east-1
+```
+
+If that listing fails, fix the AWS credentials before going further: the dry
+run lists the bucket, and apply copies and deletes objects there.
+
+Run the tool with **`--no-env-file`**. The repository's root `.env` belongs to
+the local stack — it carries SeaweedFS's static `S3_ACCESS_KEY`/`S3_SECRET_KEY`
+and a local `DATABASE_URL` — and Bun loads it automatically for any
+`bun scripts/...` invocation. `--no-env-file` keeps that file out of a real-AWS
+run, so the exports above are the whole environment the tool sees. Without it,
+the static local keys override the AWS credential chain and AWS rejects them.
+
 Then run the dry run:
 
 ```bash
-bun scripts/legacy-id-migration.ts --dry-run
+bun --no-env-file scripts/legacy-id-migration.ts --dry-run
 ```
 
 Review **every** old-to-new id pair and every affected row and object count the
@@ -69,11 +140,12 @@ upload exists, or if the media count is not the set you expect.
 ## 4. Apply the rename
 
 ```bash
-bun scripts/legacy-id-migration.ts --apply --backup <existing non-empty file>
+bun --no-env-file scripts/legacy-id-migration.ts --apply --backup "$dump"
 ```
 
-The backup path must name an existing, non-empty file taken within the last 24
-hours; the tool refuses before reaching the database or object store otherwise.
+`$dump` is the file created in step 2. The backup path must name an existing,
+non-empty file taken within the last 24 hours; the tool refuses before reaching
+the database or object store otherwise.
 Apply then:
 
 1. copies each final media object whose key embeds a renamed Catalogue or
@@ -128,13 +200,13 @@ snapshot before the retention decision is final.
 Only after the retention window has elapsed, run:
 
 ```bash
-bun scripts/legacy-id-migration.ts --cleanup \
-  --backup-taken-at <ISO timestamp> \
+bun --no-env-file scripts/legacy-id-migration.ts --cleanup \
+  --backup-taken-at "$taken_at" \
   --retention-days <positive integer> \
   --confirm-retention
 ```
 
-The timestamp is the one recorded in step 2 and the days are the retention
+`$taken_at` is the value recorded in step 2 and the days are the retention
 window you chose. All four parts are required; a missing or unknown argument
 prints the usage text and exits 2, and an invalid timestamp or non-positive day
 count is refused. The tool also refuses unless the window has elapsed, no
