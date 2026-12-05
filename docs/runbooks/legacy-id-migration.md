@@ -51,10 +51,11 @@ export ROOT="$PWD" ENV=prod
 . scripts/environment.sh
 load_env
 
-mkdir -p "$HOME/arcula-backups"
-chmod 700 "$HOME/arcula-backups"
+export BACKUP_DIR="$HOME/Development/cas/arcula-backups"
+mkdir -p "$BACKUP_DIR/prod"
+chmod 700 "$BACKUP_DIR"
 taken_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-dump="$HOME/arcula-backups/arcula-prod-$(date -u +%Y%m%dT%H%M%SZ).dump"
+dump="$BACKUP_DIR/prod/arcula-prod-$(date -u +%Y%m%dT%H%M%SZ).dump"
 
 pg_dump "$DATABASE_URL" \
   --format=custom \
