@@ -9,14 +9,14 @@ import LandingSection, { LandingSectionHeading } from "./Section";
  *
  * The section is the page's second product concept after the kinds, so it is
  * composed as prose rather than as a feature card: the heading and the lede sit
- * in a readable measure, and the three distinctions are columns of text under
- * a hairline each. There is no card and no control, because the section is
+ * in a readable measure, and the three groups are columns of text under a
+ * hairline each. There is no card and no control, because the section is
  * explaining the model, not offering a choice.
  *
- * The distinctions are `h3`s beneath the section's one `h2`, which keeps the
- * page's heading order intact while letting a screen reader move between the
- * audience, the order and the PDF. On a phone the grid collapses to one column
- * and the rules become separators between the distinctions.
+ * The groups are `h3`s beneath the section's one `h2`, which keeps the page's
+ * heading order intact while letting a screen reader move between the audience,
+ * the order and the PDF. On a phone the grid collapses to one column and the
+ * rules become separators between the groups.
  */
 const SelectionsSection: React.FC = () => (
   <LandingSection>
@@ -34,8 +34,8 @@ const SelectionsSection: React.FC = () => (
       verticalSpacing="lg"
       mt={{ base: "xl", md: 48 }}
     >
-      {LANDING_SELECTIONS.facts.map((fact) => (
-        <Box key={fact.title} pt="md" style={{ borderTop: LANDING_RULE }}>
+      {LANDING_SELECTIONS.groups.map((group) => (
+        <Box key={group.title} pt="md" style={{ borderTop: LANDING_RULE }}>
           <Title
             order={3}
             ff="text"
@@ -44,10 +44,10 @@ const SelectionsSection: React.FC = () => (
             fz={{ base: "lg", md: "xl" }}
             lh={1.25}
           >
-            {fact.title}
+            {group.title}
           </Title>
           <Text c={LANDING_PALETTE.muted} lh={1.5} mt="xs">
-            {fact.body}
+            {group.body}
           </Text>
         </Box>
       ))}

@@ -125,9 +125,9 @@ export const LANDING_HERO_RECORD: LandingHeroRecord = {
     "Dates stay as written; what you paid and what it may be worth stay separate.",
 };
 
-/** One of the three things a catalogue holds at once, kept distinct. */
-export interface LandingRecordGroup {
-  /** The group's sub-heading, e.g. `The work`. */
+/** One titled block of prose under a hairline, used by the record and selections. */
+export interface LandingGroup {
+  /** The group's sub-heading. */
   title: string;
   body: string;
 }
@@ -137,7 +137,7 @@ export interface LandingRecordContent {
   label: string;
   heading: string;
   lede: string;
-  groups: LandingRecordGroup[];
+  groups: LandingGroup[];
 }
 
 /**
@@ -211,18 +211,12 @@ export const LANDING_CATALOGUES: LandingCataloguesContent = {
   closing: "One account can hold all three.",
 };
 
-/** One distinction a selection carries, and why it matters. */
-export interface LandingSelectionFact {
-  title: string;
-  body: string;
-}
-
 export interface LandingSelectionsContent {
   /** The small numbered label above the heading. */
   label: string;
   heading: string;
   lede: string;
-  facts: LandingSelectionFact[];
+  groups: LandingGroup[];
 }
 
 /**
@@ -230,15 +224,15 @@ export interface LandingSelectionsContent {
  *
  * The section follows the kinds because a selection is not a fourth kind: it
  * is a curated subset of one catalogue's works with its own address and
- * audience. The three facts are the argument — its own audience, its own order
- * and its own PDF — so a visitor learns it is not a second catalogue and not a
- * narrower window on the catalogue's own page.
+ * audience. The three groups are the argument — its own audience, its own
+ * order and its own PDF — so a visitor learns it is not a second catalogue and
+ * not a narrower window on the catalogue's own page.
  */
 export const LANDING_SELECTIONS: LandingSelectionsContent = {
   label: "03 — Selections",
   heading: "A second view of the same artworks.",
-  lede: "A selection is a curated, ordered subset of one catalogue’s artworks, with an address and an audience of its own. The 12 artworks going to next year’s favorite art fair in Mexico City. One link, in the order you set, to the people you choose.",
-  facts: [
+  lede: "A selection is a curated, ordered subset of one catalogue’s artworks, with an address and an audience of its own. The twelve artworks going to next year’s favorite art fair in Mexico City. One link, in the order you set, to the people you choose.",
+  groups: [
     {
       title: "Its own audience",
       body: "Public, private, or protected by a password, independent of its catalogue. A private Inventory can have a public selection; a public catalogue can have a protected one.",
@@ -444,7 +438,7 @@ export const LANDING_QUESTIONS: LandingQuestionsContent = {
     {
       question: "Can I import artworks I already have?",
       answer:
-        "Yes. Import a CSV and map its columns, or drop in a PDF — an exhibition catalogue, a studio portfolio, a dossier. Review the artworks and photos it finds, then bring in a body of work at once.",
+        "Yes. Import a CSV and map its columns, or drop in a PDF. You review each artwork and photo before anything is confirmed, so a large body of work arrives in one go.",
     },
     {
       question: "Can I export my data?",
@@ -457,9 +451,9 @@ export const LANDING_QUESTIONS: LandingQuestionsContent = {
         "A catalogue can be public, private, or protected by a password. On its own page, visitors see published artworks only; drafts, deleted artworks, and documents stay private.",
     },
     {
-      question: "What happens when I delete a work?",
+      question: "What happens when I delete an artwork?",
       answer:
-        "A slip costs nothing — a deleted work comes back whenever you want it, with its photographs and documents.",
+        "A slip costs nothing — a deleted artwork comes back whenever you want it, with its photographs and documents.",
     },
   ],
 };
