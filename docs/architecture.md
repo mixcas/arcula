@@ -34,8 +34,8 @@ design record the map points into, including the request path.
   stores the grant, in that order; `heldGrant` is the one "is this grant held?"
   lookup. A gate supplies an `UnlockScope` — its noun, its cookie name and its
   four table operations — so the sequence carries no table name and no gate
-  conditional. The Catalogue's scope lives here. No Hono type: a route keeps
-  its loader, body parse, cookie and 201.
+  conditional. Both scopes live here, the Catalogue's and the Selection's. No
+  Hono type: a route keeps its loader, body parse, cookie and 201.
 - `cataloguePassword.ts` — hashing (`hashPassword`) and the check
   (`verifyPassword`) for a catalogue's password.
 - `catalogueScope.ts` — the membership scope the reads share: the left join

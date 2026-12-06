@@ -10,16 +10,18 @@
 // password then clears every counter row for the address and the document —
 // all windows, not just this one — before the grant is minted and stored.
 //
-// This module carries the tables for the Catalogue's scope and no Hono type.
-// The route keeps its own loader (404 before the body parse), the body parse,
-// the cookie and the 201; `heldGrant` is the same "is this grant held?" answer
-// for every read path. The Selection keeps its own copy until #444 moves it
-// onto this sequence; only then does a second scope exist here.
+// Each gate's tables live in its own `UnlockScope` value and nowhere here in
+// the sequence; this module carries no Hono type. The route keeps its own
+// loader (404 before the body parse), the body parse, the cookie and the 201;
+// `heldGrant` is the same "is this grant held?" answer for every read path.
+// Both scopes exist here: the Catalogue's and the Selection's.
 
 import { and, eq, lt, sql } from "drizzle-orm";
 import {
-  catalogueAccessGrants as grantsTable,
-  catalogueUnlockAttempts as unlockAttemptsTable,
+  catalogueAccessGrants as catalogueGrantTable,
+  catalogueUnlockAttempts as catalogueAttemptTable,
+  selectionAccessGrants as selectionGrantTable,
+  selectionUnlockAttempts as selectionAttemptTable,
 } from "@arcula/db";
 import { verifyPassword } from "./cataloguePassword";
 import { db } from "./db";
@@ -30,6 +32,7 @@ import {
   hashGrantToken,
   isGrantUsable,
   mintGrantToken,
+  selectionGrantCookieName,
 } from "./grants";
 import {
   UNLOCK_MAX_FAILURES,
@@ -83,34 +86,34 @@ export const catalogueUnlockScope: UnlockScope = {
   cookieName: grantCookieName,
   claimAttempt: async ({ ip, id, windowStart }) => {
     const [claim] = await db
-      .insert(unlockAttemptsTable)
+      .insert(catalogueAttemptTable)
       .values({ ip, catalogueId: id, windowStart, attempts: 1 })
       .onConflictDoUpdate({
         target: [
-          unlockAttemptsTable.ip,
-          unlockAttemptsTable.catalogueId,
-          unlockAttemptsTable.windowStart,
+          catalogueAttemptTable.ip,
+          catalogueAttemptTable.catalogueId,
+          catalogueAttemptTable.windowStart,
         ],
-        set: { attempts: sql`${unlockAttemptsTable.attempts} + 1` },
+        set: { attempts: sql`${catalogueAttemptTable.attempts} + 1` },
         // Past the allowance the UPDATE matches nothing, so the claim returns
         // no row and nothing about this attempt is recorded.
-        setWhere: lt(unlockAttemptsTable.attempts, UNLOCK_MAX_FAILURES),
+        setWhere: lt(catalogueAttemptTable.attempts, UNLOCK_MAX_FAILURES),
       })
-      .returning({ attempts: unlockAttemptsTable.attempts });
+      .returning({ attempts: catalogueAttemptTable.attempts });
     return claim !== undefined;
   },
   clearDebt: async ({ ip, id }) => {
     await db
-      .delete(unlockAttemptsTable)
+      .delete(catalogueAttemptTable)
       .where(
         and(
-          eq(unlockAttemptsTable.ip, ip),
-          eq(unlockAttemptsTable.catalogueId, id),
+          eq(catalogueAttemptTable.ip, ip),
+          eq(catalogueAttemptTable.catalogueId, id),
         ),
       );
   },
   storeGrant: async ({ id, tokenHash, createdAt, expiresAt }) => {
-    await db.insert(grantsTable).values({
+    await db.insert(catalogueGrantTable).values({
       catalogueId: id,
       tokenHash,
       createdAt,
@@ -120,12 +123,64 @@ export const catalogueUnlockScope: UnlockScope = {
   findGrant: async ({ id, tokenHash }) =>
     (
       await db
-        .select({ expiresAt: grantsTable.expiresAt })
-        .from(grantsTable)
+        .select({ expiresAt: catalogueGrantTable.expiresAt })
+        .from(catalogueGrantTable)
         .where(
           and(
-            eq(grantsTable.catalogueId, id),
-            eq(grantsTable.tokenHash, tokenHash),
+            eq(catalogueGrantTable.catalogueId, id),
+            eq(catalogueGrantTable.tokenHash, tokenHash),
+          ),
+        )
+    )[0],
+};
+
+/** The Selection's scope: its own attempt table, grant table and cookie. */
+export const selectionUnlockScope: UnlockScope = {
+  noun: "selection",
+  cookieName: selectionGrantCookieName,
+  claimAttempt: async ({ ip, id, windowStart }) => {
+    const [claim] = await db
+      .insert(selectionAttemptTable)
+      .values({ ip, selectionId: id, windowStart, attempts: 1 })
+      .onConflictDoUpdate({
+        target: [
+          selectionAttemptTable.ip,
+          selectionAttemptTable.selectionId,
+          selectionAttemptTable.windowStart,
+        ],
+        set: { attempts: sql`${selectionAttemptTable.attempts} + 1` },
+        setWhere: lt(selectionAttemptTable.attempts, UNLOCK_MAX_FAILURES),
+      })
+      .returning({ attempts: selectionAttemptTable.attempts });
+    return claim !== undefined;
+  },
+  clearDebt: async ({ ip, id }) => {
+    await db
+      .delete(selectionAttemptTable)
+      .where(
+        and(
+          eq(selectionAttemptTable.ip, ip),
+          eq(selectionAttemptTable.selectionId, id),
+        ),
+      );
+  },
+  storeGrant: async ({ id, tokenHash, createdAt, expiresAt }) => {
+    await db.insert(selectionGrantTable).values({
+      selectionId: id,
+      tokenHash,
+      createdAt,
+      expiresAt,
+    });
+  },
+  findGrant: async ({ id, tokenHash }) =>
+    (
+      await db
+        .select({ expiresAt: selectionGrantTable.expiresAt })
+        .from(selectionGrantTable)
+        .where(
+          and(
+            eq(selectionGrantTable.selectionId, id),
+            eq(selectionGrantTable.tokenHash, tokenHash),
           ),
         )
     )[0],

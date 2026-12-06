@@ -315,11 +315,12 @@ Catalogue and renumber to `0..n-1`. Delete stamps the Selection and removes its
 grants, touching no work, photo or the Catalogue.
 
 **The grant and the throttle are its own.** `POST
-/selections/:selectionId/unlock` mirrors the Catalogue's: `404` when missing or
-deleted, `409` when not protected, a fixed ten-minute window and ten failures
-keyed `(ip, selectionId, windowStart)`, and on success a twelve-hour grant
-cookie `arcula_selection_grant_{id}` on `Path=/api/v1`. A password write revokes
-the Selection's grants in the same transaction.
+/selections/:selectionId/unlock` runs the same shared sequence as the
+Catalogue's (`unlock.ts`), with the Selection's own tables and cookie: `404`
+when missing or deleted, `409` when not protected, a fixed ten-minute window
+and ten failures keyed `(ip, selectionId, windowStart)`, and on success a
+twelve-hour grant cookie `arcula_selection_grant_{id}` on `Path=/api/v1`. A
+password write revokes the Selection's grants in the same transaction.
 
 **Media.** A Selection's photo URLs carry `&selection={id}`, and the proxy asks
 a second admission question when the Catalogue verdict refuses: a live, readable
@@ -349,7 +350,7 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   stores the grant, in that order; `heldGrant` is the one "is this grant held?"
   lookup. A gate supplies an `UnlockScope` — its noun, its cookie name and its
   four table operations — so the sequence carries no table name and no gate
-  conditional.
+  conditional. Both scopes live here, the Catalogue's and the Selection's.
 - `unlockThrottle.ts` — the throttle's policy: the fixed ten-minute window and
   the flooring that names the span an attempt belongs to.
 - `clientAddress.ts` — the address the unlock throttle counts against, read

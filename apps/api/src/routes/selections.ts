@@ -25,16 +25,12 @@
 //
 // The public read resolves the session optionally: a member previewing their
 // own private Selection at its address is legitimate, so the API — not the
-// page — decides what may be read. The unlock route's grant, throttle and
-// cookie are the Selection's own; the Catalogue's are untouched.
+// page — decides what may be read. The unlock route runs the same shared
+// sequence as the Catalogue's, but the Selection's grant, throttle and cookie
+// are its own; the Catalogue's are untouched.
 
-import { and, eq, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
-import {
-  selectionAccessGrants as selectionGrantsTable,
-  selectionUnlockAttempts as selectionUnlockTable,
-} from "@arcula/db";
 import {
   selectionCreateSchema,
   selectionUnlockSchema,
@@ -54,9 +50,7 @@ import {
   selectionGrantHeld,
   memberCatalogueForSelection,
 } from "../authorize";
-import { verifyPassword } from "../cataloguePassword";
 import { CLIENT_ADDRESS_HEADER, clientAddress } from "../clientAddress";
-import { db } from "../db";
 import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
 import { param, parseBody } from "../http";
@@ -67,13 +61,7 @@ import {
   readSelectionPage,
   readSelectionWorks,
 } from "../selectionRead";
-import {
-  GRANT_COOKIE_PATH,
-  GRANT_TTL_MS,
-  hashGrantToken,
-  mintGrantToken,
-  selectionGrantCookieName,
-} from "../grants";
+import { GRANT_COOKIE_PATH } from "../grants";
 import {
   addSelectionWorks,
   createSelection,
@@ -82,11 +70,7 @@ import {
   writeSelection,
 } from "../selectionWrite";
 import { requireSession, resolveSession } from "../session";
-import {
-  UNLOCK_MAX_FAILURES,
-  UNLOCK_WINDOW_MINUTES,
-  unlockWindowStart,
-} from "../unlockThrottle";
+import { selectionUnlockScope, unlockProtected } from "../unlock";
 
 export const selectionRoutes = new Hono();
 
@@ -334,88 +318,46 @@ publicSelectionRoutes.get(
 // POST /selections/{sid}/unlock — the lock screen's password attempt, and the
 // one route a non-member reaches a Protected Selection through.
 //
-// It mirrors the Catalogue's unlock route exactly, with the Selection's own
-// tables and cookie: 404 when the Selection or its Catalogue is missing or
-// deleted; 409 when the Selection is not protected (private, or public with no
-// password); the throttle claimed *before* the secret is read, keyed
-// `(address, selectionId)` so one Selection's failures never lock another's
-// visitors out; then a 32-byte token whose only stored form is its SHA-256, in
-// a row that expires in twelve hours, handed back as the cookie named for this
-// Selection on the API path.
+// It runs the same shared sequence as the Catalogue's unlock (`unlock.ts`),
+// against the Selection's own tables and cookie: the loader answers 404 when
+// the Selection or its Catalogue is missing or deleted, before the body is
+// read; the sequence then answers 409 when the Selection is not protected,
+// spends the throttle claim (fixed ten-minute window, keyed
+// `(address, selectionId)`), checks the password, clears the debt, mints the
+// grant and stores it. A right password yields a 32-byte token whose only
+// stored form is its SHA-256, in a row that expires in twelve hours, handed
+// back as the cookie named for this Selection on the API path.
 //
-// The throttle is the Catalogue's arithmetic, unchanged: a fixed ten-minute
-// window, ten failures, and a refused claim is the 429. The consequence is the
-// same and deliberate — a right password past the limit is refused too.
+// Not-found precedes the parse, as it always has. Conflict follows it because
+// the shared sequence takes the password by value, so a malformed body against
+// an unprotected Selection is a 400 rather than a 409 — the same narrow edge
+// the Catalogue's route already has.
+//
+// The throttle is the same arithmetic for both gates: ten failures, a refused
+// claim is the 429, and a right password past the limit is refused too.
 publicSelectionRoutes.post("/selections/:selectionId/unlock", async (c) => {
   const selectionId = param(c, "selectionId");
   const pair = await loadSelectionWithCatalogue(selectionId);
   if (!pair) {
     throw new ApiError("not-found", "The selection does not exist");
   }
-  const { selection } = pair;
-  if (!selection.isPublic || selection.passwordHash === null) {
-    throw new ApiError("conflict", "This selection is not protected");
-  }
   const payload: SelectionUnlockPayload = await parseBody(
     c,
     selectionUnlockSchema,
   );
-
   const ip = clientAddress(c.req.header(CLIENT_ADDRESS_HEADER));
-  const windowStart = unlockWindowStart(new Date());
-  const [claim] = await db
-    .insert(selectionUnlockTable)
-    .values({ ip, selectionId: selection.id, windowStart, attempts: 1 })
-    .onConflictDoUpdate({
-      target: [
-        selectionUnlockTable.ip,
-        selectionUnlockTable.selectionId,
-        selectionUnlockTable.windowStart,
-      ],
-      set: { attempts: sql`${selectionUnlockTable.attempts} + 1` },
-      // Past the allowance the UPDATE matches nothing, so the claim returns
-      // no row and nothing about this attempt is recorded.
-      setWhere: lt(selectionUnlockTable.attempts, UNLOCK_MAX_FAILURES),
-    })
-    .returning({ attempts: selectionUnlockTable.attempts });
-  if (!claim) {
-    throw new ApiError(
-      "too-many-attempts",
-      `Too many failed attempts. Try again once this ${UNLOCK_WINDOW_MINUTES}-minute window has passed.`,
-      { windowMinutes: UNLOCK_WINDOW_MINUTES },
-    );
-  }
-
-  if (!(await verifyPassword(payload.password, selection.passwordHash))) {
-    throw new ApiError("invalid-password", "That is not the password");
-  }
-
-  // A right password leaves no debt: every counter row for this address and
-  // Selection goes, so the next attempt starts the window from zero even if
-  // this one was the ninth.
-  await db
-    .delete(selectionUnlockTable)
-    .where(
-      and(
-        eq(selectionUnlockTable.ip, ip),
-        eq(selectionUnlockTable.selectionId, selection.id),
-      ),
-    );
-
-  const now = new Date();
-  const token = mintGrantToken();
-  await db.insert(selectionGrantsTable).values({
-    selectionId: selection.id,
-    tokenHash: hashGrantToken(token),
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + GRANT_TTL_MS),
-  });
+  const grant = await unlockProtected(
+    selectionUnlockScope,
+    pair.selection,
+    payload.password,
+    { ip, now: new Date() },
+  );
   // One number for both clocks: the cookie lapses when the row does.
-  setCookie(c, selectionGrantCookieName(selection.id), token, {
+  setCookie(c, grant.cookieName, grant.token, {
     httpOnly: true,
     sameSite: "Lax",
     path: GRANT_COOKIE_PATH,
-    maxAge: GRANT_TTL_MS / 1000,
+    maxAge: grant.maxAgeSeconds,
     secure: useSecureCookies,
   });
   return c.json({ unlocked: true }, 201);

@@ -33,7 +33,6 @@ import {
   artworks as artworksTable,
   catalogueCollaborators as catalogueCollaboratorsTable,
   catalogues as cataloguesTable,
-  selectionAccessGrants as selectionGrantsTable,
   selections as selectionsTable,
 } from "@arcula/db";
 import {
@@ -48,13 +47,12 @@ import {
 } from "./access";
 import { db } from "./db";
 import { ApiError } from "./errors";
+import { grantCookieName, selectionGrantCookieName } from "./grants";
 import {
-  grantCookieName,
-  hashGrantToken,
-  isGrantUsable,
-  selectionGrantCookieName,
-} from "./grants";
-import { catalogueUnlockScope, heldGrant } from "./unlock";
+  catalogueUnlockScope,
+  heldGrant,
+  selectionUnlockScope,
+} from "./unlock";
 import { canSeeSelection, selectionRefusal } from "./selectionAccess";
 import { resolveSession } from "./session";
 
@@ -503,9 +501,9 @@ export async function readableSelectionFor(
  *
  * The cookie's name is the scope: only `arcula_selection_grant_{selectionId}`
  * is read, so a grant minted for another Selection — or for a Catalogue — is
- * never consulted. The row is looked up by the Selection id and the token's
- * hash, so a token replayed under the wrong name finds nothing either, and
- * expiry is the same pure question everywhere (`isGrantUsable`).
+ * never consulted. `heldGrant` then looks the token up by the Selection id and
+ * its hash, so a token replayed under the wrong name finds nothing either, and
+ * expiry is the same pure question everywhere.
  *
  * A request with no such cookie costs no query — which is every member's and
  * every visitor's ordinary read.
@@ -513,19 +511,9 @@ export async function readableSelectionFor(
 export const selectionGrantHeld = async (
   c: Context,
   selectionId: string,
-): Promise<boolean> => {
-  const token = getCookie(c, selectionGrantCookieName(selectionId));
-  if (!token) return false;
-  const row = (
-    await db
-      .select({ expiresAt: selectionGrantsTable.expiresAt })
-      .from(selectionGrantsTable)
-      .where(
-        and(
-          eq(selectionGrantsTable.selectionId, selectionId),
-          eq(selectionGrantsTable.tokenHash, hashGrantToken(token)),
-        ),
-      )
-  )[0];
-  return row !== undefined && isGrantUsable(row);
-};
+): Promise<boolean> =>
+  heldGrant(
+    selectionUnlockScope,
+    selectionId,
+    getCookie(c, selectionGrantCookieName(selectionId)),
+  );
