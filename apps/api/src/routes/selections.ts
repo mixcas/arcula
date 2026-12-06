@@ -61,7 +61,7 @@ import {
   readSelectionPage,
   readSelectionWorks,
 } from "../selectionRead";
-import { GRANT_COOKIE_PATH } from "../grants";
+import { grantCookieOptions } from "../grants";
 import {
   addSelectionWorks,
   createSelection,
@@ -353,12 +353,11 @@ publicSelectionRoutes.post("/selections/:selectionId/unlock", async (c) => {
     { ip, now: new Date() },
   );
   // One number for both clocks: the cookie lapses when the row does.
-  setCookie(c, grant.cookieName, grant.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: GRANT_COOKIE_PATH,
-    maxAge: grant.maxAgeSeconds,
-    secure: useSecureCookies,
-  });
+  setCookie(
+    c,
+    grant.cookieName,
+    grant.token,
+    grantCookieOptions(useSecureCookies),
+  );
   return c.json({ unlocked: true }, 201);
 });

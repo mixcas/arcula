@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   grantCookieName,
+  grantCookieOptions,
   hashGrantToken,
   isGrantUsable,
   mintGrantToken,
@@ -47,6 +48,28 @@ describe("grant cookie names", () => {
     expect(grantCookieName("selection_grant_s1")).not.toBe(
       selectionGrantCookieName("s1"),
     );
+  });
+});
+
+describe("grant cookie options", () => {
+  it("pins the shared attributes and the TTL's Max-Age in seconds", () => {
+    expect(grantCookieOptions(false)).toEqual({
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/api/v1",
+      maxAge: 43200,
+      secure: false,
+    });
+  });
+
+  it("sets Secure when the environment asks for it", () => {
+    expect(grantCookieOptions(true)).toEqual({
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/api/v1",
+      maxAge: 43200,
+      secure: true,
+    });
   });
 });
 

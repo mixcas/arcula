@@ -69,7 +69,7 @@ import {
   requireReadableCatalogue,
 } from "../authorize";
 import { CLIENT_ADDRESS_HEADER, clientAddress } from "../clientAddress";
-import { GRANT_COOKIE_PATH } from "../grants";
+import { grantCookieOptions } from "../grants";
 import { listReadableCatalogues } from "../catalogueList";
 import { createCatalogue, writeCatalogue } from "../catalogueWrite";
 import { db } from "../db";
@@ -305,13 +305,12 @@ catalogueRoutes.post("/catalogues/:catalogueId/unlock", async (c) => {
     { ip, now: new Date() },
   );
   // One number for both clocks: the cookie lapses when the row does.
-  setCookie(c, grant.cookieName, grant.token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: GRANT_COOKIE_PATH,
-    maxAge: grant.maxAgeSeconds,
-    secure: useSecureCookies,
-  });
+  setCookie(
+    c,
+    grant.cookieName,
+    grant.token,
+    grantCookieOptions(useSecureCookies),
+  );
   return c.json({ unlocked: true }, 201);
 });
 

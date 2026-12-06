@@ -32,8 +32,9 @@ export const mintGrantToken = (): string =>
 export const GRANT_TTL_MS = 12 * 60 * 60 * 1000;
 
 /** The cookie's path on the API: broad, because the media proxy is one route
- *  for every document's bytes (see the module comment). */
-export const GRANT_COOKIE_PATH = "/api/v1";
+ *  for every document's bytes (see the module comment). Both gates set it
+ *  through `grantCookieOptions` below. */
+const GRANT_COOKIE_PATH = "/api/v1";
 
 /** The one cookie a Catalogue's unlock mints and its routes read. */
 export const grantCookieName = (catalogueId: string): string =>
@@ -42,6 +43,19 @@ export const grantCookieName = (catalogueId: string): string =>
 /** The one cookie a Selection's unlock mints and its routes read. */
 export const selectionGrantCookieName = (selectionId: string): string =>
   `arcula_selection_grant_${selectionId}`;
+
+/**
+ * The attributes every Access grant cookie carries, in one place so both gates
+ * set the same cookie; only `secure` follows the environment. `maxAge` is the
+ * TTL in seconds, the same number as the row's `expiresAt` horizon.
+ */
+export const grantCookieOptions = (secure: boolean) => ({
+  httpOnly: true,
+  sameSite: "Lax" as const,
+  path: GRANT_COOKIE_PATH,
+  maxAge: GRANT_TTL_MS / 1000,
+  secure,
+});
 
 export const hashGrantToken = (token: string): string =>
   createHash("sha256").update(token).digest("hex");

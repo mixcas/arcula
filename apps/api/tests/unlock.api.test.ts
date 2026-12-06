@@ -32,7 +32,6 @@ import { CLIENT_ADDRESS_HEADER } from "../src/clientAddress";
 import { closeDb, db } from "../src/db";
 import { useSecureCookies } from "../src/env";
 import {
-  GRANT_COOKIE_PATH,
   GRANT_TTL_MS,
   grantCookieName,
   hashGrantToken,
@@ -84,8 +83,10 @@ function expectGrantCookieAttributes(raw: string | undefined): void {
   expect(raw).toBeDefined();
   expect(raw).toMatch(/HttpOnly/i);
   expect(raw).toMatch(/SameSite=Lax/i);
-  expect(raw).toContain(`Path=${GRANT_COOKIE_PATH}`);
-  expect(raw).toContain(`Max-Age=${GRANT_TTL_MS / 1000}`);
+  // Literal values, not the constants the code imports: a changed path or TTL
+  // must fail this suite rather than move the expectation with it.
+  expect(raw).toContain("Path=/api/v1");
+  expect(raw).toContain("Max-Age=43200");
   // The test environment is plain http, so the suite asserts whatever the
   // environment asks for rather than silently dropping the criterion: in
   // production `useSecureCookies` is true and the header carries `Secure`.
@@ -326,6 +327,30 @@ describe("the catalogue's unlock throttle", () => {
     expect((await unlock(cid, "not-the-password", address)).status).toBe(429);
   });
 
+  it("clears the debt from the first window when a later window succeeds", async () => {
+    const address = "198.51.100.94";
+    for (let failure = 1; failure <= 9; failure += 1) {
+      expect((await unlock(cid, "not-the-password", address)).status).toBe(403);
+    }
+
+    // The right password lands in the next window: the clear must remove the
+    // previous window's nine rows too, not only the row this attempt spent.
+    vi.setSystemTime(new Date("2026-03-01T12:10:05.000Z"));
+    expect((await unlock(cid, PASSWORD, address)).status).toBe(201);
+
+    // Back inside the first window: if its nine rows had survived, the second
+    // failure below would be the eleventh and refused. All ten must count.
+    vi.setSystemTime(new Date("2026-03-01T12:00:05.000Z"));
+    for (let failure = 1; failure <= 10; failure += 1) {
+      const res = await unlock(cid, "not-the-password", address);
+      expect(
+        res.status,
+        `failure ${failure} after the cross-window clear`,
+      ).toBe(403);
+    }
+    expect((await unlock(cid, "not-the-password", address)).status).toBe(429);
+  });
+
   it("claims the first attempt of the next window at the fixed boundary", async () => {
     const address = "198.51.100.84";
     vi.setSystemTime(new Date("2026-03-01T12:09:59.999Z"));
@@ -485,6 +510,41 @@ describe("the selection's unlock throttle", () => {
         address,
       );
       expect(res.status, `failure after a success: ${failure}`).toBe(403);
+    }
+    expect(
+      (await unlockSelection(selectionId, "not-the-password", address)).status,
+    ).toBe(429);
+  });
+
+  it("clears the debt from the first window when a later window succeeds", async () => {
+    const address = "198.51.100.95";
+    for (let failure = 1; failure <= 9; failure += 1) {
+      expect(
+        (await unlockSelection(selectionId, "not-the-password", address))
+          .status,
+      ).toBe(403);
+    }
+
+    // The right password lands in the next window: the clear must remove the
+    // previous window's nine rows too, not only the row this attempt spent.
+    vi.setSystemTime(new Date("2026-03-01T12:10:05.000Z"));
+    expect((await unlockSelection(selectionId, PASSWORD, address)).status).toBe(
+      201,
+    );
+
+    // Back inside the first window: if its nine rows had survived, the second
+    // failure below would be the eleventh and refused. All ten must count.
+    vi.setSystemTime(new Date("2026-03-01T12:00:05.000Z"));
+    for (let failure = 1; failure <= 10; failure += 1) {
+      const res = await unlockSelection(
+        selectionId,
+        "not-the-password",
+        address,
+      );
+      expect(
+        res.status,
+        `failure ${failure} after the cross-window clear`,
+      ).toBe(403);
     }
     expect(
       (await unlockSelection(selectionId, "not-the-password", address)).status,
