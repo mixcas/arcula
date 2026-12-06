@@ -257,8 +257,11 @@ cookie. A wrong one is `403 invalid-password`, deliberately distinct from the
 uniform `not-found` an invitation token gets: the lock screen already named the
 catalogue, so it can say "that is not it". A catalogue with no password, or a
 Private one, has nothing to get past and answers `409 conflict`; an unknown
-catalogue is `404`. A grant admits exactly what a visitor sees — published,
-live works, and never a draft or a document.
+catalogue is `404`. The sequence behind the route — conflict, throttle claim,
+password check, debt clear, mint and store — lives in `unlock.ts`, the shared
+seam both protected documents use; the route keeps only the loader, the body
+parse, the cookie and the `201`. A grant admits exactly what a visitor sees —
+published, live works, and never a draft or a document.
 
 **The Access grant.** The cookie is `arcula_grant_{catalogueId}`:
 `HttpOnly`, `SameSite=Lax`, `Path=/api/v1`, `Max-Age=43200` (twelve hours), and
@@ -341,6 +344,12 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   token, its SHA-256 hash, both cookie names (`arcula_grant_{id}` and
   `arcula_selection_grant_{id}`), the cookie path, the twelve-hour lifetime,
   and whether a row is still usable. No database and no Hono.
+- `unlock.ts` — the shared unlock sequence: `unlockProtected` answers conflict,
+  spends the throttle claim, checks the password, clears the debt and mints and
+  stores the grant, in that order; `heldGrant` is the one "is this grant held?"
+  lookup. A gate supplies an `UnlockScope` — its noun, its cookie name and its
+  four table operations — so the sequence carries no table name and no gate
+  conditional.
 - `unlockThrottle.ts` — the throttle's policy: the fixed ten-minute window and
   the flooring that names the span an attempt belongs to.
 - `clientAddress.ts` — the address the unlock throttle counts against, read

@@ -29,6 +29,13 @@ design record the map points into, including the request path.
   one number behind both the cookie's `Max-Age` and the row's expiry. No
   database and no Hono — the unlock routes mint and store, the read paths load
   the row and ask this.
+- `unlock.ts` — the shared unlock sequence: `unlockProtected` answers conflict,
+  spends the throttle claim, checks the password, clears the debt and mints and
+  stores the grant, in that order; `heldGrant` is the one "is this grant held?"
+  lookup. A gate supplies an `UnlockScope` — its noun, its cookie name and its
+  four table operations — so the sequence carries no table name and no gate
+  conditional. The Catalogue's scope lives here. No Hono type: a route keeps
+  its loader, body parse, cookie and 201.
 - `cataloguePassword.ts` — hashing (`hashPassword`) and the check
   (`verifyPassword`) for a catalogue's password.
 - `catalogueScope.ts` — the membership scope the reads share: the left join

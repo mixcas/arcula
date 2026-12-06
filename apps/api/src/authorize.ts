@@ -31,7 +31,6 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
   artworks as artworksTable,
-  catalogueAccessGrants as grantsTable,
   catalogueCollaborators as catalogueCollaboratorsTable,
   catalogues as cataloguesTable,
   selectionAccessGrants as selectionGrantsTable,
@@ -55,6 +54,7 @@ import {
   isGrantUsable,
   selectionGrantCookieName,
 } from "./grants";
+import { catalogueUnlockScope, heldGrant } from "./unlock";
 import { canSeeSelection, selectionRefusal } from "./selectionAccess";
 import { resolveSession } from "./session";
 
@@ -227,9 +227,9 @@ function catalogueRefusal(catalogue: CatalogueFacts & { name: string }) {
  *
  * The cookie's name is the scope: only `arcula_grant_{catalogueId}` is read,
  * so a grant minted for another catalogue is never consulted (ADR-0005). The
- * row is looked up by the catalogue id and the token's hash, so a token
- * replayed under the wrong name finds nothing either, and expiry is the same
- * pure question everywhere (`isGrantUsable`).
+ * shared `heldGrant` then looks the token up by the catalogue id and its hash,
+ * so a token replayed under the wrong name finds nothing either, and expiry is
+ * the same pure question everywhere (`isGrantUsable`).
  *
  * A request with no such cookie costs no query — which is every member's and
  * every visitor's ordinary read.
@@ -237,22 +237,12 @@ function catalogueRefusal(catalogue: CatalogueFacts & { name: string }) {
 export const grantHeld = async (
   c: Context,
   catalogueId: string,
-): Promise<boolean> => {
-  const token = getCookie(c, grantCookieName(catalogueId));
-  if (!token) return false;
-  const row = (
-    await db
-      .select({ expiresAt: grantsTable.expiresAt })
-      .from(grantsTable)
-      .where(
-        and(
-          eq(grantsTable.catalogueId, catalogueId),
-          eq(grantsTable.tokenHash, hashGrantToken(token)),
-        ),
-      )
-  )[0];
-  return row !== undefined && isGrantUsable(row);
-};
+): Promise<boolean> =>
+  heldGrant(
+    catalogueUnlockScope,
+    catalogueId,
+    getCookie(c, grantCookieName(catalogueId)),
+  );
 
 /**
  * The write-side check: the catalogue exists and the caller is a member of
