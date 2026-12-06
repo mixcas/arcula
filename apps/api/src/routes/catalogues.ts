@@ -78,7 +78,7 @@ import {
   grantCookieName,
   hashGrantToken,
   mintGrantToken,
-} from "../catalogueGrants";
+} from "../grants";
 import { listReadableCatalogues } from "../catalogueList";
 import { createCatalogue, writeCatalogue } from "../catalogueWrite";
 import { verifyPassword } from "../cataloguePassword";

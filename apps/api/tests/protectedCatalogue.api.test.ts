@@ -4,7 +4,7 @@
 //
 // This is the one place the wire, the schema, the proxy and the cookie meet.
 // The pieces are each tested on their own — access.test.ts for the verdict,
-// catalogueGrants.test.ts for the grant's algebra, publicCatalogueState.test.ts
+// grants.test.ts for the grant's algebra, publicCatalogueState.test.ts
 // for the lock screen's fold — and what is only visible here is whether they
 // compose: a stranger is refused the row and the bytes alike without a grant,
 // gets both with one, and loses them the moment the password changes.
@@ -34,7 +34,7 @@ import {
   grantCookieName,
   hashGrantToken,
   mintGrantToken,
-} from "../src/catalogueGrants";
+} from "../src/grants";
 import { CLIENT_ADDRESS_HEADER } from "../src/clientAddress";
 import { closeDb, db } from "../src/db";
 import { err, freshUser, json, listedArtworks, req, uuid } from "./helpers/api";

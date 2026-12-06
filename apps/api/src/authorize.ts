@@ -47,15 +47,15 @@ import {
   type CatalogueFacts,
   type Membership,
 } from "./access";
+import { db } from "./db";
+import { ApiError } from "./errors";
 import {
   grantCookieName,
   hashGrantToken,
   isGrantUsable,
-} from "./catalogueGrants";
-import { db } from "./db";
-import { ApiError } from "./errors";
+  selectionGrantCookieName,
+} from "./grants";
 import { canSeeSelection, selectionRefusal } from "./selectionAccess";
-import { selectionGrantCookieName } from "./selectionGrants";
 import { resolveSession } from "./session";
 
 export type CatalogueRow = typeof cataloguesTable.$inferSelect;

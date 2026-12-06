@@ -1,13 +1,15 @@
-// The Access grant's pure facts: the token that goes in the cookie, the hash
-// that goes in the row, and the one question every read asks — "is this grant
-// still usable?".
+// The Access grant's pure facts for both gates: the token that goes in the
+// cookie, the hash that goes in the row, the name the cookie travels under and
+// the one question every read asks — "is this grant still usable?".
 
 import { describe, expect, it } from "vitest";
 import {
+  grantCookieName,
   hashGrantToken,
   isGrantUsable,
   mintGrantToken,
-} from "../src/catalogueGrants";
+  selectionGrantCookieName,
+} from "../src/grants";
 
 const NOW = new Date("2026-01-01T00:00:00Z");
 
@@ -27,6 +29,24 @@ describe("grant tokens", () => {
     );
     const token = mintGrantToken();
     expect(hashGrantToken(token)).not.toBe(token);
+  });
+});
+
+describe("grant cookie names", () => {
+  it("names the Catalogue's cookie for the Catalogue", () => {
+    expect(grantCookieName("c1")).toBe("arcula_grant_c1");
+  });
+
+  it("names the Selection's cookie for the Selection", () => {
+    expect(selectionGrantCookieName("s1")).toBe("arcula_selection_grant_s1");
+  });
+
+  it("keeps the two gates' cookies apart even for an adversarial id", () => {
+    // The prefixes diverge at "grant_" vs "selection_grant_", so no id a
+    // Catalogue can have spells a name a Selection's cookie would use.
+    expect(grantCookieName("selection_grant_s1")).not.toBe(
+      selectionGrantCookieName("s1"),
+    );
   });
 });
 

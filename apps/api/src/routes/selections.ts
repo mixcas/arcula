@@ -73,7 +73,7 @@ import {
   hashGrantToken,
   mintGrantToken,
   selectionGrantCookieName,
-} from "../selectionGrants";
+} from "../grants";
 import {
   addSelectionWorks,
   createSelection,

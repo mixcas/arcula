@@ -337,9 +337,10 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   (scrypt, with the cost encoded in the string) and `verifyPassword`. No
   plaintext is stored or logged, and a malformed hash is a failed check, not a
   `500`.
-- `catalogueGrants.ts` — the Access grant's pure facts: the 32-byte token,
-  its SHA-256 hash, the cookie name and path, the twelve-hour lifetime, and
-  whether a row is still usable. No database and no Hono.
+- `grants.ts` — the Access grant's pure facts for both gates: the 32-byte
+  token, its SHA-256 hash, both cookie names (`arcula_grant_{id}` and
+  `arcula_selection_grant_{id}`), the cookie path, the twelve-hour lifetime,
+  and whether a row is still usable. No database and no Hono.
 - `unlockThrottle.ts` — the throttle's policy: the fixed ten-minute window and
   the flooring that names the span an attempt belongs to.
 - `clientAddress.ts` — the address the unlock throttle counts against, read
