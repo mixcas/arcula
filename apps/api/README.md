@@ -257,8 +257,11 @@ cookie. A wrong one is `403 invalid-password`, deliberately distinct from the
 uniform `not-found` an invitation token gets: the lock screen already named the
 catalogue, so it can say "that is not it". A catalogue with no password, or a
 Private one, has nothing to get past and answers `409 conflict`; an unknown
-catalogue is `404`. A grant admits exactly what a visitor sees — published,
-live works, and never a draft or a document.
+catalogue is `404`. The sequence behind the route — conflict, throttle claim,
+password check, debt clear, mint and store — lives in `unlock.ts`, the shared
+seam both protected documents use; the route keeps only the loader, the body
+parse, the cookie and the `201`. A grant admits exactly what a visitor sees —
+published, live works, and never a draft or a document.
 
 **The Access grant.** The cookie is `arcula_grant_{catalogueId}`:
 `HttpOnly`, `SameSite=Lax`, `Path=/api/v1`, `Max-Age=43200` (twelve hours), and
@@ -312,11 +315,12 @@ Catalogue and renumber to `0..n-1`. Delete stamps the Selection and removes its
 grants, touching no work, photo or the Catalogue.
 
 **The grant and the throttle are its own.** `POST
-/selections/:selectionId/unlock` mirrors the Catalogue's: `404` when missing or
-deleted, `409` when not protected, a fixed ten-minute window and ten failures
-keyed `(ip, selectionId, windowStart)`, and on success a twelve-hour grant
-cookie `arcula_selection_grant_{id}` on `Path=/api/v1`. A password write revokes
-the Selection's grants in the same transaction.
+/selections/:selectionId/unlock` runs the same shared sequence as the
+Catalogue's (`unlock.ts`), with the Selection's own tables and cookie: `404`
+when missing or deleted, `409` when not protected, a fixed ten-minute window
+and ten failures keyed `(ip, selectionId, windowStart)`, and on success a
+twelve-hour grant cookie `arcula_selection_grant_{id}` on `Path=/api/v1`. A
+password write revokes the Selection's grants in the same transaction.
 
 **Media.** A Selection's photo URLs carry `&selection={id}`, and the proxy asks
 a second admission question when the Catalogue verdict refuses: a live, readable
@@ -337,9 +341,16 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   (scrypt, with the cost encoded in the string) and `verifyPassword`. No
   plaintext is stored or logged, and a malformed hash is a failed check, not a
   `500`.
-- `catalogueGrants.ts` — the Access grant's pure facts: the 32-byte token,
-  its SHA-256 hash, the cookie name and path, the twelve-hour lifetime, and
-  whether a row is still usable. No database and no Hono.
+- `grants.ts` — the Access grant's pure facts for both gates: the 32-byte
+  token, its SHA-256 hash, both cookie names (`arcula_grant_{id}` and
+  `arcula_selection_grant_{id}`), the cookie path, the twelve-hour lifetime,
+  and whether a row is still usable. No database and no Hono.
+- `unlock.ts` — the shared unlock sequence: `unlockProtected` answers conflict,
+  spends the throttle claim, checks the password, clears the debt and mints and
+  stores the grant, in that order; `heldGrant` is the one "is this grant held?"
+  lookup. A gate supplies an `UnlockScope` — its noun, its cookie name and its
+  four table operations — so the sequence carries no table name and no gate
+  conditional. Both scopes live here, the Catalogue's and the Selection's.
 - `unlockThrottle.ts` — the throttle's policy: the fixed ten-minute window and
   the flooring that names the span an attempt belongs to.
 - `clientAddress.ts` — the address the unlock throttle counts against, read

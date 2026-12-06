@@ -33,9 +33,7 @@ import {
   inArray,
   isNotNull,
   isNull,
-  lt,
   notInArray,
-  sql,
 } from "drizzle-orm";
 import {
   artworkDocuments as artworkDocumentsTable,
@@ -43,7 +41,6 @@ import {
   artworks as artworksTable,
   catalogueAccessGrants as grantsTable,
   catalogueInvitations as catalogueInvitationsTable,
-  catalogueUnlockAttempts as unlockAttemptsTable,
   catalogues as cataloguesTable,
   pdfImports as pdfImportsTable,
 } from "@arcula/db";
@@ -72,16 +69,9 @@ import {
   requireReadableCatalogue,
 } from "../authorize";
 import { CLIENT_ADDRESS_HEADER, clientAddress } from "../clientAddress";
-import {
-  GRANT_COOKIE_PATH,
-  GRANT_TTL_MS,
-  grantCookieName,
-  hashGrantToken,
-  mintGrantToken,
-} from "../catalogueGrants";
+import { grantCookieOptions } from "../grants";
 import { listReadableCatalogues } from "../catalogueList";
 import { createCatalogue, writeCatalogue } from "../catalogueWrite";
-import { verifyPassword } from "../cataloguePassword";
 import { db } from "../db";
 import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
@@ -90,11 +80,7 @@ import { parseMediaKey, stagedCataloguePrefix } from "../media/keys";
 import { deleteObject, listObjects } from "../storage";
 import { requireSession, resolveSession } from "../session";
 import { serializeCatalogue } from "../serialize";
-import {
-  UNLOCK_MAX_FAILURES,
-  UNLOCK_WINDOW_MINUTES,
-  unlockWindowStart,
-} from "../unlockThrottle";
+import { catalogueUnlockScope, unlockProtected } from "../unlock";
 
 export const catalogueRoutes = new Hono();
 
@@ -286,14 +272,13 @@ catalogueRoutes.delete(
 // **The throttle.** This is the one route whose purpose is to be guessed at,
 // so its attempts are counted in `catalogueUnlockAttempts`, per address and
 // per catalogue, in a **fixed** ten-minute window (unlockThrottle.ts has the
-// arithmetic and the reason it is fixed). The count is spent *before* the
-// secret is read, in one atomic claim: an INSERT that opens the window's row,
-// or an UPDATE that adds this failure to it while the window still has room
-// (`setWhere`). A refused claim is the `429`, and because it is one statement,
-// two attempts racing for the tenth failure cannot both get through. The
-// consequence is deliberate — a right password past the limit is refused too:
-// the throttle is about the address's attempts, not about which secret they
-// guessed.
+// arithmetic and the reason it is fixed). The claim, the password check, the
+// debt clear and the mint live in the shared `unlock.ts`, in that order: the
+// count is spent before the secret is read, in one atomic claim, and a right
+// password past the limit is refused too — the throttle is about the address's
+// attempts, not about which secret they guessed. See that module for the
+// sequence; this route keeps the loader, the body parse, the cookie and the
+// 201.
 //
 // The refusal states the window and nothing about the time left in it, and
 // carries no `Retry-After` for the same reason: a countdown would tell a
@@ -303,72 +288,29 @@ catalogueRoutes.post("/catalogues/:catalogueId/unlock", async (c) => {
   if (!catalogue) {
     throw new ApiError("not-found", "The catalogue does not exist");
   }
-  if (!catalogue.isPublic || catalogue.passwordHash === null) {
-    throw new ApiError("conflict", "This catalogue is not protected");
-  }
+  // Not-found precedes the parse, as it always has: a malformed unlock request
+  // against a hidden catalogue stays a refusal. Conflict follows it because the
+  // shared sequence takes the password by value — the one edge this ordering
+  // moves: a malformed body against an *unprotected* catalogue is now a 400
+  // rather than a 409.
   const payload: CatalogueUnlockPayload = await parseBody(
     c,
     catalogueUnlockSchema,
   );
-
   const ip = clientAddress(c.req.header(CLIENT_ADDRESS_HEADER));
-  const windowStart = unlockWindowStart(new Date());
-  const [claim] = await db
-    .insert(unlockAttemptsTable)
-    .values({ ip, catalogueId: catalogue.id, windowStart, attempts: 1 })
-    .onConflictDoUpdate({
-      target: [
-        unlockAttemptsTable.ip,
-        unlockAttemptsTable.catalogueId,
-        unlockAttemptsTable.windowStart,
-      ],
-      set: { attempts: sql`${unlockAttemptsTable.attempts} + 1` },
-      // Past the allowance the UPDATE matches nothing, so the claim returns
-      // no row and nothing about this attempt is recorded.
-      setWhere: lt(unlockAttemptsTable.attempts, UNLOCK_MAX_FAILURES),
-    })
-    .returning({ attempts: unlockAttemptsTable.attempts });
-  if (!claim) {
-    throw new ApiError(
-      "too-many-attempts",
-      `Too many failed attempts. Try again once this ${UNLOCK_WINDOW_MINUTES}-minute window has passed.`,
-      { windowMinutes: UNLOCK_WINDOW_MINUTES },
-    );
-  }
-
-  if (!(await verifyPassword(payload.password, catalogue.passwordHash))) {
-    throw new ApiError("invalid-password", "That is not the password");
-  }
-
-  // A right password leaves no debt: every counter row for this address and
-  // catalogue goes, so the next attempt starts the window from zero even if
-  // this one was the ninth. Deleting all of them, not just this window's, is
-  // what makes "clears the counter" be true of the pair rather than of a span.
-  await db
-    .delete(unlockAttemptsTable)
-    .where(
-      and(
-        eq(unlockAttemptsTable.ip, ip),
-        eq(unlockAttemptsTable.catalogueId, catalogue.id),
-      ),
-    );
-
-  const now = new Date();
-  const token = mintGrantToken();
-  await db.insert(grantsTable).values({
-    catalogueId: catalogue.id,
-    tokenHash: hashGrantToken(token),
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + GRANT_TTL_MS),
-  });
+  const grant = await unlockProtected(
+    catalogueUnlockScope,
+    catalogue,
+    payload.password,
+    { ip, now: new Date() },
+  );
   // One number for both clocks: the cookie lapses when the row does.
-  setCookie(c, grantCookieName(catalogue.id), token, {
-    httpOnly: true,
-    sameSite: "Lax",
-    path: GRANT_COOKIE_PATH,
-    maxAge: GRANT_TTL_MS / 1000,
-    secure: useSecureCookies,
-  });
+  setCookie(
+    c,
+    grant.cookieName,
+    grant.token,
+    grantCookieOptions(useSecureCookies),
+  );
   return c.json({ unlocked: true }, 201);
 });
 
