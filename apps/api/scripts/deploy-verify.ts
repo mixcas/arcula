@@ -1,9 +1,9 @@
 // deploy-verify.ts — the end-to-end pass against a deployed Árcula.
 // Usage: cd apps/api && bun scripts/deploy-verify.ts <base-url>
 //
-// It is the end-to-end pass, executable: health, the SPA (shell + deep
-// link + cache headers, and the source-map rule: a map-emitting host — dev or
-// a local checkout — serves an entry script referencing a map the host
+// It is the end-to-end pass, executable: health, the rendered page (document +
+// deep link + cache headers, and the source-map rule: a map-emitting host — dev
+// or a local checkout — serves an entry script referencing a map the host
 // actually serves and parses, production's carries none), the
 // agent surface's discovery documents and its 401 challenge, sign-up (and that
 // its cookie is `Secure`), the session token refused as an API bearer, /me,
@@ -83,7 +83,7 @@ let hostShape: string;
   step("health", res.status === 200 && body.status === "ok");
 }
 
-// 2. The SPA: shell, cache header, and a client-route deep link, plus the
+// 2. The page: document, cache header, and a client-route deep link, plus the
 //    source-map rule the host itself answers for: a map-emitting host (dev or
 //    local) serves the entry script with a reference and the map it names,
 //    production serves neither.
@@ -91,22 +91,22 @@ let hostShape: string;
   const res = await get("/");
   const html = await res.text();
   step(
-    "spa shell",
+    "rendered page",
     res.status === 200 && html.includes("<!doctype html"),
     `cache: ${res.headers.get("cache-control")}`,
   );
   step(
-    "spa shell is no-cache",
-    res.headers.get("cache-control") === "no-cache",
+    "rendered page is private, no-cache",
+    res.headers.get("cache-control") === "private, no-cache",
   );
   const deep = await get("/manage");
   const deepHtml = await deep.text();
   step(
-    "client route serves the shell",
+    "client route renders the document",
     deep.status === 200 && deepHtml.includes("<!doctype html"),
   );
 
-  // The shell names one entry module; the rule is about what that file says
+  // The page names one entry module; the rule is about what that file says
   // and, on dev, what the map beside it is. The reference is read the way a
   // devtools client reads it, and nothing here throws on a miss: a step that
   // could not run is a failure with its reason, never a pass.
@@ -124,12 +124,12 @@ let hostShape: string;
 
   if (mapHost) {
     step(
-      "spa entry script references its source map",
+      "entry script references its source map",
       entry?.status === 200 && mapReference !== "",
       `${hostShape}: ${
         entryUrl
           ? `${entryUrl.pathname} → ${mapReference || "no reference"}`
-          : "the shell names no entry module"
+          : "the page names no entry module"
       }`,
     );
     const mapUrl =
@@ -155,7 +155,7 @@ let hostShape: string;
     );
   } else {
     step(
-      "spa entry script carries no source-map reference",
+      "entry script carries no source-map reference",
       entry?.status === 200 && mapReference === "",
       `${hostShape}: ${
         mapReference
@@ -516,7 +516,7 @@ if (catalogueId) {
   );
   const deep = await get(`/catalogue/${catalogueId}`);
   step(
-    "the public route serves the shell",
+    "the public route renders the document",
     deep.status === 200 && (await deep.text()).includes("<!doctype html"),
   );
 }
