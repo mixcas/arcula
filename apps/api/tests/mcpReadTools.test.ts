@@ -376,7 +376,7 @@ describe("search_artworks", () => {
     ]);
   });
 
-  it("answers a visitor published summaries only, with no availability", async () => {
+  it("answers a visitor published summaries, availability included for the public PDF", async () => {
     const answer = await searchArtworks(stranger.userId, {
       catalogueId: studioId,
       sort: "title",
@@ -386,8 +386,9 @@ describe("search_artworks", () => {
       "Blue Nude",
       "Guitar",
     ]);
-    // The market fact is the member's; a visitor's document omits the key.
-    expect(answer.artworks[0]).not.toHaveProperty("availability");
+    // Every works read carries the key, because a visitor's public PDF prints
+    // the saved field set; the pages themselves do not display it.
+    expect(answer.artworks[0]).toMatchObject({ availability: "sold" });
   });
 
   it("refuses a filter the shared parser cannot answer", async () => {
@@ -452,10 +453,10 @@ describe("get_artwork", () => {
     expect(answer.availability).toBeNull();
   });
 
-  it("answers a visitor a published work, without the market state", async () => {
+  it("answers a visitor a published work, the market state included", async () => {
     const answer = await getArtwork(stranger.userId, studioId, blueNudeId);
     expect(answer.title).toBe("Blue Nude");
-    expect(answer).not.toHaveProperty("availability");
+    expect(answer.availability).toBe("sold");
   });
 
   it("answers not-found for a deleted work, even to a member who may list it", async () => {
