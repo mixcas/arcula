@@ -1,8 +1,8 @@
 // The server renderer at its one seam: a real route table, a real React render,
 // and only the host's inputs faked — a fixed origin, fixed client assets, a
-// fixed session and a transport that answers nothing because no public loader
-// exists yet (#463). The assertions are the document a crawler receives, not
-// React internals.
+// fixed session and a transport that answers nothing because the landing page
+// has no loader. The assertions are the document a crawler receives, not React
+// internals.
 import { describe, expect, it } from "vitest";
 
 import {
@@ -20,9 +20,9 @@ const ASSETS = {
   styles: ["/assets/entry-client-abc123.css"],
 };
 
-/** No public loaders yet; the transport must be accepted but never reached. */
+/** The landing page has no loader; the transport must be accepted but unused. */
 const unusedTransport: ApiTransport = () => {
-  throw new Error("the server renderer reached the transport before #463");
+  throw new Error("the landing page reached its loader transport");
 };
 
 const signedIn = {
@@ -156,6 +156,7 @@ describe("the server renderer's document", () => {
     const result = await renderPage({ session: exploding });
 
     expect(result.status).toBe(500);
+    expect(result.headers["Cache-Control"]).toBe("private, no-cache");
     expect(result.html).not.toBeNull();
     expect(result.html).toMatch(/^<!doctype html>/i);
     expect(result.html).toContain(`<title>${PRODUCT_NAME}</title>`);

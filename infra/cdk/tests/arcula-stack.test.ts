@@ -116,11 +116,12 @@ describe("the Lambda artifact", () => {
     expect(prod.endsWith("arcula-api.zip")).toBe(true);
   });
 
-  it("points the function at both staged halves of the app", () => {
+  it("points the function at the staged app and its server sibling", () => {
     const variables = functionVariables(stackFor("prod"));
     expect(variables.WEB_DIST).toBe("/var/task/web/dist");
-    // The server artifact sits beside the public tree, never inside it.
-    expect(variables.WEB_SERVER).toBe("/var/task/web/server");
+    // There is no second path knob: the server artifact is derived from
+    // WEB_DIST's sibling (`/var/task/web/server`), outside the public tree.
+    expect(variables).not.toHaveProperty("WEB_SERVER");
   });
 });
 

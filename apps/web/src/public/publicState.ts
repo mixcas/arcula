@@ -15,7 +15,7 @@
  */
 
 import { ApiRequestError } from "@/services/api";
-import type { Artwork, Catalogue, SelectionPublicRead } from "@arcula/shared";
+import type { Catalogue, SelectionPublicRead } from "@arcula/shared";
 import { z } from "zod";
 
 import type { PublicArtwork } from "./publicArtworkProjection";
@@ -24,11 +24,19 @@ import type { PublicArtwork } from "./publicArtworkProjection";
 export type PublicStatus =
   "invalid" | "loading" | "error" | "private" | "locked" | "notFound" | "ready";
 
-export type PublicState<T> =
+/**
+ * The shape both public documents share. The two views differ only in the noun
+ * their lock screen names — the Catalogue's or the Selection's — so the union
+ * is parameterised by that key instead of copied.
+ */
+type PublicStateFor<Name extends string, T> =
   | { status: "ready"; value: T }
-  | { status: "locked"; catalogueName?: string }
+  | ({ status: "locked" } & Partial<Record<Name, string>>)
   | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> }
   | { status: "loading" };
+
+/** A Catalogue page's state; a lock names the Catalogue. */
+export type PublicState<T> = PublicStateFor<"catalogueName", T>;
 
 /** A state a loader can return: a read has finished, so it is never loading. */
 export type SettledPublicState<T> = Exclude<
@@ -36,10 +44,13 @@ export type SettledPublicState<T> = Exclude<
   { status: "loading" }
 >;
 
-/** A read that ended without a document: the refusals and failures. */
-export type PublicRefusal =
-  | { status: "locked"; catalogueName?: string }
+/** The states a read can end in without a document: refusals and failures. */
+type PublicRefusalFor<Name extends string> =
+  | ({ status: "locked" } & Partial<Record<Name, string>>)
   | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> };
+
+/** A Catalogue read that ended without a document. */
+export type PublicRefusal = PublicRefusalFor<"catalogueName">;
 
 export interface PublicCatalogueData {
   catalogue: Catalogue;
@@ -55,11 +66,7 @@ export interface PublicArtworkData {
  * The Selection page's state: the same statuses as the Catalogue's, but a lock
  * names the Selection instead of the Catalogue.
  */
-export type PublicSelectionState<T> =
-  | { status: "ready"; value: T }
-  | { status: "locked"; selectionName?: string }
-  | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> }
-  | { status: "loading" };
+export type PublicSelectionState<T> = PublicStateFor<"selectionName", T>;
 
 /** A Selection state a loader can return: a read has finished. */
 export type SettledPublicSelectionState<T> = Exclude<
@@ -68,9 +75,7 @@ export type SettledPublicSelectionState<T> = Exclude<
 >;
 
 /** A Selection read that ended without a document: the refusals and failures. */
-export type PublicSelectionRefusal =
-  | { status: "locked"; selectionName?: string }
-  | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> };
+export type PublicSelectionRefusal = PublicRefusalFor<"selectionName">;
 
 export interface PublicSelectionData {
   /** The Selection document: its own name, description and presentation. */
@@ -94,6 +99,25 @@ export interface PublicSelectionArtworkData {
 const catalogueLockDetails = z.object({ catalogueName: z.string().min(1) });
 
 /**
+ * The decision both public failures share: a 403 is a refusal, except
+ * `password-required`, which is a challenge the lock screen can pass. A
+ * challenge returns the error itself so the caller parses its own noun
+ * (`catalogueName` or `selectionName`).
+ */
+type RefusalDecision =
+  ApiRequestError | { status: "private" } | { status: "error" };
+
+const challengeOf = (error: unknown): RefusalDecision => {
+  if (!(error instanceof ApiRequestError) || error.status !== 403) {
+    return { status: "error" };
+  }
+  if (error.code !== "password-required") {
+    return { status: "private" };
+  }
+  return error;
+};
+
+/**
  * A read that was refused, or that failed for any other reason.
  *
  * A 403 is the API doing its job, not a malfunction, so it gets its own state
@@ -103,13 +127,9 @@ const catalogueLockDetails = z.object({ catalogueName: z.string().min(1) });
  * `forbidden` is the refusal a private catalogue makes, and stays `private`.
  */
 export const publicFailure = (error: unknown): PublicRefusal => {
-  if (!(error instanceof ApiRequestError) || error.status !== 403) {
-    return { status: "error" };
-  }
-  if (error.code !== "password-required") {
-    return { status: "private" };
-  }
-  const details = catalogueLockDetails.safeParse(error.details);
+  const decision = challengeOf(error);
+  if (!(decision instanceof ApiRequestError)) return decision;
+  const details = catalogueLockDetails.safeParse(decision.details);
   return details.success
     ? { status: "locked", catalogueName: details.data.catalogueName }
     : { status: "locked" };
@@ -162,7 +182,7 @@ export const publicCatalogueState = (
  */
 export const publicArtworkState = (
   catalogue: Catalogue | null,
-  artwork: Artwork | null,
+  artwork: PublicArtwork | null,
   catalogueId: string,
 ): SettledPublicState<PublicArtworkData> => {
   if (catalogue === null || artwork === null) {
@@ -197,13 +217,9 @@ const selectionLockDetails = z.object({ selectionName: z.string().min(1) });
 export const publicSelectionFailure = (
   error: unknown,
 ): PublicSelectionRefusal => {
-  if (!(error instanceof ApiRequestError) || error.status !== 403) {
-    return { status: "error" };
-  }
-  if (error.code !== "password-required") {
-    return { status: "private" };
-  }
-  const details = selectionLockDetails.safeParse(error.details);
+  const decision = challengeOf(error);
+  if (!(decision instanceof ApiRequestError)) return decision;
+  const details = selectionLockDetails.safeParse(decision.details);
   return details.success
     ? { status: "locked", selectionName: details.data.selectionName }
     : { status: "locked" };

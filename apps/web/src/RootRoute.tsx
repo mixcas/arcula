@@ -1,8 +1,9 @@
 import React from "react";
 import { Outlet } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
+import { DEFAULT_PAGE_ORIGIN } from "./appBootstrap";
 import { useAppBootstrap } from "./appContext";
-import { browserPageOrigin, PageOriginProvider } from "./metadata/pageOrigin";
+import { PageOriginProvider } from "./metadata/pageOrigin";
 
 /**
  * The tree's one root route.
@@ -16,13 +17,14 @@ import { browserPageOrigin, PageOriginProvider } from "./metadata/pageOrigin";
  *
  * The origin provider is here for the same reason: every page head reads one
  * configured origin, and the host that renders the document supplies it to the
- * whole tree. The browser's value is the serialised configured origin, or the
- * origin the document was served from; a server host passes its own.
+ * whole tree. The browser's value is the origin serialised into `__ARCULA__`;
+ * a server host passes its own. A tree rendered without the host bootstrap
+ * falls back to the local default, never to `window.location`.
  */
 const RootRoute: React.FC = () => {
   // Read once: the document's origin cannot change without a new document.
   const bootstrap = useAppBootstrap();
-  const origin = bootstrap?.origin ?? browserPageOrigin();
+  const origin = bootstrap?.origin ?? DEFAULT_PAGE_ORIGIN;
 
   return (
     <PageOriginProvider origin={origin}>

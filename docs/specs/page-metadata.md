@@ -206,12 +206,22 @@ apps/web/src/metadata/
   PageHead.tsx    renders at most one <title>, the description and the OG
                   set; reads the origin from the render context; renders the
                   brand title when the title is null
+  pageOrigin.tsx  the render-context origin: PageOriginProvider and
+                  usePageOrigin, fed by the host's bootstrap origin — the head
+                  never reads window.location
 ```
 
 The page wrapper (`Html`) and the two entries sit beside them under `apps/web`:
 `entry-server.tsx` renders the wrapper and the router, `entry-client.tsx`
-hydrates the same tree, and the wrapper owns the static head `index.html` used
-to carry.
+hydrates the same tree, and the wrapper owns the static head that `index.html`
+used to carry. `apps/web/src/server/errorPage.ts` is the one document React
+does not render; the API host keeps a second copy for an entry that fails to
+import, before React is reached.
+
+The public states live in `apps/web/src/public/`: `publicState.ts` (the pure
+folds and the shared `PublicState`/`PublicSelectionState` shape),
+`publicLoaders.ts` and `publicSelectionLoaders.ts` (transport, sequencing and
+status), and `publicArtworkProjection.ts` (the visitor-private field boundary).
 
 The landing passes its own complete title and description through the same
 component.
@@ -228,12 +238,21 @@ own presentation and never the head.
   description, `locked` with and without a name, `loading`, `private`,
   `notFound`, `error`, `invalid` — plus the canonical path and the
   `website`/`article` split.
-- **Server rendering:** the server entry renders one public Catalogue, Artwork
-  and Selection with a fake read transport and fixed assets; assert exactly one
-  `<title>`, the five tags, the configured origin, the canonical URL, the
-  status, the session-seeded header and the projected public data, and the
-  brand on private, not-found and error. A private Catalogue's name and
-  description are absent; a locked one is named.
+- **Server rendering:** the server entry renders one public Catalogue, Artwork,
+  Selection and Selection Artwork with a fake read transport and fixed assets;
+  assert exactly one `<title>`, the five tags, the configured origin, the
+  canonical URL, the status, the session-seeded header and the projected public
+  data, and the brand on private, not-found and error. A private Catalogue's
+  name and description are absent; a locked one is named. A private or hidden
+  Selection is asserted as `404`, a locked Selection as `403` — the tests must
+  never expect a `403` for a Selection the API hides. A failed read is asserted
+  as `500` with the brand, not as a fake document.
+- **Static-flow rendering:** the same entry renders `/manage`, `/login`,
+  `/signup`, `/reset-password/:token`, `/consent` and `/invite/:token` as
+  complete documents; assert one contract title (including each fallback),
+  `200` and `private, no-cache`. These routes preload nothing, so this is the
+  regression that proves the frame and head are rendered, not only the public
+  content.
 - **HTTP host:** the existing SPA-serving suite, with a fixture renderer,
   proves document addresses reach the renderer, its status and headers pass
   through, API and OAuth-discovery addresses never do, hashed assets still
@@ -282,8 +301,14 @@ same entry, so development and production render the same tree. The web package
 never imports the API package.
 
 Every route's page is rendered; only the public content routes preload their
-document. Ready pages answer `200`; Private and locked pages answer `403`;
-not-found and invalid addresses answer `404`. Every page is `private,
+document. Ready pages answer `200`. The refusal status is the API's real
+answer, which differs by document: a private or locked **Catalogue** answers
+`403` (a lock names it, a private one names nothing); a locked **Selection**
+answers `403`; a private or hidden **Selection** answers `404`, because the API
+folds it into the same not-found as a deleted one so the address cannot confirm
+it exists — the page never invents a `403` the API did not answer. Not-found
+and invalid addresses answer `404`, and a failed public read answers `500`
+rather than dressing a broken read as "not here". Every page is `private,
 no-cache`. The catch-all address is a loader redirect to `/`. The signed-out
 `/manage`, already-signed-in login and consent guards remain client
 transitions: the server renders the frame and the browser redirects with the

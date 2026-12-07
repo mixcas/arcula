@@ -35,9 +35,10 @@ import type { MantineThemeOverride } from "@mantine/core";
  * terms, since the app loads Syne's 800 instance alone and Basicx's headings
  * are set at 400.
  *
- * Darker Grotesque is a variable font loaded at `wght@300..900` in index.html,
- * so 550 and 450 are real instances rather than interpolated ones. Nothing in
- * Basicx goes below 300, which is where that font starts to smear.
+ * Darker Grotesque is a variable font loaded at `wght@300..900` by the `Html`
+ * wrapper's stylesheet link, so 550 and 450 are real instances rather than
+ * interpolated ones. Nothing in Basicx goes below 300, which is where that font
+ * starts to smear.
  */
 const FONT_FAMILY = '"Darker Grotesque", sans-serif';
 
