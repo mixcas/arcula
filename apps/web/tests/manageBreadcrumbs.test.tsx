@@ -92,6 +92,36 @@ describe("ManageBreadcrumbs", () => {
     );
   });
 
+  it("links every crumb of the Selection builder to a real destination", () => {
+    renderAt(
+      "/manage/catalogue/my-collection-abc123/selection/spring-show-def456/pdf",
+    );
+
+    const breadcrumbs = breadcrumbTrail();
+
+    expect(
+      within(breadcrumbs).getByRole("link", { name: "My collection" }),
+    ).toHaveAttribute("href", "/manage/catalogue/my-collection-abc123");
+    expect(
+      within(breadcrumbs).getByRole("link", { name: "Selections" }),
+    ).toHaveAttribute(
+      "href",
+      "/manage/catalogue/my-collection-abc123/selections",
+    );
+    // The selection crumb used to fall through to `/manage`; it leads to the
+    // Selection's own manage page.
+    expect(
+      within(breadcrumbs).getByRole("link", { name: "Spring show" }),
+    ).toHaveAttribute(
+      "href",
+      "/manage/catalogue/my-collection-abc123/selection/spring-show-def456",
+    );
+    expect(within(breadcrumbs).getByText("PDF")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
   it("falls back to the record's kind when a segment has no readable name", () => {
     // A bare id is a valid old address, and a name with nothing urlizable in
     // it produces `catalogue-{id}`; neither may put the id itself in the bar.
