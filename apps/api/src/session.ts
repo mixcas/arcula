@@ -52,6 +52,30 @@ export async function resolveSession(
   return res && res.session && res.user ? res : null;
 }
 
+/**
+ * The page host's read: the same session, plus the cookies Better Auth
+ * refreshed while reading it. A rendered page is per-response, so a rotated
+ * session must reach the browser on that same response or the next request
+ * loses it.
+ */
+export async function resolveSessionHeaders(headers: Headers): Promise<{
+  resolved: { session: SessionData; user: SessionUser } | null;
+  setCookies: string[];
+}> {
+  const { headers: responseHeaders, response } = await auth.api.getSession({
+    headers,
+    returnHeaders: true,
+  });
+  const resolved =
+    response && response.session && response.user
+      ? (response as unknown as {
+          session: SessionData;
+          user: SessionUser;
+        })
+      : null;
+  return { resolved, setCookies: responseHeaders.getSetCookie() };
+}
+
 /** Rejects with the `unauthorized` envelope code when no session. */
 export const requireSession: MiddlewareHandler = async (c, next) => {
   const resolved = await resolveSession(c);

@@ -8,27 +8,23 @@
 import { closeDb } from "../src/db";
 import { CLIENT_ADDRESS_HEADER } from "../src/clientAddress";
 import { gatewayHeaders, handler } from "../src/lambda";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  createSpaFixture,
+  FIXTURE_PAGE_HTML,
+  type SpaFixture,
+} from "./helpers/spaFixture";
 
-const INDEX = "<html>FIXTURE-INDEX</html>";
 const BINARY = "bin";
 
-let distDir: string;
+let fixture: SpaFixture;
 
 beforeAll(async () => {
-  distDir = await mkdtemp(join(tmpdir(), "arcula-lambda-"));
-  await mkdir(join(distDir, "assets"), { recursive: true });
-  await writeFile(join(distDir, "index.html"), INDEX);
-  await writeFile(join(distDir, "assets/blob.bin"), BINARY);
-  process.env.WEB_DIST = distDir;
+  fixture = await createSpaFixture();
 });
 
 afterAll(async () => {
-  delete process.env.WEB_DIST;
-  await rm(distDir, { recursive: true, force: true });
+  await fixture.cleanup();
   await closeDb();
 });
 
@@ -93,11 +89,13 @@ describe("the Lambda entry", () => {
     expect(headers.get(CLIENT_ADDRESS_HEADER)).toBe("198.51.100.2");
   });
 
-  it("serves the app shell as a text response", async () => {
+  it("serves a rendered page as a text response", async () => {
     const res = await handler(gw("/"));
     expect(res.statusCode).toBe(200);
     expect(res.isBase64Encoded).toBe(false);
-    expect(res.body).toBe(INDEX);
+    expect(res.body).toBe(FIXTURE_PAGE_HTML);
+    expect(res.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(res.headers["cache-control"]).toBe("private, no-cache");
   });
 
   it("delivers a binary answer base64-encoded", async () => {
