@@ -411,11 +411,11 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
   Selections plus **New selection**, and appends on confirm.
 - **The publish warning** is a confirmation on the transition to public, shown
   when the source Catalogue is not visitor-readable (`!isPublic` or
-  `isPasswordProtected`): it names the Catalogue's state and how many of the
-  Selection's works are Drafts. A dimmed line on the Selection's page carries the
-  same fact while the state holds. Copy follows
+  `isPasswordProtected`): a warning lists the Drafts it will reveal, when the
+  Selection has any, and then the Catalogue's state. A dimmed line on the
+  Selection's page carries the same fact while the state holds. Copy follows
   [docs/ux-writing.md](../../docs/ux-writing.md) — concrete, no alarm, the
-  number first.
+  number first when there is one.
 - **The PDF** is a second plan over a work list, not a second exporter:
   `selectionPdfPlan.ts` filters to live works and **keeps position order** and
   Drafts, then reuses the ≤3-photo pages, the six-per-grid pages and the empty
@@ -468,8 +468,8 @@ tier must pin:
 - **Web.** The public pages' five states and the slug rewrite; the lock screen
   extracting cleanly for both callers; the skin's selection view with the
   subject and no Catalogue link; the manage list's add/remove/reorder and its
-  row and bulk delete; the publish confirmation's copy including the Draft
-  count; the PDF plan's order.
+  row and bulk delete; the publish confirmation's warning bullets including
+  the Draft count when there is one; the PDF plan's order.
 - **Mutation bar.** Each of the above is accepted only when changing the line it
   claims to cover turns it red — the verdict's `selection.isPublic`, the
   works' `position`, the cookie's Selection id, the plan's sort, the warning's

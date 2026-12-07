@@ -25,6 +25,7 @@ import {
   Divider,
   Grid,
   Group,
+  List,
   Loader,
   PasswordInput,
   SegmentedControl,
@@ -37,6 +38,7 @@ import {
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
+  IconAlertTriangle,
   IconArrowBackUp,
   IconFileTypePdf,
   IconWorld,
@@ -69,31 +71,32 @@ const DELETE_MODAL_ID = "delete-selection";
 const PUBLISH_MODAL_ID = "publish-selection";
 
 /**
- * What the confirmation says before the PATCH: the number of drafts first, then
- * the Catalogue's state.
+ * What the confirmation lists before the PATCH: the drafts it will reveal,
+ * when there are any, then the Catalogue's state.
  *
  * The count is the risk and the state is why it is one, so the two are stated
  * and nothing is argued. A warning is a plain surface — no alarm, no softening,
  * and no sentence that the reader has to decode.
  */
-const publishWarningBody = (
+const publishWarningLines = (
   risk: PublishRisk,
   catalogueName: string,
-): string => {
-  const state = `“${catalogueName}” is ${risk.catalogueState}.`;
-  if (risk.draftCount === 0) {
-    return `This selection has no drafts. ${state}`;
+): string[] => {
+  const lines: string[] = [];
+  if (risk.draftCount > 0) {
+    lines.push(
+      risk.draftCount === 1
+        ? "1 draft in this selection will be readable in this Selection."
+        : `${risk.draftCount} drafts in this selection will be readable in this Selection.`,
+    );
   }
-  const drafts =
-    risk.draftCount === 1
-      ? "1 draft in this selection will be readable at its address."
-      : `${risk.draftCount} drafts in this selection will be readable at its address.`;
-  return `${drafts} ${state}`;
+  lines.push(`“${catalogueName}” is ${risk.catalogueState}.`);
+  return lines;
 };
 
 /**
- * The dimmed line the page carries while the state holds: the same two facts,
- * in the present tense of a page someone is looking at on any visit.
+ * The dimmed line the page carries while the state holds: the same facts, in
+ * the present tense of a page someone is looking at on any visit.
  */
 const publishWarningNote = (
   risk: PublishRisk,
@@ -101,7 +104,7 @@ const publishWarningNote = (
 ): string => {
   const standing = `This selection is public while “${catalogueName}” is ${risk.catalogueState}.`;
   if (risk.draftCount === 0) {
-    return `${standing} It has no drafts.`;
+    return standing;
   }
   const drafts =
     risk.draftCount === 1
@@ -438,7 +441,13 @@ const SelectionPage: React.FC = () => {
       title: `Publish “${selection.name}”?`,
       centered: true,
       children: (
-        <Text size="sm">{publishWarningBody(risk, catalogue.name)}</Text>
+        <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+          <List size="sm" spacing={4}>
+            {publishWarningLines(risk, catalogue.name).map((line) => (
+              <List.Item key={line}>{line}</List.Item>
+            ))}
+          </List>
+        </Alert>
       ),
       labels: { confirm: "Publish", cancel: "Cancel" },
       onConfirm: () => {
