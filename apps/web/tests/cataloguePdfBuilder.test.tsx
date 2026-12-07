@@ -1,0 +1,349 @@
+// @vitest-environment jsdom
+import React from "react";
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MantineProvider } from "@mantine/core";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import CataloguePdfBuilderPage from "@/components/pdf/builder/CataloguePdfBuilderPage";
+import {
+  defaultPdfSettings,
+  type Artwork,
+  type Catalogue,
+} from "@arcula/shared";
+
+/**
+ * The PDF builder at seam 3: a real page in a real data router, with React-PDF
+ * stubbed to nothing. What is asserted is the draft machinery a member drives —
+ * preview without a write, Save only when dirty, Reset, a failed Save keeping
+ * the draft, and the unsaved-changes guard — never the renderer's output.
+ */
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { getCatalogue, getCatalogueArtworks, putPdfSettings } = vi.hoisted(
+  () => ({
+    getCatalogue: vi.fn(),
+    getCatalogueArtworks: vi.fn(),
+    putPdfSettings: vi.fn(),
+  }),
+);
+
+vi.mock("@/services/catalogueService", () => ({
+  catalogueService: {
+    getCatalogue: (...args: unknown[]) =>
+      (getCatalogue as unknown as (...a: unknown[]) => unknown)(...args),
+    putPdfSettings: (...args: unknown[]) =>
+      (putPdfSettings as unknown as (...a: unknown[]) => unknown)(...args),
+  },
+}));
+
+vi.mock("@/services/artworkService", () => ({
+  artworkService: {
+    getCatalogueArtworks: (...args: unknown[]) =>
+      (getCatalogueArtworks as unknown as (...a: unknown[]) => unknown)(
+        ...args,
+      ),
+  },
+}));
+
+// The renderer is a separate chunk and nothing here is about its output.
+vi.mock("@react-pdf/renderer", () => {
+  const stub = () => null;
+  return {
+    PDFViewer: stub,
+    Document: stub,
+    Image: stub,
+    Page: stub,
+    Text: stub,
+    View: stub,
+    StyleSheet: { create: (styles: unknown) => styles },
+    Font: {
+      register: vi.fn(),
+      registerHyphenationCallback: vi.fn(),
+    },
+  };
+});
+
+const CATALOGUE_ID = "CCCCCCCCCCCCCCCCCCCC";
+const CATALOGUE_NAME = "Flores Solares";
+const CATALOGUE_PARAM = "flores-solares-CCCCCCCCCCCCCCCCCCCC";
+const CANONICAL_PATH = `/manage/catalogue/${CATALOGUE_PARAM}/pdf`;
+
+const catalogue: Catalogue = {
+  id: CATALOGUE_ID,
+  name: CATALOGUE_NAME,
+  kind: "collection",
+  userId: "u1",
+  isPublic: true,
+  description: "Works from the garden.",
+  createdAt: { seconds: 1, nanoseconds: 0 },
+  updatedAt: { seconds: 1, nanoseconds: 0 },
+};
+
+const work = (id: string, overrides: Partial<Artwork> = {}): Artwork => ({
+  id,
+  userId: "u1",
+  catalogueId: CATALOGUE_ID,
+  title: id,
+  artistName: "Ana",
+  status: "published",
+  photos: [],
+  documents: [],
+  ...overrides,
+});
+
+/** Mantine and `useMediaQuery` both go through this; desktop by default. */
+const installMatchMedia = (mobile: boolean) => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: mobile && query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+};
+
+const LocationProbe: React.FC = () => {
+  const location = useLocation();
+  return (
+    <div data-testid="location">
+      {location.pathname}
+      {location.search}
+    </div>
+  );
+};
+
+const NavigateProbe: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate("/elsewhere")}>
+      Go elsewhere
+    </button>
+  );
+};
+
+const Harness: React.FC = () => (
+  <>
+    <LocationProbe />
+    <NavigateProbe />
+    <CataloguePdfBuilderPage />
+  </>
+);
+
+const renderBuilder = (entry = CANONICAL_PATH) => {
+  const router = createMemoryRouter(
+    [
+      { path: "/manage/catalogue/:catalogueId/pdf", element: <Harness /> },
+      { path: "/elsewhere", element: <div>Elsewhere</div> },
+    ],
+    { initialEntries: [entry] },
+  );
+  render(
+    <MantineProvider env="test">
+      <RouterProvider router={router} />
+    </MantineProvider>,
+  );
+  return router;
+};
+
+const saveButton = () => screen.getByRole("button", { name: "Save" });
+const coverSwitch = () => screen.getByRole("switch", { name: /cover page/i });
+const preview = () => screen.getByTestId("pdf-preview");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  installMatchMedia(false);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  getCatalogue.mockResolvedValue(catalogue);
+  getCatalogueArtworks.mockResolvedValue([work("one")]);
+  putPdfSettings.mockImplementation((_id: string, settings: unknown) =>
+    Promise.resolve({
+      pdfSettings: settings,
+      updatedAt: { seconds: 1_700_000_000, nanoseconds: 0 },
+    }),
+  );
+});
+
+afterEach(cleanup);
+
+describe("the builder's draft", () => {
+  it("settles the address on the slug and keeps the search", async () => {
+    const router = renderBuilder(
+      `/manage/catalogue/${CATALOGUE_ID}/pdf?q=picasso`,
+    );
+
+    await screen.findByRole("button", { name: "Save" });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(CANONICAL_PATH),
+    );
+    expect(router.state.location.search).toBe("?q=picasso");
+  });
+
+  it("starts from the saved settings and disables Save until dirty", async () => {
+    getCatalogue.mockResolvedValue({
+      ...catalogue,
+      pdfSettings: { ...defaultPdfSettings("catalogue"), cover: false },
+    });
+    renderBuilder();
+
+    expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled();
+    expect(coverSwitch()).not.toBeChecked();
+  });
+
+  it("previews a toggle without writing, then Save writes the whole object", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(preview()).toHaveAttribute("data-cover", "on");
+    expect(saveButton()).toBeDisabled();
+
+    await user.click(coverSwitch());
+
+    // The draft is what previews; nothing reached the service.
+    expect(coverSwitch()).not.toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("pdf-rendering")).toBeInTheDocument();
+    await waitFor(() => expect(preview()).toHaveAttribute("data-cover", "off"));
+
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [id, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(id).toBe(CATALOGUE_ID);
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      cover: false,
+    });
+
+    expect(await screen.findByText(/Saved at/)).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("resets the draft to defaults without writing", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(coverSwitch());
+    expect(coverSwitch()).not.toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+
+    expect(coverSwitch()).toBeChecked();
+    expect(saveButton()).toBeDisabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+  });
+
+  it("keeps the draft and explains a failed Save", async () => {
+    putPdfSettings.mockRejectedValue(new Error("offline"));
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(coverSwitch());
+    await user.click(saveButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not save the PDF settings. Your changes are still here",
+    );
+    // The toggle and the preview are the draft's, so neither was undone.
+    expect(coverSwitch()).not.toBeChecked();
+    await waitFor(() => expect(preview()).toHaveAttribute("data-cover", "off"));
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("says when the document has nothing to print", async () => {
+    getCatalogueArtworks.mockResolvedValue([]);
+    renderBuilder();
+
+    expect(
+      await screen.findByText(/no published artworks to print yet/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the unsaved-changes guard", () => {
+  it("blocks in-app navigation, and Stay keeps the draft", async () => {
+    const user = userEvent.setup();
+    const router = renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(coverSwitch());
+    await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+
+    expect(
+      await screen.findByText("Leave without saving?"),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(CANONICAL_PATH);
+
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    expect(router.state.location.pathname).toBe(CANONICAL_PATH);
+  });
+
+  it("leaves when the member chooses to", async () => {
+    const user = userEvent.setup();
+    const router = renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(coverSwitch());
+    await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    await user.click(await screen.findByRole("button", { name: "Leave" }));
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/elsewhere"),
+    );
+  });
+
+  it("warns before the tab closes only while dirty", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+
+    const clean = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    await user.click(coverSwitch());
+
+    const dirty = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+  });
+});
+
+describe("the narrow layout", () => {
+  it("puts the viewer above the options panel", async () => {
+    installMatchMedia(true);
+    renderBuilder();
+
+    const viewer = await screen.findByTestId("pdf-builder-viewer");
+    const panel = screen.getByTestId("pdf-builder-panel");
+
+    await waitFor(() =>
+      expect(
+        viewer.compareDocumentPosition(panel) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy(),
+    );
+  });
+});

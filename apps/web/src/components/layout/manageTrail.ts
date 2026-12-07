@@ -73,6 +73,8 @@ export const buildManageTrail = (pathname: string): BreadcrumbItem[] => {
   switch (leaf) {
     case "deleted":
       return [...trail, { label: "Deleted artworks" }];
+    case "pdf":
+      return [...trail, { label: "PDF" }];
     case "selections":
       return [...trail, { label: "Selections" }];
     case "selection":

@@ -28,6 +28,12 @@ const CataloguePdfPage = React.lazy(
 const SelectionPdfPage = React.lazy(
   () => import("./components/pdf/SelectionPdfPage"),
 );
+// The builder manages the saved settings and renders the draft in
+// `<PDFViewer>`; it is a separate chunk for the same reason the viewers are,
+// and the SSR build stubs it so React-PDF never enters the server graph.
+const CataloguePdfBuilderPage = React.lazy(
+  () => import("./components/pdf/builder/CataloguePdfBuilderPage"),
+);
 // The PDF importer parses with pdf.js inside its own Web Worker, and the
 // worker module is imported dynamically by the page. Lazily routing the page
 // is the first half of that rule: no other route may import it.
@@ -107,6 +113,15 @@ export const SelectionPdfRoute: React.FC = () => (
     containerProps={{ fluid: true }}
   >
     <SelectionPdfPage />
+  </PdfRoute>
+);
+
+export const CataloguePdfBuilderRoute: React.FC = () => (
+  <PdfRoute
+    title={pageTitle("Catalogue PDF")!}
+    containerProps={{ fluid: true }}
+  >
+    <CataloguePdfBuilderPage />
   </PdfRoute>
 );
 
