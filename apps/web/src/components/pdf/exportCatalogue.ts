@@ -23,21 +23,20 @@
 import { createElement } from "react";
 import { pdf } from "@react-pdf/renderer";
 
-import type { Artwork, Catalogue } from "@arcula/shared";
+import {
+  resolveArtworkFields,
+  type Artwork,
+  type Catalogue,
+} from "@arcula/shared";
 
 import type { AccessOutcome } from "./cataloguePdfAccess";
 import { recheckCatalogueAccess } from "./cataloguePdfAccess";
-import {
-  buildCataloguePdfPlan,
-  type CataloguePdfPage,
-} from "./cataloguePdfPlan";
-import {
-  cataloguePdfFields,
-  cataloguePdfTexts,
-  type PrintedArtworkFields,
-} from "./cataloguePdfPreflight";
 import { CataloguePdf } from "./cataloguePdfDocument";
 import { loadFallbackFamilies } from "./fallbackFonts";
+import {
+  resolvePdfDocument,
+  type ResolvedPdfDocument,
+} from "./pdfDocumentResolver";
 import {
   preparePhotos,
   scheduledPhotos,
@@ -59,25 +58,16 @@ export interface ExportOptions {
 }
 
 /** The facts the one document component needs, resolved by either adapter. */
-interface WorkListPdfDocument {
-  /** The name the document and every page header print. */
-  title: string;
-  /** The metadata the source Catalogue records, in the design's two columns. */
-  fields: PrintedArtworkFields;
-  /** Which works are in the export and which page each becomes. */
-  pages: CataloguePdfPage[];
-  /**
-   * Every string the document draws, for the fallback font's character set.
-   * It must be built from the same pages and title the renderer is handed, or
-   * a glyph can print in a fallback face.
-   */
-  texts: string[];
+type WorkListPdfDocument = Pick<
+  ResolvedPdfDocument,
+  "title" | "fields" | "pages" | "texts"
+> & {
   /**
    * Asked after a refused photo. Resolves `continue` when the object is truly
    * missing and a viewer state when the reader's access has changed.
    */
   recheckAccess: () => Promise<AccessOutcome>;
-}
+};
 
 /**
  * Render one work-list document and answer the file.
@@ -125,26 +115,32 @@ export async function exportWorkList(
 /**
  * Render the Catalogue and answer the file.
  *
- * The Catalogue adapter: its plan filters to published, live works and sorts
- * them; its fields come from the same deviations both a member's read and a
- * visitor's carry, so the document and the fallback font's character set agree.
+ * The Catalogue adapter: the one resolver filters to published, live works,
+ * sorts them artist-then-title and applies the Catalogue's stored PDF
+ * settings. Its source fields come from the same deviations both a member's
+ * read and a visitor's carry, so the document and the fallback font's
+ * character set agree.
  */
 export async function exportCatalogue(
   catalogue: Catalogue,
   artworks: Artwork[],
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
-  const pages = buildCataloguePdfPlan(artworks);
-  // Which metadata the record has is the Catalogue's decision, resolved from
-  // the same deviations both a member's read and a visitor's carry.
-  const fields = cataloguePdfFields(catalogue);
+  const resolved = resolvePdfDocument({
+    kind: "catalogue",
+    title: catalogue.name,
+    works: artworks,
+    sourceEnabled: resolveArtworkFields(catalogue.kind, catalogue.artworkFields)
+      .enabled,
+    settings: catalogue.pdfSettings ?? null,
+  });
 
   return exportWorkList(
     {
-      title: catalogue.name,
-      fields,
-      pages,
-      texts: cataloguePdfTexts(catalogue.name, artworks, fields),
+      title: resolved.title,
+      fields: resolved.fields,
+      pages: resolved.pages,
+      texts: resolved.texts,
       recheckAccess: () => recheckCatalogueAccess(catalogue.id),
     },
     options,

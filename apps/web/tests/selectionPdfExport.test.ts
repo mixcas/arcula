@@ -7,6 +7,7 @@ import type {
   Catalogue,
   SelectionPublicRead,
 } from "@arcula/shared";
+import { resolvePdfSettings } from "@arcula/shared";
 
 /**
  * One document component, two exports.
@@ -166,6 +167,58 @@ describe("the shared export run", () => {
     expect(document.props.fields).toEqual({
       left: ["artistName", "serie"],
       right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
+    });
+  });
+
+  it("prints only what the Catalogue PDF settings leave enabled", async () => {
+    pdfMock.mockImplementation(() => ({
+      toBlob: () => Promise.resolve(new Blob(["pdf"])),
+    }));
+
+    await exportCatalogue(
+      {
+        ...catalogue,
+        artworkFields: { medium: true, serie: true },
+        pdfSettings: {
+          ...resolvePdfSettings("catalogue", null),
+          fields: { medium: false },
+        },
+      },
+      [artwork("one")],
+    );
+
+    expect(firstDocument().props.fields).toEqual({
+      left: ["artistName", "serie"],
+      right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
+    });
+  });
+
+  it("prints only what the Selection PDF settings leave enabled", async () => {
+    pdfMock.mockImplementation(() => ({
+      toBlob: () => Promise.resolve(new Blob(["pdf"])),
+    }));
+    const read = selectionRead({
+      kind: "portfolio",
+      artworkFields: { medium: true, serie: true },
+    });
+
+    await exportSelection(
+      {
+        ...read,
+        selection: {
+          ...read.selection,
+          pdfSettings: {
+            ...resolvePdfSettings("selection", null),
+            fields: { serie: false },
+          },
+        },
+      },
+      [artwork("one")],
+    );
+
+    expect(firstDocument().props.fields).toEqual({
+      left: ["artistName", "medium"],
+      right: ["dimensions", "dateOfCreation"],
     });
   });
 

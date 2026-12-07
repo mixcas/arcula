@@ -1,4 +1,5 @@
 import type { ArtworkFieldDeviations } from "./artworkFields";
+import type { PdfSettings } from "./pdfSettings";
 
 // `Timestamp` is the wire shape the API serializer emits:
 // `{ seconds, nanoseconds }`. The plain interface carries those two fields and
@@ -58,6 +59,10 @@ export interface Catalogue {
   // "chosen" without a second key; both sides resolve it through
   // `resolveArtworkFields`.
   artworkFields?: ArtworkFieldDeviations;
+  // The stored PDF configuration, when the read carries it. Null means the
+  // Catalogue was never configured and the resolver applies the defaults. The
+  // public reads and the builder spread this slice, so it is optional here.
+  pdfSettings?: PdfSettings | null;
   // Stamped by the web's catalogue service, not by callers.
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -83,6 +88,10 @@ export interface Selection {
   // presence at the serializer boundary; the hash itself never leaves the
   // server. Absent on every anonymous read.
   isPasswordProtected?: boolean;
+  // The stored PDF configuration. Null means the Selection was never
+  // configured; its fields still inherit from the source Catalogue, never from
+  // that Catalogue's PDF.
+  pdfSettings?: PdfSettings | null;
   // Stamped by the API's serializer, not by callers.
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
