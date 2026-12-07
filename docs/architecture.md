@@ -86,8 +86,13 @@ offset }` and the facets counted over the filtered set. The verdict is
   target already exists. Before the recorded #436 rename the target is absent
   and the old URL falls through; after it, the old address redirects with its
   slug and query string intact. A short address is untouched.
-- `spa.ts` — refuses `/api/*` and `/.well-known/*` (never the app shell) and
-  serves `WEB_DIST` for everything else.
+- `spa.ts` — refuses `/api/*` and `/.well-known/*` (never the app shell),
+  serves the built assets from `WEB_DIST`, and renders every other page through
+  the lazily imported web server entry: a complete HTML document, with the
+  public reads done in-process through the same Hono app and the session,
+  origin and asset URLs supplied by the host
+  ([ADR-0020](docs/adr/0020-the-page-is-rendered-on-the-server.md)). A render
+  failure answers the hardcoded brand error page.
 - `auth.ts` — the Better Auth instance (Drizzle adapter), with `jwt()`, `mcp()`
   and `cimd()` for the agent surface and `bearer()` only outside a deployment.
   `session.ts` resolves the caller.
@@ -288,7 +293,12 @@ presence, derived at the serializer boundary, and the public document carries
 neither the flag nor the source Catalogue's id. `slug.ts` gains `selectionSlug`
 beside the Catalogue and artwork helpers.
 
-**`apps/web/src/`** — `App.tsx` routes; `catalogueSurface.ts` is what a kind
+**`apps/web/src/`** — `App.tsx` is the route table; `entry-server.tsx` renders
+the whole page and `entry-client.tsx` hydrates it; `Html.tsx` is the page
+wrapper and owns the static head the old `index.html` carried; `metadata/` owns
+the title/description/Open Graph table and its `PageHead`; the public routes
+load their document in React Router loaders, so the head and body are in the
+first response. `catalogueSurface.ts` is what a kind
 means for the surface, as data: the kind's colour (`kindColor`, a literal union
 the screens turn into a CSS variable through `kindColorVar`), the labels, the
 four market-state words, whether the catalogue's name is the artist's name, and
