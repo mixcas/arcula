@@ -9,21 +9,21 @@ import { render, type RenderPageInput } from "@/entry-server";
 import { PRODUCT_NAME } from "@arcula/shared";
 
 import {
+  DOCUMENT_ASSETS,
+  DOCUMENT_ORIGIN,
   PUBLIC_ARTWORK_ID,
   PUBLIC_SELECTION_ID,
   apiErrorResponse,
   artworkWire,
   jsonResponse,
+  metaContent,
   recordingTransport,
   selectionWire,
+  socialTags,
+  titles,
   type RecordingTransport,
 } from "./helpers/publicApi";
 
-const ORIGIN = "https://arcula.test";
-const ASSETS = {
-  scripts: ["/assets/entry-client-abc123.js"],
-  styles: ["/assets/entry-client-abc123.css"],
-};
 const SELECTION_PATH = `/api/v1/selections/${PUBLIC_SELECTION_ID}`;
 const ARTWORK_PATH = `${SELECTION_PATH}/artworks/${PUBLIC_ARTWORK_ID}`;
 const CANONICAL_PATH = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
@@ -45,29 +45,11 @@ const renderSelectionArtwork = (
     url: `/selection/${PUBLIC_SELECTION_ID}/artwork/${PUBLIC_ARTWORK_ID}`,
     cookies: "",
     session: null,
-    origin: ORIGIN,
-    assets: ASSETS,
+    origin: DOCUMENT_ORIGIN,
+    assets: DOCUMENT_ASSETS,
     transport,
     ...overrides,
   });
-
-const titles = (html: string): string[] =>
-  Array.from(html.matchAll(/<title>(.*?)<\/title>/g), (match) => match[1]);
-
-const metaContent = (html: string, property: string): string | null => {
-  const pattern = new RegExp(
-    `<meta (?:property|name)="${property}" content="([^"]*)"`,
-  );
-  return html.match(pattern)?.[1] ?? null;
-};
-
-const socialTags = (html: string): string[] =>
-  Array.from(
-    html.matchAll(
-      /<meta (?:property|name)="(?:description|og:[^"]+)" content="[^"]*"/g,
-    ),
-    (match) => match[0],
-  );
 
 const readyTransport = (
   selectionOverrides: Record<string, unknown> = {},
@@ -104,7 +86,7 @@ describe("the public Selection-artwork document", () => {
       "Bodegón by María López — from the selection Winter shortlist.",
     );
     expect(metaContent(result.html!, "og:url")).toBe(
-      `${ORIGIN}${CANONICAL_PATH}`,
+      `${DOCUMENT_ORIGIN}${CANONICAL_PATH}`,
     );
     expect(metaContent(result.html!, "og:type")).toBe("article");
     expect(socialTags(result.html!)).toHaveLength(5);

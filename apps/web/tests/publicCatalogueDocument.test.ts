@@ -9,6 +9,8 @@ import { render, type RenderPageInput } from "@/entry-server";
 import { PRODUCT_NAME } from "@arcula/shared";
 
 import {
+  DOCUMENT_ASSETS,
+  DOCUMENT_ORIGIN,
   PUBLIC_ARTWORK_ID,
   PUBLIC_ARTWORK_ID_2,
   PUBLIC_CATALOGUE_ID,
@@ -17,15 +19,12 @@ import {
   artworkWire,
   catalogueWire,
   jsonResponse,
+  metaContent,
   recordingTransport,
+  titles,
   type RecordingTransport,
 } from "./helpers/publicApi";
 
-const ORIGIN = "https://arcula.test";
-const ASSETS = {
-  scripts: ["/assets/entry-client-abc123.js"],
-  styles: ["/assets/entry-client-abc123.css"],
-};
 const CATALOGUE_PATH = `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`;
 const ARTWORKS_PATH = `${CATALOGUE_PATH}/artworks`;
 
@@ -44,21 +43,11 @@ const renderCatalogue = (
     url: `/catalogue/${PUBLIC_CATALOGUE_ID}`,
     cookies: "",
     session: null,
-    origin: ORIGIN,
-    assets: ASSETS,
+    origin: DOCUMENT_ORIGIN,
+    assets: DOCUMENT_ASSETS,
     transport,
     ...overrides,
   });
-
-const titles = (html: string): string[] =>
-  Array.from(html.matchAll(/<title>(.*?)<\/title>/g), (match) => match[1]);
-
-const metaContent = (html: string, property: string): string | null => {
-  const pattern = new RegExp(
-    `<meta (?:property|name)="${property}" content="([^"]*)"`,
-  );
-  return html.match(pattern)?.[1] ?? null;
-};
 
 const readyTransport = (
   catalogueOverrides: Record<string, unknown> = {},
@@ -99,7 +88,7 @@ describe("the public Catalogue document", () => {
       "A handful of sunscapes.",
     );
     expect(metaContent(result.html!, "og:url")).toBe(
-      `${ORIGIN}/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}`,
+      `${DOCUMENT_ORIGIN}/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}`,
     );
     expect(metaContent(result.html!, "og:type")).toBe("website");
     // The works are in the markup before any script runs.

@@ -39,8 +39,12 @@ When the subject has not loaded, or the read is private, missing or failed, the
 head renders `Árcula` explicitly; there is no static shell title to fall back
 to, and a titleless page shows its URL. `og:url` uses the configured
 `CLIENT_ORIGIN`, serialised into the page and read identically on both sides,
-never `window.location`. Ready pages answer `200`, Private and locked pages
-`403`, not-found `404`; every page is `private, no-cache`.
+never `window.location`. Ready pages answer `200`. A private or locked Catalogue
+answers `403`, and so does a locked Selection; a private or hidden Selection
+answers `404`, because the API deliberately folds it into the same not-found as
+a deleted one — the page reflects the API's verdict and never invents a `403`.
+Not-found answers `404`, a failed public read `500`; every page is `private,
+no-cache`.
 
 **The session is seeded, not hydrated.** The host resolves it with Better
 Auth's server read, copies any refreshed cookie onto the response, and passes
@@ -92,6 +96,8 @@ real cost, not only a crawler one.
   cost visible.
 - No rendered page is shared-cached while the public header renders the
   member's session and an Access grant changes the body.
+- A failed public read is a `500`, not a disguised `404`: the page says the
+  problem is ours rather than telling a visitor a document does not exist.
 - Mantine moves to the release that fixes its render-time random key and its
   AppShell context identity; the manage view's stored preference and viewport
   column count are seeded from server-safe defaults so hydration agrees.

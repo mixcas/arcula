@@ -161,7 +161,6 @@ export class ArculaStack extends cdk.Stack {
         // manifest live under WEB_DIST; the server entry sits beside it,
         // outside the public tree and imported lazily on the first page.
         WEB_DIST: "/var/task/web/dist",
-        WEB_SERVER: "/var/task/web/server",
         // Dev-only, and absent from production on purpose: the commit makes
         // /api/health answer "is my change live?" in one request, the flag
         // keeps the dev environment out of search indexes, and the mapping

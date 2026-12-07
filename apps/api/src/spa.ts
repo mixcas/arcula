@@ -33,8 +33,9 @@
  * under Bun (local dev, `bun run start`) and Node (the Lambda package).
  * `WEB_DIST` is the one knob: the container and the Lambda set it explicitly;
  * the default is the repo layout (this file lives in apps/api/src, the dist in
- * apps/web/dist). `WEB_SERVER` names the server artifact; when absent it sits
- * beside the dist tree, which is how the deploy stages it.
+ * apps/web/dist). The server artifact is always staged beside the dist tree
+ * (`web/server` next to `web/dist`), so its root is derived from the one knob
+ * rather than configured a second time.
  */
 import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
@@ -110,7 +111,10 @@ const CONTENT_TYPES: Record<string, string> = {
  * stylesheet, no font, no script — so a failure in any of those cannot also
  * break the failure answer. The renderer's own error page covers a throw
  * inside React; this one covers the entry failing to import or the host's
- * inputs failing before React is reached.
+ * inputs failing before React is reached. The two copies are deliberate (the
+ * web package cannot import the API's), so their content and header are kept
+ * in step by this comment: both answer the brand title, "This page could not
+ * be rendered." and `private, no-cache` (the page contract).
  */
 const ERROR_PAGE = `<!doctype html>
 <html lang="en">
@@ -163,15 +167,19 @@ function distRoot(): string {
   return process.env.WEB_DIST || DEFAULT_DIST;
 }
 
+/**
+ * The server artifact is always staged beside the dist tree (`web/server` next
+ * to `web/dist`). Deriving it from the one knob keeps `WEB_DIST` the only
+ * call-time configuration and prevents the two paths from disagreeing.
+ */
 function serverRoot(root: string): string {
-  return process.env.WEB_SERVER || join(dirname(root), "server");
+  return join(dirname(root), "server");
 }
 
 function cacheControl(path: string): string {
-  // Only the hashed build output may be cached indefinitely. index.html is
-  // not part of the build any more, but an operator-supplied file of that
-  // name is still the one whose staleness breaks the app after a deploy.
-  if (path === "/index.html") return "no-cache";
+  // Only the hashed build output may be cached indefinitely; everything else
+  // is short-lived. The build emits no `index.html`, so there is no special
+  // case for one.
   if (path.startsWith("/assets/")) {
     return "public, max-age=31536000, immutable";
   }
@@ -184,8 +192,8 @@ function cacheControl(path: string): string {
  * `/api` is the API's own namespace, and `/.well-known` is OAuth discovery's:
  * both must reach the mounts above this middleware, or 404 — never a document,
  * which a client would parse as a page. `/.vite` holds the client manifest the
- * host reads; it is a build input, not a public file. One predicate so the rule
- * reads as one rule.
+ * host reads: it is a build input, not a document, and must not be served. One
+ * predicate so the rule reads as one rule.
  */
 export const isReservedPath = (path: string): boolean =>
   path === "/api" ||

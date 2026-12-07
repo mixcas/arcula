@@ -334,11 +334,15 @@ describe("a page that cannot be rendered", () => {
   });
 
   it("answers the brand error page when the server entry is missing", async () => {
-    process.env.WEB_SERVER = join(fixture.root, "missing-server");
+    // The server root is derived from the dist tree's sibling, so a dist tree
+    // with no server beside it is the broken deploy.
+    const broken = join(fixture.root, "without-server", "dist");
+    await mkdir(broken, { recursive: true });
+    process.env.WEB_DIST = broken;
     try {
       await expectErrorPage(await app.request("/"));
     } finally {
-      process.env.WEB_SERVER = fixture.serverDir;
+      process.env.WEB_DIST = fixture.distDir;
     }
   });
 
@@ -357,7 +361,7 @@ describe("a page that cannot be rendered", () => {
 describe("the lazy server entry", () => {
   it("is not imported by an API-only request", async () => {
     const cold = await fixture.freshServer();
-    process.env.WEB_SERVER = cold;
+    process.env.WEB_DIST = cold.distDir;
     try {
       const health = await app.request("/api/health");
       expect(health.status).toBe(200);
@@ -369,9 +373,11 @@ describe("the lazy server entry", () => {
 
       // The entry writes this marker when it loads. An API-only cold start
       // must leave it absent.
-      await expect(access(join(cold, "loaded.txt"))).rejects.toThrow();
+      await expect(
+        access(join(cold.serverDir, "loaded.txt")),
+      ).rejects.toThrow();
     } finally {
-      process.env.WEB_SERVER = fixture.serverDir;
+      process.env.WEB_DIST = fixture.distDir;
     }
   });
 });

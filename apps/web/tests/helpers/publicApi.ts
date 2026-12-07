@@ -14,6 +14,34 @@ export const PUBLIC_ARTWORK_ID = "BBBBBBBBBBBBBBBBBBBB";
 export const PUBLIC_ARTWORK_ID_2 = "CCCCCCCCCCCCCCCCCCCC";
 export const PUBLIC_SELECTION_ID = "SSSSSSSSSSSSSSSSSSSS";
 
+/** The fixed host inputs the document suites render through the real entry. */
+export const DOCUMENT_ORIGIN = "https://arcula.test";
+export const DOCUMENT_ASSETS = {
+  scripts: ["/assets/entry-client-abc123.js"],
+  styles: ["/assets/entry-client-abc123.css"],
+};
+
+/** Every `<title>` the document carries, in order. The contract says one. */
+export const titles = (html: string): string[] =>
+  Array.from(html.matchAll(/<title>(.*?)<\/title>/g), (match) => match[1]);
+
+/** A `<meta property|name="…">` content value, or `null` when absent. */
+export const metaContent = (html: string, property: string): string | null => {
+  const pattern = new RegExp(
+    `<meta (?:property|name)="${property}" content="([^"]*)"`,
+  );
+  return html.match(pattern)?.[1] ?? null;
+};
+
+/** The description and Open Graph tags a document actually publishes. */
+export const socialTags = (html: string): string[] =>
+  Array.from(
+    html.matchAll(
+      /<meta (?:property|name)="(?:description|og:[^"]+)" content="[^"]*"/g,
+    ),
+    (match) => match[0],
+  );
+
 const STAMP = { seconds: 1_700_000_000, nanoseconds: 0 };
 
 export const catalogueWire = (

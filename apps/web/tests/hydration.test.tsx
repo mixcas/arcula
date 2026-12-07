@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 //
 // The other half of the render seam: take the document the server produced,
-// seed the same inputs, hydrate it in jsdom and prove the browser agrees. No
-// reads are faked at the page level — there are no public loaders yet (#463) —
-// only the session client and the profile read are answered.
+// seed the same inputs, hydrate it in jsdom and prove the browser agrees. The
+// reads are faked at the transport boundary — the real services and public
+// loaders run — while the session client and the profile read are answered as
+// they are on the first client render.
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

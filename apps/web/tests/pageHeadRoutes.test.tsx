@@ -16,7 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routes } from "@/routes";
 import { LANDING_METADATA } from "@/components/landing/content";
-import { PAGE_ORIGIN_GLOBAL } from "@/metadata/pageOrigin";
+import { AppBootstrapProvider } from "@/appContext";
+import type { AppBootstrap } from "@/appBootstrap";
 import type { Artwork, Catalogue, SelectionPublicRead } from "@arcula/shared";
 import { ApiRequestError } from "@/services/api";
 
@@ -121,6 +122,11 @@ const CATALOGUE_ID = "AAAAAAAAAAAAAAAAAAAA";
 const ARTWORK_ID = "BBBBBBBBBBBBBBBBBBBB";
 const SELECTION_ID = "SSSSSSSSSSSSSSSSSSSS";
 const ORIGIN = "https://arcula.test";
+const BOOTSTRAP: AppBootstrap = {
+  origin: ORIGIN,
+  session: null,
+  assets: { scripts: [], styles: [] },
+};
 
 const catalogue = (overrides: Partial<Catalogue> = {}): Catalogue => ({
   id: CATALOGUE_ID,
@@ -156,9 +162,11 @@ const selectionRead = (): SelectionPublicRead => ({
 const renderAt = (address: string) => {
   const router = createMemoryRouter(routes, { initialEntries: [address] });
   return render(
-    <MantineProvider>
-      <RouterProvider router={router} />
-    </MantineProvider>,
+    <AppBootstrapProvider value={BOOTSTRAP}>
+      <MantineProvider>
+        <RouterProvider router={router} />
+      </MantineProvider>
+    </AppBootstrapProvider>,
   );
 };
 
@@ -175,7 +183,6 @@ const socialTags = () =>
   );
 
 beforeEach(() => {
-  (window as unknown as Record<string, unknown>)[PAGE_ORIGIN_GLOBAL] = ORIGIN;
   session.data = null;
   getCatalogue.mockReset();
   getUserCatalogues.mockReset();
@@ -188,7 +195,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  delete (window as unknown as Record<string, unknown>)[PAGE_ORIGIN_GLOBAL];
   vi.clearAllMocks();
 });
 

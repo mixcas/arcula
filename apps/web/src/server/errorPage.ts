@@ -7,6 +7,12 @@ import { PRODUCT_NAME } from "@arcula/shared";
  * answers this small, self-contained document instead: the brand, one plain
  * sentence and a way home. It has no stylesheet, font or script dependency, so
  * a failure in any of those cannot also break the error answer.
+ *
+ * The API host keeps a second copy (`apps/api/src/spa.ts`) for the other
+ * failure point: the server entry failing to import, before React is reached.
+ * The packages cannot share a module, so the copies are deliberate; both render
+ * the brand title, "This page could not be rendered." and `private, no-cache`
+ * (the page contract), and must be changed together.
  */
 export const renderErrorPage = (): string => `<!doctype html>
 <html lang="en">
@@ -53,5 +59,5 @@ export const renderErrorPage = (): string => `<!doctype html>
 /** The response headers every error answer carries. */
 export const errorPageHeaders = {
   "Content-Type": "text/html; charset=utf-8",
-  "Cache-Control": "private, no-store",
+  "Cache-Control": "private, no-cache",
 } as const;

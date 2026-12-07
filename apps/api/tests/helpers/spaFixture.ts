@@ -92,8 +92,8 @@ export interface SpaFixture {
   setRenderer(renderer: FixtureRenderer): void;
   /** The inputs the entry has received, in request order. */
   calls(): FixtureRenderInput[];
-  /** A second server directory that has never been imported. */
-  freshServer(): Promise<string>;
+  /** A second staged page whose server entry has never been imported. */
+  freshServer(): Promise<{ distDir: string; serverDir: string }>;
   cleanup(): Promise<void>;
 }
 
@@ -143,7 +143,6 @@ export async function createSpaFixture(): Promise<SpaFixture> {
   };
 
   process.env.WEB_DIST = distDir;
-  process.env.WEB_SERVER = serverDir;
 
   return {
     root,
@@ -160,11 +159,26 @@ export async function createSpaFixture(): Promise<SpaFixture> {
     },
     async freshServer() {
       servers += 1;
-      return writeServer(join(root, `server-${servers}`));
+      const pageRoot = join(root, `page-${servers}`);
+      const freshDist = join(pageRoot, "dist");
+      const freshServer = join(pageRoot, "server");
+      await mkdir(join(freshDist, ".vite"), { recursive: true });
+      await mkdir(join(freshDist, "assets"), { recursive: true });
+      await writeFile(
+        join(freshDist, ".vite/manifest.json"),
+        JSON.stringify({
+          "entry-client": {
+            file: "assets/entry-client-abc123.js",
+            css: ["assets/entry-client-abc123.css"],
+            isEntry: true,
+          },
+        }),
+      );
+      await writeServer(freshServer);
+      return { distDir: freshDist, serverDir: freshServer };
     },
     async cleanup() {
       delete process.env.WEB_DIST;
-      delete process.env.WEB_SERVER;
       delete fixtureGlobal()[GLOBAL];
       await rm(root, { recursive: true, force: true });
     },
