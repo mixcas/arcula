@@ -97,6 +97,7 @@ describe("PUT …/selections/:id/pdf-settings — the PDF settings write", () =>
       pageSize: "a4",
       crop: "cover",
       sort: "title",
+      includeCatalogueName: true,
       fields: { medium: false, acquisitionPrice: true },
     });
     const saved = await writeAs(owner.cookies, cid, selection.id, settings);

@@ -128,6 +128,7 @@ describe("validatePdfSettings", () => {
     ["an unknown sort", { sort: "random" }],
     ["the wrong version", { version: 2 }],
     ["a non-boolean cover", { cover: "yes" }],
+    ["a non-boolean Catalogue-name flag", { includeCatalogueName: "yes" }],
     ["fields that are not an object", { fields: [] }],
     ["an unknown field key", { fields: { title: true } }],
     ["a non-boolean field value", { fields: { medium: "on" } }],
