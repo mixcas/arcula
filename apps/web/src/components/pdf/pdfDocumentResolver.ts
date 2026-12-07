@@ -16,7 +16,6 @@ import {
   type Artwork,
   type ArtworkFieldStates,
   type PdfDocumentKind,
-  type PdfSelectionSort,
   type PdfSettings,
 } from "@arcula/shared";
 
@@ -108,7 +107,7 @@ export function resolvePdfDocument(
     facts.kind === "catalogue"
       ? buildCataloguePdfPlan(facts.works, { sort, gridCapacity })
       : buildSelectionPdfPlan(facts.works, {
-          sort: settings.sort as PdfSelectionSort,
+          sort: settings.sort,
           gridCapacity,
         });
 
