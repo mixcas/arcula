@@ -4,6 +4,7 @@ import {
   ARTWORK_FIELD_KEYS,
   type ArtworkFieldDeviations,
 } from "../artworkFields";
+import { pdfSettingsValueSchema } from "../pdfSettings";
 import { MINTED_ID_RE, artworkStatusSchema } from "./artwork";
 
 /**
@@ -135,6 +136,22 @@ export const catalogueUpdateSchema = z.object({
 });
 
 export type CatalogueUpdatePayload = z.infer<typeof catalogueUpdateSchema>;
+
+/**
+ * `PUT /catalogues/{cid}/pdf-settings`: the whole settings object, or `null`
+ * for "back to the shipped defaults".
+ *
+ * A whole-object replace is what a draft-with-explicit-Save needs: two people
+ * saving cannot interleave a half-configured document, and the last Save wins.
+ * The body is the settings object itself, not a wrapper, and it is validated
+ * by the same shared contract the public read uses.
+ */
+export const cataloguePdfSettingsWriteSchema =
+  pdfSettingsValueSchema("catalogue");
+
+export type CataloguePdfSettingsWritePayload = z.infer<
+  typeof cataloguePdfSettingsWriteSchema
+>;
 
 /**
  * POST /catalogues/{cid}/unlock. An attempt at a Protected catalogue's

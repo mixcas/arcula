@@ -163,6 +163,30 @@ export function validatePdfSettings(
 }
 
 /**
+ * The validator as a Zod schema, for the one read shape and the one request
+ * body.
+ *
+ * It is a thin adapter over `validatePdfSettings`, never a second spelling of
+ * the contract: a stored value on the wire and a browser's Save are accepted
+ * and defaulted by exactly the same rules. `null` is valid (the reset), and an
+ * object answers with absent keys filled from the defaults.
+ */
+export function pdfSettingsValueSchema(
+  kind: PdfDocumentKind,
+): z.ZodType<PdfSettings | null> {
+  return z.unknown().transform((value, ctx) => {
+    const result = validatePdfSettings(value, kind);
+    if (!result.ok) {
+      for (const issue of result.issues) {
+        ctx.addIssue({ code: "custom", message: issue });
+      }
+      return z.NEVER;
+    }
+    return result.settings;
+  });
+}
+
+/**
  * The full settings an entity prints with, whatever its column holds.
  *
  * Absent keys follow the defaults even when the stored value predates a key,

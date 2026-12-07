@@ -43,6 +43,7 @@ import {
   pdfConfirmProgressSchema,
   pdfImportResultSchema,
   pdfImportStatusSchema,
+  validatePdfSettings,
   type ArtworkAvailability,
   type ArtworkRead,
   type ArtworkStatus,
@@ -475,6 +476,16 @@ export function serializeCatalogue(
       throw new ApiError("internal", "Malformed catalogue artwork fields");
     }
     out.artworkFields = parsed.data;
+  }
+  // The PDF configuration rides every audience because the shared link's
+  // viewer cannot apply what it never receives. A malformed row is omitted —
+  // an absent key resolves to the shipped defaults — rather than throwing: a
+  // bad column must never take down a public page.
+  if (row.pdfSettings !== null) {
+    const parsed = validatePdfSettings(row.pdfSettings, "catalogue");
+    if (parsed.ok && parsed.settings !== null) {
+      out.pdfSettings = parsed.settings;
+    }
   }
   return out;
 }

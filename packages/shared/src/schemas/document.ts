@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ArtworkFacetEntry } from "../artworkSearch";
+import { pdfSettingsValueSchema } from "../pdfSettings";
 import type { Artwork, Catalogue } from "../types";
 import { artworkAvailabilitySchema, artworkStatusSchema } from "./artwork";
 import { artworkFieldDeviationsSchema, catalogueKindSchema } from "./catalogue";
@@ -162,9 +163,28 @@ export const catalogueReadSchema = z.object({
   // included — the public PDF resolves the same enabled set from them. Absent
   // when the catalogue never deviated.
   artworkFields: artworkFieldDeviationsSchema.optional(),
+  // The stored PDF configuration, validated on the way out. A malformed row is
+  // omitted (which the resolver reads as defaults) rather than failing the
+  // read; a null column is the same absence. The Catalogue kind is fixed, so
+  // the one schema is the Catalogue's.
+  pdfSettings: pdfSettingsValueSchema("catalogue").optional(),
   createdAt: wireTimestamp,
   updatedAt: wireTimestamp,
 });
+
+/**
+ * The answer to `PUT /catalogues/{cid}/pdf-settings`: the stored value —
+ * `null` after a reset — and the stamp the write landed at. The client's Save
+ * uses the stamp as its new clean baseline and to say when it last landed.
+ */
+export const cataloguePdfSettingsResponseSchema = z.object({
+  pdfSettings: pdfSettingsValueSchema("catalogue"),
+  updatedAt: wireTimestamp,
+});
+
+export type CataloguePdfSettingsResponse = z.infer<
+  typeof cataloguePdfSettingsResponseSchema
+>;
 
 export type ArtworkRead = z.infer<typeof artworkReadSchema>;
 

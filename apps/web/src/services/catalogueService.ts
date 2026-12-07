@@ -8,10 +8,13 @@
  */
 
 import {
+  cataloguePdfSettingsResponseSchema,
   catalogueReadSchema,
   type Catalogue,
   type CatalogueCreatePayload,
+  type CataloguePdfSettingsResponse,
   type CatalogueUpdatePayload,
+  type PdfSettings,
 } from "@arcula/shared";
 import type { ApiTransport } from "@/appBootstrap";
 import { ApiRequestError, apiRequest, browserTransport } from "./api";
@@ -75,6 +78,22 @@ export const catalogueService = {
       body: payload,
     });
     return catalogueReadSchema.parse(row);
+  },
+
+  /**
+   * The PDF settings save: the whole object, or `null` to go back to the
+   * shipped defaults. The answer is the stored value and the stamp it landed
+   * at — the builder makes both its new clean baseline.
+   */
+  async putPdfSettings(
+    id: string,
+    settings: PdfSettings | null,
+  ): Promise<CataloguePdfSettingsResponse> {
+    const row = await apiRequest<unknown>(`${BASE}/${id}/pdf-settings`, {
+      method: "PUT",
+      body: settings,
+    });
+    return cataloguePdfSettingsResponseSchema.parse(row);
   },
 
   /**
