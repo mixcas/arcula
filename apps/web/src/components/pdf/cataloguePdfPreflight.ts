@@ -65,6 +65,19 @@ export const PRINT_BOX_PX: PixelSize = {
 };
 
 /**
+ * The builder preview's raster box: the print box at 150 dpi.
+ *
+ * The builder renders the same document in `<PDFViewer>` and is judged at
+ * screen size, so half the print resolution is more than the frame can show
+ * and a quarter of the pixels. It is the same aspect as the print box, which
+ * is what lets the photo keep its print placement while the blob is smaller.
+ */
+export const PREVIEW_BOX_PX: PixelSize = {
+  width: Math.round((PHOTO_PRINT_BOX.width * 150) / 72),
+  height: Math.round((PHOTO_PRINT_BOX.height * 150) / 72),
+};
+
+/**
  * The source size fitted inside the print box, never enlarged.
  *
  * `min(1, …)` is what makes a smaller source keep its own pixels; the final
@@ -229,11 +242,18 @@ export function pdfTexts(
   title: string,
   pages: CataloguePdfPage[],
   fields: PrintedArtworkFields,
+  coverDescription?: string,
 ): string[] {
   const texts = new Set<string>();
 
   if (title !== "") {
     texts.add(title);
+  }
+
+  // The cover's description is page copy the document draws even though it
+  // belongs to no artwork's metadata.
+  if (coverDescription) {
+    texts.add(coverDescription);
   }
 
   for (const page of pages) {

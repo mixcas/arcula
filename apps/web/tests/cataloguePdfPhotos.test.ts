@@ -17,6 +17,7 @@ import {
   type PhotoSurface,
 } from "@/components/pdf/photoPipeline";
 import type { PixelSize } from "@/components/pdf/cataloguePdfPreflight";
+import { PREVIEW_BOX_PX } from "@/components/pdf/cataloguePdfPreflight";
 import type { Artwork, ArtworkPhoto } from "@arcula/shared";
 
 const variant = (
@@ -224,6 +225,23 @@ describe("convertPhoto", () => {
     const result = await convertPhoto(photo("one"), undefined, env);
 
     expect(recording.size).toEqual({ width: 2100, height: 1575 });
+    expect(result.pixels).toEqual({ width: 2100, height: 1575 });
+  });
+
+  it("encodes the preview rung smaller while the print geometry stays put", async () => {
+    // The builder's frame is judged at screen size; the document's placement
+    // must not shrink with the raster, or a preview and the shared file would
+    // lay the work out differently.
+    const { env, decodeTargets, recording } = envWith();
+
+    const result = await convertPhoto(photo("one"), undefined, env, {
+      box: PREVIEW_BOX_PX,
+    });
+
+    expect(decodeTargets).toEqual([{ width: 1050, height: 788 }]);
+    expect(recording.size).toEqual({ width: 1050, height: 788 });
+    expect(result.raster).toEqual({ width: 1050, height: 788 });
+    // 300 dpi geometry, unchanged by the preview's 150 dpi raster.
     expect(result.pixels).toEqual({ width: 2100, height: 1575 });
   });
 
