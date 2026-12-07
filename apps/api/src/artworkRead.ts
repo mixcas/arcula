@@ -21,10 +21,10 @@
 // answers `not-found` for every refusal (a Private Catalogue included) so the
 // refusal discloses nothing.
 //
-// Each document is serialized for the viewer's audience: a member read
-// carries a work's `availability`, a visitor's does not. It is a member-facing
-// market fact and never a gate, so a visitor still sees a published work that
-// happens to be sold.
+// Every document carries a work's `availability` — a visitor's public PDF
+// prints the saved field set, so the value must reach it. The public pages do
+// not display it, and it is never a gate: a visitor still sees a published work
+// that happens to be sold.
 //
 // No transaction spans the reads: a work or child added or removed between
 // them is a torn read the product tolerates, and no caller may assume a
@@ -70,7 +70,7 @@ import {
   type ArtworkSearchQueryParse,
   type SearchQueryOverflow,
 } from "@arcula/shared";
-import { audienceOf, canSeeArtwork, canSeeCatalogue, isMember } from "./access";
+import { canSeeArtwork, canSeeCatalogue, isMember } from "./access";
 import {
   loadArtworkInCatalogue,
   loadCatalogue,
@@ -231,7 +231,6 @@ export async function readArtwork(
     artwork: serializeArtwork(
       { artwork, ...children },
       mediaNamespaceOf(catalogue),
-      audienceOf(membership),
     ),
   };
 }
@@ -379,7 +378,6 @@ async function readArtworkListInMode(
           ...(grouped.get(work.id) ?? noChildren()),
         },
         mediaNamespaceOf(catalogue),
-        audienceOf(member),
       ),
     ),
     total: works.length,

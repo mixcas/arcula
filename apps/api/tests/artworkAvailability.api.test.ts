@@ -1,5 +1,6 @@
-// A work's market state: the save routes record it, a member read carries it,
-// a visitor read does not, and it is never a gate. Whether a form or a save may
+// A work's market state: the save routes record it, every read carries it (a
+// visitor's public PDF prints the saved field set), it is never a gate, and the
+// public pages do not display it. Whether a form or a save may
 // name the field is the Catalogue's choice (the Artwork fields registry), so a
 // Collection whose Availability is on accepts all four states like any other
 // Catalogue; the API validates the value against the four-word enum alone, and
@@ -130,6 +131,11 @@ describe("a Collection's work", () => {
 
     const read = await getArtwork(collection, body.id, owner.cookies);
     expect((await json<ArtworkRead>(read)).availability).toBeNull();
+
+    // A visitor's document carries the key too; null is the absence of a
+    // market state, not a missing field.
+    const visitor = await getArtwork(collection, body.id);
+    expect((await json<ArtworkRead>(visitor)).availability).toBeNull();
   });
 
   it("refuses a state the Catalogue does not record, like any other disabled field", async () => {
@@ -277,7 +283,7 @@ describe("PATCH and the three states of a market state", () => {
 });
 
 describe("a visitor and a work's market state", () => {
-  it("sees the published work but not its member-facing market state", async () => {
+  it("sees the published work and the state its public PDF may print", async () => {
     const aid = uuid();
     const created = await createArtwork(portfolio, {
       artworkId: aid,
@@ -287,18 +293,19 @@ describe("a visitor and a work's market state", () => {
     });
     expect(created.status).toBe(201);
 
-    // No session: the work is still visible — availability is a member-facing
-    // fact, never a second gate — but the document does not carry the key.
+    // No session: the work is still visible — availability is never a second
+    // gate — and the document carries the state because a public PDF prints
+    // the saved field set. The public page itself does not display it.
     const read = await getArtwork(portfolio, aid);
     expect(read.status).toBe(200);
-    expect(await json<ArtworkRead>(read)).not.toHaveProperty("availability");
+    expect((await json<ArtworkRead>(read)).availability).toBe("sold");
 
     const list = await listArtworks(portfolio);
     expect(list.status).toBe(200);
     const rows = await listedArtworks(list);
     const row = rows.find((entry) => entry.id === aid);
     expect(row).toBeDefined();
-    expect(row).not.toHaveProperty("availability");
+    expect(row?.availability).toBe("sold");
 
     // The member read still carries it, and the row still stores it.
     const memberRead = await getArtwork(portfolio, aid, owner.cookies);

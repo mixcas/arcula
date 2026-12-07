@@ -122,8 +122,9 @@ export const artworkReadSchema = z.object({
   // The owner's choice, and the only per-work field a visitor is gated on.
   // Absent on a document written before it existed, and read as `published`.
   status: artworkStatusSchema.default("published"),
-  // A member read emits it, null included; a visitor's document does not
-  // carry the key at all, so it is optional on the read shape.
+  // Every works read emits it, null included, because a visitor's public PDF
+  // prints the saved field set. Optional on the read shape for a legacy
+  // document written before the field existed.
   availability: artworkAvailabilitySchema.nullable().optional(),
   deletedAt: wireTimestamp.nullable(),
   createdAt: wireTimestamp,

@@ -17,6 +17,7 @@ import {
   defaultPdfSettings,
   resolveArtworkFields,
   resolvePdfFields,
+  resolvePdfSettings,
   type Catalogue,
   type CataloguePdfSettingsResponse,
   type PdfSettings,
@@ -270,5 +271,34 @@ describe("a malformed stored PDF setting", () => {
     const member = await readAs(owner.cookies, cid);
     expect(member.status).toBe(200);
     expect("pdfSettings" in (await json<Catalogue>(member))).toBe(false);
+  });
+
+  it("ignores a Catalogue row that names the Selection-only position order", async () => {
+    const owner = await freshUser("PdfSettingsPosition");
+    const cid = await makeCatalogue(owner.userId, { isPublic: true });
+
+    // `position` is invalid for a Catalogue, so the whole value is malformed —
+    // and ignored wholesale rather than repaired key by key.
+    await db
+      .update(cataloguesTable)
+      .set({
+        pdfSettings: {
+          version: 1,
+          pageSize: "letter",
+          cover: false,
+          crop: "contain",
+          sort: "position",
+          fields: {},
+        } as unknown as PdfSettings,
+      })
+      .where(eq(cataloguesTable.id, cid));
+
+    const visitor = await readAs(undefined, cid);
+    expect(visitor.status).toBe(200);
+    const body = await json<Catalogue>(visitor);
+    expect("pdfSettings" in body).toBe(false);
+    expect(resolvePdfSettings("catalogue", body.pdfSettings)).toEqual(
+      defaultPdfSettings("catalogue"),
+    );
   });
 });
