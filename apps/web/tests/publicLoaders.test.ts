@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  artworkLoader,
   catalogueLoader,
   loadCatalogue,
   publicStatusOf,
@@ -137,5 +138,164 @@ describe("catalogueLoader", () => {
 
     expect(result.init?.status).toBe(403);
     expect(result.data).toEqual({ status: "private" });
+  });
+});
+
+describe("artworkLoader", () => {
+  const artworkPath = `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}/artworks/${PUBLIC_ARTWORK_ID}`;
+
+  it("answers an empty address as invalid without touching the transport", async () => {
+    const { transport, calls } = recordingTransport(() => {
+      throw new Error("an empty address must not read");
+    });
+
+    const emptyArtwork = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/"),
+      params: {
+        catalogueId: `flores-solares-${PUBLIC_CATALOGUE_ID}`,
+        artworkId: "",
+      },
+      context: { transport },
+    });
+    const emptyCatalogue = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue//artwork/x"),
+      params: { catalogueId: "", artworkId: `bodeg-n-${PUBLIC_ARTWORK_ID}` },
+      context: { transport },
+    });
+
+    expect(emptyArtwork.init?.status).toBe(404);
+    expect(emptyArtwork.data).toEqual({ status: "invalid" });
+    expect(emptyCatalogue.init?.status).toBe(404);
+    expect(emptyCatalogue.data).toEqual({ status: "invalid" });
+    expect(calls).toEqual([]);
+  });
+
+  it("reads the Catalogue first and then the work, ready in a 200", async () => {
+    const { transport, calls } = recordingTransport((path) => {
+      if (path === `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`) {
+        return jsonResponse(catalogueWire());
+      }
+      if (path === artworkPath) {
+        return jsonResponse(artworkWire());
+      }
+      throw new Error(`unexpected read: ${path}`);
+    });
+
+    const result = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/y"),
+      params: {
+        catalogueId: `flores-solares-${PUBLIC_CATALOGUE_ID}`,
+        artworkId: `bodeg-n-${PUBLIC_ARTWORK_ID}`,
+      },
+      context: { transport },
+    });
+
+    expect(result.init?.status).toBe(200);
+    expect(result.data).toMatchObject({
+      status: "ready",
+      value: {
+        catalogue: { name: "Flores Solares" },
+        artwork: { title: "Bodegón" },
+      },
+    });
+    expect(calls.map((call) => call.path)).toEqual([
+      `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`,
+      artworkPath,
+    ]);
+  });
+
+  it("projects the five visitor-private fields before the state is ready", async () => {
+    const markers = {
+      notes: "MARKER-NOTES",
+      provenance: "MARKER-PROVENANCE",
+      condition: "MARKER-CONDITION",
+      acquisitionPrice: "MARKER-ACQUISITION-PRICE",
+      currentValue: "MARKER-CURRENT-VALUE",
+    };
+    const { transport } = recordingTransport((path) => {
+      if (path === `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`) {
+        return jsonResponse(catalogueWire());
+      }
+      return jsonResponse(artworkWire(markers));
+    });
+
+    const result = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/y"),
+      params: {
+        catalogueId: PUBLIC_CATALOGUE_ID,
+        artworkId: PUBLIC_ARTWORK_ID,
+      },
+      context: { transport },
+    });
+
+    expect(JSON.stringify(result.data)).not.toContain("MARKER-");
+  });
+
+  it("answers a missing work with 404 and a private Catalogue with 403", async () => {
+    const missing = recordingTransport((path) => {
+      if (path === `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`) {
+        return jsonResponse(catalogueWire());
+      }
+      return apiErrorResponse(404, "not-found", "The artwork does not exist.");
+    });
+    const privateCatalogue = recordingTransport((path) => {
+      if (path === `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`) {
+        return apiErrorResponse(403, "forbidden", "Missing permissions.");
+      }
+      throw new Error(`a private Catalogue must not read ${path}`);
+    });
+
+    const missingResult = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/y"),
+      params: {
+        catalogueId: PUBLIC_CATALOGUE_ID,
+        artworkId: PUBLIC_ARTWORK_ID,
+      },
+      context: { transport: missing.transport },
+    });
+    const privateResult = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/y"),
+      params: {
+        catalogueId: PUBLIC_CATALOGUE_ID,
+        artworkId: PUBLIC_ARTWORK_ID,
+      },
+      context: { transport: privateCatalogue.transport },
+    });
+
+    expect(missingResult.init?.status).toBe(404);
+    expect(missingResult.data).toEqual({ status: "notFound" });
+    expect(privateResult.init?.status).toBe(403);
+    expect(privateResult.data).toEqual({ status: "private" });
+    expect(privateCatalogue.calls.map((call) => call.path)).toEqual([
+      `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`,
+    ]);
+  });
+
+  it("names the Catalogue on a locked read and answers 403", async () => {
+    const { transport } = recordingTransport(() =>
+      apiErrorResponse(
+        403,
+        "password-required",
+        "This catalogue is protected",
+        {
+          catalogueName: "Flores Solares",
+        },
+      ),
+    );
+
+    const result = await artworkLoader({
+      request: new Request("https://arcula.test/catalogue/x/artwork/y"),
+      params: {
+        catalogueId: PUBLIC_CATALOGUE_ID,
+        artworkId: PUBLIC_ARTWORK_ID,
+      },
+      context: { transport },
+    });
+
+    expect(result.init?.status).toBe(403);
+    expect(result.data).toEqual({
+      status: "locked",
+      catalogueName: "Flores Solares",
+    });
   });
 });

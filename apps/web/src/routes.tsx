@@ -23,7 +23,7 @@ import PublicCataloguePage from "./components/catalogue/PublicCataloguePage";
 import PublicArtworkPage from "./components/catalogue/PublicArtworkPage";
 import PublicSelectionPage from "./components/catalogue/PublicSelectionPage";
 import PublicSelectionArtworkPage from "./components/catalogue/PublicSelectionArtworkPage";
-import { catalogueLoader } from "./public/publicLoaders";
+import { artworkLoader, catalogueLoader } from "./public/publicLoaders";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
@@ -239,6 +239,7 @@ export const routes: RouteObject[] = [
       },
       {
         path: "/catalogue/:catalogueId/artwork/:artworkId",
+        loader: artworkLoader,
         element: <PublicArtworkPage />,
       },
       // A Selection's own address: public chrome, no ProtectedRoute. The page

@@ -33,6 +33,7 @@ import {
 } from "./publicState";
 
 export type CatalogueLoaderData = SettledPublicState<PublicCatalogueData>;
+export type ArtworkLoaderData = SettledPublicState<PublicArtworkData>;
 
 /**
  * The status a settled public state answers.
@@ -141,12 +142,15 @@ export const catalogueLoader = async ({
 /**
  * Read one published artwork together with its published catalogue.
  *
- * Kept here for the artwork route (#464) and used by the browser hook until
- * that page moves to a loader. The 404s on the artwork read are the contract:
- * for a visitor a private work, a deleted work and an absent work all answer
- * "not here", and the service folds that to `null`.
+ * The Catalogue is read first because it is the gate: a private or locked
+ * Catalogue is refused before the work is requested, so its name and the work
+ * behind it never reach the client. The work is projected before the state is
+ * built, and therefore before it enters the document or the browser. The 404s
+ * on the artwork read are the contract: for a visitor a private work, a deleted
+ * work and an absent work all answer "not here", and the service folds that to
+ * `null`.
  */
-export const loadArtwork = async (
+const loadArtwork = async (
   transport: ApiTransport,
   catalogueId: string,
   artworkId: string,
@@ -175,4 +179,25 @@ export const loadArtwork = async (
   } catch (error) {
     return publicFailure(error);
   }
+};
+
+/**
+ * The Artwork route's loader.
+ *
+ * Both segments carry `{slug}-{id}`, and each is parsed independently: the API
+ * only ever knows the two ids. An empty address is `invalid`/`404` rather than
+ * a read for an impossible document.
+ */
+export const artworkLoader = async ({
+  params,
+  context,
+}: LoaderFunctionArgs) => {
+  const catalogueId = parseId(params.catalogueId ?? "");
+  const artworkId = parseId(params.artworkId ?? "");
+  if (catalogueId === "" || artworkId === "") {
+    return respond({ status: "invalid" });
+  }
+  return respond(
+    await loadArtwork(transportOf(context), catalogueId, artworkId),
+  );
 };
