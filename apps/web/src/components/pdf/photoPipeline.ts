@@ -150,7 +150,14 @@ export class MediaRefusal extends Error {
 /** One photo's converted JPEG and the pixel box it was fitted into. */
 export interface ConvertedPhoto {
   blob: Blob;
+  /**
+   * The size the photo prints at. It is always fitted to the print box, even
+   * when the blob is encoded at a smaller preview rung, so the document's
+   * placement and geometry never move between the builder and the final file.
+   */
   pixels: PixelSize;
+  /** The blob's own pixel size when a preview rung encoded it smaller. */
+  raster?: PixelSize;
 }
 
 /** The browser as one conversion uses it. */
@@ -274,11 +281,21 @@ const browserPhotoEnv: PhotoConversionEnv = {
  * a dropped connection, a decode failure, an encoder failure — is just a failed
  * photo, and a failed photo is a placeholder. The bitmap is released as soon as
  * the JPEG exists, on every path.
+ *
+ * `options.box` is the preview rung: the blob is fitted to that smaller box,
+ * but `pixels` still answers the print size, so the document's geometry is the
+ * final's while the raster is cheaper. The default box is the print box.
  */
+export interface PhotoConversionOptions {
+  /** The raster box to encode into; defaults to the print box. */
+  box?: PixelSize;
+}
+
 export async function convertPhoto(
   photo: ArtworkPhoto,
   signal?: AbortSignal,
   env: PhotoConversionEnv = browserPhotoEnv,
+  options: PhotoConversionOptions = {},
 ): Promise<ConvertedPhoto> {
   const source = scheduledPhotoSource(photo);
   if (!source) {
@@ -300,28 +317,35 @@ export async function convertPhoto(
 
   // The print box is the hard upper bound; a smaller source keeps its own
   // pixels rather than being blown up to fill it. When the wire records the
-  // source's size the box is computed before the decode and handed to it, so
-  // the bitmap is never allocated at the source's size; a record that does not
-  // (a photo written before dimensions were kept) decodes at its own size and
-  // the fit happens after, which is the same picture at a larger peak.
-  const known =
-    source.pixels.width > 0 && source.pixels.height > 0
-      ? fitInsideBox(source.pixels, PRINT_BOX_PX)
-      : null;
+  // source's size both boxes are computed before the decode and the raster one
+  // is handed to it, so the bitmap is never allocated at the source's size; a
+  // record that does not (a photo written before dimensions were kept) decodes
+  // at its own size and the fit happens after, which is the same picture at a
+  // larger peak.
+  const rasterBox = options.box ?? PRINT_BOX_PX;
+  const known = source.pixels.width > 0 && source.pixels.height > 0;
+  const knownPrint = known ? fitInsideBox(source.pixels, PRINT_BOX_PX) : null;
+  const knownRaster = known ? fitInsideBox(source.pixels, rasterBox) : null;
 
-  const bitmap = await env.decode(await response.blob(), known ?? undefined);
+  const bitmap = await env.decode(
+    await response.blob(),
+    knownRaster ?? undefined,
+  );
   try {
     const pixels =
-      known ??
+      knownPrint ??
       fitInsideBox(
         { width: bitmap.width, height: bitmap.height },
         PRINT_BOX_PX,
       );
-    const surface = env.surface(pixels.width, pixels.height);
+    const raster =
+      knownRaster ??
+      fitInsideBox({ width: bitmap.width, height: bitmap.height }, rasterBox);
+    const surface = env.surface(raster.width, raster.height);
     surface.fill(WHITE);
     surface.draw(bitmap);
     const blob = await surface.encode(JPEG_TYPE, JPEG_QUALITY);
-    return { blob, pixels };
+    return { blob, pixels, raster };
   } finally {
     bitmap.close();
   }
@@ -337,6 +361,8 @@ export interface PreparePhotosOptions {
    * export.
    */
   recheckAccess?: () => Promise<AccessOutcome>;
+  /** The raster box the default converter encodes at; defaults to the print box. */
+  box?: PixelSize;
   /** The conversion itself. Defaults to the browser pipeline. */
   convert?: PhotoConverter;
   /**
@@ -365,7 +391,14 @@ export async function preparePhotos(
   photos: ArtworkPhoto[],
   options: PreparePhotosOptions = {},
 ): Promise<PhotoResults> {
-  const { signal, recheckAccess, convert = convertPhoto, onProgress } = options;
+  const {
+    signal,
+    recheckAccess,
+    box,
+    convert = (photo, photoSignal) =>
+      convertPhoto(photo, photoSignal, undefined, { box }),
+    onProgress,
+  } = options;
 
   const results: PhotoResults = new Map();
   let next = 0;

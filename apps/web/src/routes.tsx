@@ -32,6 +32,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
 import {
+  CataloguePdfBuilderRoute,
   CataloguePdfRoute,
   PdfImportRoute,
   SelectionPdfRoute,
@@ -155,6 +156,17 @@ export const routes: RouteObject[] = [
             <ManageLayout>
               <ArtworkAddPage />
             </ManageLayout>
+          </ProtectedRoute>
+        ),
+      },
+      // The Catalogue's PDF builder. A manage page, so it stays behind
+      // ProtectedRoute; the route component owns the lazy boundary and the
+      // manage shell, exactly as the public viewers do.
+      {
+        path: "/manage/catalogue/:catalogueId/pdf",
+        element: (
+          <ProtectedRoute>
+            <CataloguePdfBuilderRoute />
           </ProtectedRoute>
         ),
       },

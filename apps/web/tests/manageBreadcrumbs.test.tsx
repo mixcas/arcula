@@ -131,6 +131,7 @@ describe("ManageBreadcrumbs", () => {
 
   it.each([
     ["/manage/catalogue/my-collection-abc123/deleted", "Deleted artworks"],
+    ["/manage/catalogue/my-collection-abc123/pdf", "PDF"],
     ["/manage/catalogue/my-collection-abc123/artwork/add", "Add artwork"],
     ["/manage/catalogue/my-collection-abc123/artwork/sunrise-7", "Sunrise"],
     ["/manage/catalogue/my-collection-abc123/settings/public", "Settings"],

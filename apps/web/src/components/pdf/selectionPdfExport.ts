@@ -69,6 +69,7 @@ export async function exportSelection(
   return exportWorkList(
     {
       title: resolved.title,
+      cover: resolved.cover,
       fields: resolved.fields,
       pages: resolved.pages,
       texts: resolved.texts,

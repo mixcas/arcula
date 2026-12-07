@@ -21,6 +21,7 @@ import {
 import type { Artwork } from "@arcula/shared";
 
 import type { CataloguePdfPage } from "./cataloguePdfPlan";
+import type { PdfCover } from "./pdfDocumentResolver";
 import {
   IMAGE_UNAVAILABLE,
   PHOTO_PRINT_BOX,
@@ -359,6 +360,52 @@ const EmptyPage: React.FC<{
 );
 
 /**
+ * The cover page: the entity's name and description, before the plan.
+ *
+ * It prints the name even when there is no description — the setting means
+ * what it says, and a cover with only its name is still the document
+ * introducing itself. Page size and crop are #476's; today it is Letter
+ * portrait like every other page.
+ */
+const CoverPage: React.FC<{
+  cover: PdfCover;
+  fontFamily: PdfFontFamily;
+}> = ({ cover, fontFamily }) => (
+  <Page size="LETTER" wrap={false} style={[styles.page, { fontFamily }]}>
+    <View
+      style={{
+        position: "absolute",
+        left: MARGIN,
+        top: 216,
+        width: CONTENT_WIDTH,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 36,
+          lineHeight: 1.2,
+          fontWeight: 700,
+          paddingRight: TITLE_SLACK,
+        }}
+      >
+        {cover.name}
+      </Text>
+      {cover.description ? (
+        <Text
+          style={{
+            marginTop: 24,
+            fontSize: BODY,
+            lineHeight: LINE / BODY,
+          }}
+        >
+          {cover.description}
+        </Text>
+      ) : null}
+    </View>
+  </Page>
+);
+
+/**
  * The converted photos by photo id. A photo with no entry — because it failed,
  * because it had no object, or because access stopped the run — prints the
  * placeholder.
@@ -372,6 +419,8 @@ type PdfPhotoSources = ReadonlyMap<string, ConvertedPhoto>;
 export interface CataloguePdfProps {
   /** The name the document and every page header print. */
   title: string;
+  /** The cover page, or null when the saved settings switched it off. */
+  cover?: PdfCover | null;
   pages: CataloguePdfPage[];
   /** The metadata the source Catalogue records, in the design's two columns. */
   fields: PrintedArtworkFields;
@@ -390,6 +439,7 @@ export interface CataloguePdfProps {
  */
 export const CataloguePdf: React.FC<CataloguePdfProps> = ({
   title,
+  cover,
   pages,
   fields,
   fallbackFamilies,
@@ -399,6 +449,7 @@ export const CataloguePdf: React.FC<CataloguePdfProps> = ({
 
   return (
     <Document title={title} creator="Arcula" producer="Arcula">
+      {cover ? <CoverPage cover={cover} fontFamily={fontFamily} /> : null}
       {pages.map((page, index) => {
         if (page.kind === "empty") {
           return (

@@ -60,7 +60,7 @@ export interface ExportOptions {
 /** The facts the one document component needs, resolved by either adapter. */
 type WorkListPdfDocument = Pick<
   ResolvedPdfDocument,
-  "title" | "fields" | "pages" | "texts"
+  "title" | "cover" | "fields" | "pages" | "texts"
 > & {
   /**
    * Asked after a refused photo. Resolves `continue` when the object is truly
@@ -81,7 +81,7 @@ export async function exportWorkList(
   document: WorkListPdfDocument,
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
-  const { title, fields, pages, texts, recheckAccess } = document;
+  const { title, cover, fields, pages, texts, recheckAccess } = document;
 
   const photoSources = await preparePhotos(scheduledPhotos(pages), {
     signal: options.signal,
@@ -102,6 +102,7 @@ export async function exportWorkList(
 
   const element = createElement(CataloguePdf, {
     title,
+    cover,
     pages,
     fields,
     fallbackFamilies,
@@ -129,6 +130,7 @@ export async function exportCatalogue(
   const resolved = resolvePdfDocument({
     kind: "catalogue",
     title: catalogue.name,
+    description: catalogue.description,
     works: artworks,
     sourceEnabled: resolveArtworkFields(catalogue.kind, catalogue.artworkFields)
       .enabled,
@@ -138,6 +140,7 @@ export async function exportCatalogue(
   return exportWorkList(
     {
       title: resolved.title,
+      cover: resolved.cover,
       fields: resolved.fields,
       pages: resolved.pages,
       texts: resolved.texts,

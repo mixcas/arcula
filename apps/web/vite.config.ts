@@ -79,7 +79,7 @@ const ssrDev = (origin: string, apiTarget: string): Plugin => ({
 const stubPdfPages = (): Plugin => {
   const stub = path.resolve(import.meta.dirname, "src/server/pdfStub.tsx");
   const pageImport =
-    /^\.\/(?:components\/pdf\/(?:CataloguePdfPage|SelectionPdfPage)|components\/manage\/import\/pdf\/PdfImportPage)$/;
+    /^\.\/(?:components\/pdf\/(?:CataloguePdfPage|SelectionPdfPage|builder\/CataloguePdfBuilderPage)|components\/manage\/import\/pdf\/PdfImportPage)$/;
 
   return {
     name: "arcula:ssr-pdf-stub",

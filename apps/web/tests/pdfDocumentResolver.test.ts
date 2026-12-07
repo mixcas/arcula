@@ -183,6 +183,57 @@ describe("the page plan", () => {
   });
 });
 
+describe("the cover", () => {
+  it("puts the entity's name and description before the planned pages", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      description: "Works from the garden, 1988–1992.",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+
+    expect(resolved.settings.cover).toBe(true);
+    expect(resolved.cover).toEqual({
+      name: "Flores Solares",
+      description: "Works from the garden, 1988–1992.",
+    });
+    // The cover is a page the document adds, not a page the plan rearranges.
+    expect(resolved.pages).toEqual(buildCataloguePdfPlan([artwork("one")]));
+    // Its description is drawn, so the fallback font has to cover it.
+    expect(resolved.texts).toEqual(
+      expect.arrayContaining(["Works from the garden, 1988–1992."]),
+    );
+  });
+
+  it("keeps the cover page when the description is empty", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [],
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+
+    expect(resolved.cover).toEqual({ name: "Flores Solares" });
+  });
+
+  it("leaves the cover out when the settings switch it off", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      description: "Works from the garden.",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+      settings: settings({ cover: false }),
+    });
+
+    expect(resolved.cover).toBeNull();
+    expect(resolved.texts).not.toContain("Works from the garden.");
+  });
+});
+
 describe("the field ceiling", () => {
   it("cannot print a field the source Catalogue disables, even when stored true", () => {
     const source = everyFieldOn();

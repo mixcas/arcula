@@ -36,6 +36,8 @@ export interface PdfDocumentFacts {
   kind: PdfDocumentKind;
   /** The document's own name: the Catalogue's or the Selection's. */
   title: string;
+  /** The entity's description, printed by the cover when it is on. */
+  description?: string;
   works: Artwork[];
   /** What the source Catalogue records, already resolved from its Kind. */
   sourceEnabled: ArtworkFieldStates;
@@ -43,15 +45,23 @@ export interface PdfDocumentFacts {
   settings: PdfSettings | null;
 }
 
+/** The cover page's facts: the entity's name and its description, if any. */
+export interface PdfCover {
+  name: string;
+  description?: string;
+}
+
 /**
  * What the renderer needs, plus the settings the later layout slices consume.
  *
  * `enabledFields` is the whole registry resolved; `fields` is the subset the
- * current document draws, split into its two columns.
+ * current document draws, split into its two columns. `cover` is the page the
+ * document prints before the plan, or null when the setting is off.
  */
 export interface ResolvedPdfDocument {
   title: string;
   settings: PdfSettings;
+  cover: PdfCover | null;
   enabledFields: ArtworkFieldStates;
   fields: PrintedArtworkFields;
   pages: CataloguePdfPage[];
@@ -76,13 +86,24 @@ export function resolvePdfDocument(
     facts.kind === "catalogue"
       ? buildCataloguePdfPlan(facts.works)
       : buildSelectionPdfPlan(facts.works);
+  // The cover is name and description only, and it exists whether or not the
+  // description does: the setting means what it says.
+  const cover: PdfCover | null = settings.cover
+    ? {
+        name: facts.title,
+        ...(facts.description?.trim()
+          ? { description: facts.description.trim() }
+          : {}),
+      }
+    : null;
 
   return {
     title: facts.title,
     settings,
+    cover,
     enabledFields,
     fields,
     pages,
-    texts: pdfTexts(facts.title, pages, fields),
+    texts: pdfTexts(facts.title, pages, fields, cover?.description),
   };
 }
