@@ -115,7 +115,7 @@ const compareByDate =
   };
 
 /** The one comparator each Catalogue order maps to. */
-const comparatorFor = (
+export const comparatorFor = (
   sort: PdfCatalogueSort,
 ): ((a: Artwork, b: Artwork) => number) => {
   switch (sort) {

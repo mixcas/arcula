@@ -29,10 +29,10 @@ import { recheckSelectionAccess } from "./selectionPdfAccess";
  * The public Selection read plus the one field the PDF needs.
  *
  * The settings travel with the Selection, not its source Catalogue, because a
- * Selection PDF is independent of the Catalogue PDF's choices. #473 owns
- * adding `pdfSettings` to the public read schema and serializer; this
- * structural extension lets the export read it as soon as the wire carries it
- * without this slice changing a public read.
+ * Selection PDF is independent of the Catalogue PDF's choices. The public read
+ * carries them once the member saves; this structural extension keeps the
+ * export's own contract explicit and lets it read the field as an optional
+ * value, exactly as it resolves a never-configured Selection.
  */
 export type SelectionPdfRead = SelectionPublicRead & {
   selection: SelectionPublicRead["selection"] & {
@@ -58,6 +58,7 @@ export async function exportSelection(
   const resolved = resolvePdfDocument({
     kind: "selection",
     title: selection.name,
+    description: selection.description,
     works,
     sourceEnabled: resolveArtworkFields(
       selectionRead.kind,

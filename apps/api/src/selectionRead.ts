@@ -24,6 +24,7 @@ import {
 } from "@arcula/db";
 import {
   artworkFieldDeviationsSchema,
+  validatePdfSettings,
   type ArtworkRead,
   type SelectionPageRow,
   type SelectionPublicRead,
@@ -60,6 +61,15 @@ export function readSelection(row: SelectionRow): SelectionRead {
     isPasswordProtected: row.passwordHash !== null,
   };
   if (row.description !== null) out.description = row.description;
+  // The stored PDF configuration, validated on the way out. A malformed row is
+  // omitted — an absent key resolves to the shipped defaults — rather than
+  // throwing: a bad column must never take down a read.
+  if (row.pdfSettings !== null) {
+    const parsed = validatePdfSettings(row.pdfSettings, "selection");
+    if (parsed.ok && parsed.settings !== null) {
+      out.pdfSettings = parsed.settings;
+    }
+  }
   return out;
 }
 
@@ -93,6 +103,15 @@ export function readPublicSelection(
   };
   if (selection.description !== null) {
     document.description = selection.description;
+  }
+  // The public viewer applies the saved settings, so the link prints the
+  // member's configuration. A malformed row is omitted (defaults) rather than
+  // failing a public page.
+  if (selection.pdfSettings !== null) {
+    const parsed = validatePdfSettings(selection.pdfSettings, "selection");
+    if (parsed.ok && parsed.settings !== null) {
+      document.pdfSettings = parsed.settings;
+    }
   }
   const out: SelectionPublicRead = {
     selection: document,

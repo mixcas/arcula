@@ -251,6 +251,36 @@ describe("the page plan", () => {
 
     expect(renderedArtworkIds(resolved.pages)).toEqual(["zulu", "draft"]);
   });
+
+  it("prints a Selection in its saved sort without changing the stored order", () => {
+    const works = [
+      artwork("zulu", {
+        artistName: "Zoe",
+        title: "Zulu",
+        dateOfCreation: "1889",
+      }),
+      artwork("alpha", {
+        artistName: "Ana",
+        title: "Alpha",
+        dateOfCreation: "1992",
+      }),
+    ];
+
+    const resolved = resolvePdfDocument({
+      kind: "selection",
+      title: "Winter shortlist",
+      works,
+      sourceEnabled: everyFieldOn(),
+      settings: {
+        ...resolvePdfSettings("selection", null),
+        sort: "date-desc",
+      },
+    });
+
+    expect(resolved.settings.sort).toBe("date-desc");
+    expect(renderedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
+    expect(works.map((work) => work.id)).toEqual(["zulu", "alpha"]);
+  });
 });
 
 describe("the cover", () => {

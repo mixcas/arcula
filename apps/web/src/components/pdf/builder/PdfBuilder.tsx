@@ -8,6 +8,7 @@ import type {
   PdfSettings,
   Timestamp,
 } from "@arcula/shared";
+import { PDF_SELECTION_SORTS } from "@arcula/shared";
 
 import { PREVIEW_BOX_PX } from "../cataloguePdfPreflight";
 import {
@@ -190,9 +191,14 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
         sourceEnabled={sourceEnabled}
         isPublic={isPublic}
       />
-      {kind === "catalogue" ? (
-        <SortOption settings={draft} onChange={updateDraft} />
-      ) : null}
+      <SortOption
+        settings={draft}
+        onChange={updateDraft}
+        sorts={kind === "selection" ? PDF_SELECTION_SORTS : undefined}
+        labels={
+          kind === "selection" ? { position: "Curator's order" } : undefined
+        }
+      />
     </PdfBuilderPanel>
   );
   const viewer = (
