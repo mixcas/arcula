@@ -137,7 +137,13 @@ const NavProbe: React.FC = () => {
 
 const renderPage = (initialEntry: string = CANONICAL_PATH) =>
   render(
-    <MantineProvider>
+    // Mantine's test environment renders portaled popovers (the actions menu)
+    // inline and without their open transition. jsdom has no layout, so
+    // floating-ui's measurements can otherwise mark the open menu's reference
+    // "detached" and set the dropdown to `display: none` — a state the browser
+    // never reaches, and one the accessibility tree rightly ignores, so
+    // `getByRole` would never find the item however long it waited.
+    <MantineProvider env="test">
       <MemoryRouter initialEntries={[initialEntry]}>
         <LocationProbe />
         <NavProbe />
@@ -241,9 +247,9 @@ describe("a catalogue's nav bar", () => {
     await user.click(
       screen.getByRole("button", { name: /catalogue actions/i }),
     );
-    // Mantine renders the menu into a portal. Under a loaded suite the first
-    // frame can land before the item exists, so wait for it (with room for a
-    // slow frame) instead of racing the default one-second lookup.
+    // The provider's test environment removes the menu's open transition, so
+    // the item is up once the click settles; the wait only gives a starved
+    // worker room to flush it.
     const item = await screen.findByRole(
       "menuitem",
       { name },
