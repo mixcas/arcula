@@ -110,18 +110,22 @@ const pdfFieldSettingsSchema = z
  * One stored shape per kind, because the sort vocabulary is not the same.
  * `.strict()` makes an unknown key a refusal rather than a silently dropped
  * write, and `.default()` turns an absent key into the shipped default.
+ *
+ * The defaults are read from `defaultPdfSettings(kind)`, so the fact lives
+ * once: a changed default reaches the validator and the resolver together.
  */
 function pdfSettingsSchema(kind: PdfDocumentKind) {
+  const defaults = defaultPdfSettings(kind);
   return z
     .object({
-      version: z.literal(PDF_SETTINGS_VERSION).default(PDF_SETTINGS_VERSION),
-      pageSize: z.enum(PDF_PAGE_SIZES).default("letter"),
-      cover: z.boolean().default(true),
-      crop: z.enum(PDF_CROPS).default("contain"),
+      version: z.literal(PDF_SETTINGS_VERSION).default(defaults.version),
+      pageSize: z.enum(PDF_PAGE_SIZES).default(defaults.pageSize),
+      cover: z.boolean().default(defaults.cover),
+      crop: z.enum(PDF_CROPS).default(defaults.crop),
       sort: z
         .enum(kind === "catalogue" ? PDF_CATALOGUE_SORTS : PDF_SELECTION_SORTS)
-        .default(defaultSortFor(kind)),
-      fields: pdfFieldSettingsSchema.default({}),
+        .default(defaults.sort),
+      fields: pdfFieldSettingsSchema.default(defaults.fields),
     })
     .strict();
 }
@@ -187,29 +191,25 @@ export function pdfSettingsValueSchema(
 }
 
 /**
- * The full settings an entity prints with, whatever its column holds.
+ * The full settings an entity prints with, from a value the validator accepted.
  *
- * Absent keys follow the defaults even when the stored value predates a key,
- * and a Catalogue can never be handed the Selection-only `position` order —
- * a hand-edited row falls back to the Catalogue default rather than printing
- * an order the entity cannot express.
+ * The resolver fills absent keys from the defaults; it does not sanitise a
+ * stored value. `validatePdfSettings` is the gate that decides validity, and a
+ * malformed row is ignored wholesale rather than repaired here — so a Catalogue
+ * never reaches this function carrying the Selection-only `position` order.
  */
 export function resolvePdfSettings(
   kind: PdfDocumentKind,
   stored: PdfSettings | null | undefined,
 ): PdfSettings {
   const fallback = defaultPdfSettings(kind);
-  const sort =
-    kind === "catalogue" && stored?.sort === "position"
-      ? fallback.sort
-      : (stored?.sort ?? fallback.sort);
 
   return {
     version: stored?.version ?? fallback.version,
     pageSize: stored?.pageSize ?? fallback.pageSize,
     cover: stored?.cover ?? fallback.cover,
     crop: stored?.crop ?? fallback.crop,
-    sort,
+    sort: stored?.sort ?? fallback.sort,
     fields: { ...stored?.fields },
   };
 }
