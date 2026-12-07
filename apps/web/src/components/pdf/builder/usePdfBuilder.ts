@@ -4,6 +4,7 @@ import { useBlocker } from "react-router-dom";
 import {
   ARTWORK_FIELD_KEYS,
   defaultPdfSettings,
+  isPdfMoneyField,
   resolvePdfSettings,
   type PdfDocumentKind,
   type PdfSettings,
@@ -31,7 +32,10 @@ export interface UsePdfBuilderOptions {
  *
  * The draft is always a full `PdfSettings` (resolved from the saved value), so
  * comparing the empty field map, then the sparse choices, is enough; key order
- * is never part of the answer.
+ * is never part of the answer. A field's sparse entry is compared by the state
+ * it resolves to — an absent non-money field is on, an absent money field is
+ * off — so ticking a saved hide back on is a real change rather than two
+ * absences that merely look alike.
  */
 export function samePdfSettings(a: PdfSettings, b: PdfSettings): boolean {
   if (
@@ -44,7 +48,9 @@ export function samePdfSettings(a: PdfSettings, b: PdfSettings): boolean {
     return false;
   }
   return ARTWORK_FIELD_KEYS.every(
-    (field) => (a.fields[field] ?? false) === (b.fields[field] ?? false),
+    (field) =>
+      (a.fields[field] ?? !isPdfMoneyField(field)) ===
+      (b.fields[field] ?? !isPdfMoneyField(field)),
   );
 }
 

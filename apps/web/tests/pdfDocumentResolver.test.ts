@@ -430,6 +430,38 @@ describe("a Selection's independence from its Catalogue's PDF", () => {
     expect(selectionPdf.fields.rows).not.toContain("serie");
     expect(selectionPdf.fields.rows).toContain("medium");
   });
+
+  it("prints different field sets from the same source for each document", () => {
+    const source = everyFieldOn();
+    // The same source records every field; each document chose its own set.
+    const cataloguePdf = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [filledWork()],
+      sourceEnabled: source,
+      settings: settings({ fields: { notes: false, acquisitionPrice: true } }),
+    });
+    const selectionPdf = resolvePdfDocument({
+      kind: "selection",
+      title: "Flores Solares",
+      works: [filledWork()],
+      sourceEnabled: source,
+      settings: {
+        ...resolvePdfSettings("selection", null),
+        fields: { medium: false, currentValue: true },
+      },
+    });
+
+    expect(cataloguePdf.fields.rows).toEqual(
+      expect.arrayContaining(["medium", "acquisitionPrice"]),
+    );
+    expect(cataloguePdf.fields.rows).not.toContain("notes");
+    expect(selectionPdf.fields.rows).toEqual(
+      expect.arrayContaining(["notes", "currentValue"]),
+    );
+    expect(selectionPdf.fields.rows).not.toContain("medium");
+    expect(cataloguePdf.fields.rows).not.toEqual(selectionPdf.fields.rows);
+  });
 });
 
 /** Every field with a printed value, on one photo work. */

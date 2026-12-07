@@ -334,6 +334,198 @@ describe("the builder's draft", () => {
   });
 });
 
+describe("the field options", () => {
+  const fieldCheckbox = (name: string) =>
+    screen.getByRole("checkbox", { name });
+  const queryField = (name: string) => screen.queryByRole("checkbox", { name });
+
+  /** A Collection declaring exactly the fields this suite needs. */
+  const declaredCatalogue = {
+    ...catalogue,
+    artworkFields: {
+      serie: true,
+      medium: false,
+      condition: true,
+      currentValue: true,
+    },
+  } as Catalogue;
+
+  it("lists exactly the fields the source Catalogue records", async () => {
+    getCatalogue.mockResolvedValue(declaredCatalogue);
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+
+    for (const label of [
+      "Title",
+      "Artist name",
+      "Serie",
+      "Date of creation",
+      "Dimensions",
+      "Acquisition date",
+      "Acquisition price",
+      "Place of origin",
+      "Provenance",
+      "Notes",
+      "Condition",
+      "Current price",
+    ]) {
+      expect(fieldCheckbox(label)).toBeInTheDocument();
+    }
+    for (const label of ["Medium", "Editions", "Availability"]) {
+      expect(queryField(label)).toBeNull();
+    }
+    expect(screen.getAllByRole("checkbox")).toHaveLength(12);
+  });
+
+  it("locks Title and Artist name on", async () => {
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+
+    expect(fieldCheckbox("Title")).toBeChecked();
+    expect(fieldCheckbox("Title")).toBeDisabled();
+    expect(fieldCheckbox("Artist name")).toBeChecked();
+    expect(fieldCheckbox("Artist name")).toBeDisabled();
+  });
+
+  it("keeps money off until enabled, then warns that the public PDF carries it", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+
+    expect(fieldCheckbox("Acquisition price")).not.toBeChecked();
+    expect(screen.queryByTestId("pdf-price-warning")).toBeNull();
+
+    await user.click(fieldCheckbox("Acquisition price"));
+
+    expect(fieldCheckbox("Acquisition price")).toBeChecked();
+    expect(await screen.findByTestId("pdf-price-warning")).toBeInTheDocument();
+
+    await user.click(fieldCheckbox("Acquisition price"));
+    expect(screen.queryByTestId("pdf-price-warning")).toBeNull();
+  });
+
+  it("warns for Current price as well as Acquisition price", async () => {
+    getCatalogue.mockResolvedValue(declaredCatalogue);
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(fieldCheckbox("Current price"));
+
+    expect(fieldCheckbox("Current price")).toBeChecked();
+    expect(await screen.findByTestId("pdf-price-warning")).toBeInTheDocument();
+  });
+
+  it("stays quiet about prices on a private entity", async () => {
+    getCatalogue.mockResolvedValue({ ...catalogue, isPublic: false });
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(fieldCheckbox("Acquisition price"));
+
+    expect(fieldCheckbox("Acquisition price")).toBeChecked();
+    expect(screen.queryByTestId("pdf-price-warning")).toBeNull();
+  });
+
+  it("previews an unticked field and saves the sparse hide", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(fieldCheckbox("Notes")).toBeChecked();
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute(
+        "data-fields",
+        expect.stringContaining("notes"),
+      ),
+    );
+
+    await user.click(fieldCheckbox("Notes"));
+
+    expect(fieldCheckbox("Notes")).not.toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(preview()).not.toHaveAttribute(
+        "data-fields",
+        expect.stringContaining("notes"),
+      ),
+    );
+
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      fields: { notes: false },
+    });
+  });
+
+  it("removes an explicit hide when the field is ticked back on", async () => {
+    getCatalogue.mockResolvedValue({
+      ...catalogue,
+      pdfSettings: {
+        ...defaultPdfSettings("catalogue"),
+        cover: false,
+        fields: { notes: false },
+      },
+    });
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(fieldCheckbox("Notes")).not.toBeChecked();
+    expect(saveButton()).toBeDisabled();
+
+    await user.click(fieldCheckbox("Notes"));
+
+    expect(fieldCheckbox("Notes")).toBeChecked();
+    expect(saveButton()).toBeEnabled();
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      cover: false,
+      fields: {},
+    });
+  });
+
+  it("preserves stored choices for fields the source currently disables", async () => {
+    getCatalogue.mockResolvedValue({
+      ...catalogue,
+      pdfSettings: {
+        ...defaultPdfSettings("catalogue"),
+        fields: { condition: false, medium: false },
+      },
+    });
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(queryField("Condition")).toBeNull();
+    expect(fieldCheckbox("Medium")).not.toBeChecked();
+
+    // A visible field changes; the hidden field's explicit choice is not the
+    // panel's to drop, so the saved map keeps it.
+    await user.click(fieldCheckbox("Medium"));
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      fields: { condition: false },
+    });
+  });
+});
+
 describe("the unsaved-changes guard", () => {
   it("blocks in-app navigation, and Stay keeps the draft", async () => {
     const user = userEvent.setup();
