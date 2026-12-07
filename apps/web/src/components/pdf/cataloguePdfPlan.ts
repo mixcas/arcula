@@ -14,11 +14,10 @@ import {
   type PdfCatalogueSort,
 } from "@arcula/shared";
 
+import { PDF_GRID_MAX_WORKS } from "./pdfGeometry";
+
 /** At most three photos per Artwork, in stored order. */
 const PHOTOS_PER_ARTWORK = 3;
-
-/** Six no-photo works per grid page (2 columns × 3 rows) when nothing shrinks it. */
-const GRID_BLOCK_COUNT = 6;
 
 export type CataloguePdfPage =
   | { kind: "photo"; artwork: Artwork; photo: ArtworkPhoto }
@@ -27,7 +26,7 @@ export type CataloguePdfPage =
 
 /** How many no-photo works one grid page holds, as the geometry resolved it. */
 export interface WorkListPdfPlanOptions {
-  /** Defaults to the design's six; #474 derives it from the field set's height. */
+  /** Defaults to the geometry's maximum; a caller may pass a derived count. */
   gridCapacity?: number;
 }
 
@@ -38,16 +37,7 @@ export interface CataloguePdfPlanOptions extends WorkListPdfPlanOptions {
 }
 
 const gridCapacityOf = (options: WorkListPdfPlanOptions): number =>
-  Math.max(1, Math.floor(options.gridCapacity ?? GRID_BLOCK_COUNT));
-
-/**
- * The second argument is an options object; the bare sort string is the
- * positional spelling #477 introduced and is still accepted.
- */
-const planOptionsOf = (
-  options: CataloguePdfPlanOptions | PdfCatalogueSort,
-): CataloguePdfPlanOptions =>
-  typeof options === "string" ? { sort: options } : options;
+  Math.max(1, Math.floor(options.gridCapacity ?? PDF_GRID_MAX_WORKS));
 
 /** One collator for the whole document: case- and accent-insensitive, numeric. */
 const collator = new Intl.Collator(undefined, {
@@ -194,9 +184,9 @@ export function buildWorkListPdfPages(
  */
 export function buildCataloguePdfPlan(
   artworks: Artwork[],
-  options: CataloguePdfPlanOptions | PdfCatalogueSort = {},
+  options: CataloguePdfPlanOptions = {},
 ): CataloguePdfPage[] {
-  const { sort = "artist-title", gridCapacity } = planOptionsOf(options);
+  const { sort = "artist-title", gridCapacity } = options;
   return buildWorkListPdfPages(
     artworks.filter(isExportableArtwork).sort(comparatorFor(sort)),
     { gridCapacity },

@@ -13,7 +13,6 @@
 import {
   resolveArtworkFields,
   type Artwork,
-  type PdfSettings,
   type SelectionPublicRead,
 } from "@arcula/shared";
 
@@ -26,31 +25,18 @@ import { resolvePdfDocument } from "./pdfDocumentResolver";
 import { recheckSelectionAccess } from "./selectionPdfAccess";
 
 /**
- * The public Selection read plus the one field the PDF needs.
- *
- * The settings travel with the Selection, not its source Catalogue, because a
- * Selection PDF is independent of the Catalogue PDF's choices. The public read
- * carries them once the member saves; this structural extension keeps the
- * export's own contract explicit and lets it read the field as an optional
- * value, exactly as it resolves a never-configured Selection.
- */
-export type SelectionPdfRead = SelectionPublicRead & {
-  selection: SelectionPublicRead["selection"] & {
-    pdfSettings?: PdfSettings | null;
-  };
-};
-
-/**
  * Render the Selection and answer the file.
  *
  * `pages` is the curator's order; a Draft is printed, a deleted work is not.
- * The field base is the source Catalogue's Artwork fields, carried on the
- * public Selection read — never that Catalogue's PDF settings — so a visitor's
- * export matches the member's and the VIP document can print more than the
- * public Catalogue PDF.
+ * The settings travel with the Selection, not its source Catalogue, because a
+ * Selection PDF is independent of the Catalogue PDF's choices. The field base
+ * is the source Catalogue's Artwork fields, carried on the public Selection
+ * read — never that Catalogue's PDF settings — so a visitor's export matches
+ * the member's and the VIP document can print more than the public Catalogue
+ * PDF.
  */
 export async function exportSelection(
-  selectionRead: SelectionPdfRead,
+  selectionRead: SelectionPublicRead,
   works: Artwork[],
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {

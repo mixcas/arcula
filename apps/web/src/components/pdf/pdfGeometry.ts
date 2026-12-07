@@ -61,7 +61,7 @@ const PDF_GRID_ROW_GAP = 24;
 const PDF_GRID_COLUMNS = 2;
 
 /** Six works per grid page: two columns by three rows. */
-const PDF_GRID_MAX_WORKS = 6;
+export const PDF_GRID_MAX_WORKS = 6;
 
 /**
  * The average advance of one body glyph, as a fraction of the type size.
