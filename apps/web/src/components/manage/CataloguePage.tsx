@@ -5,6 +5,7 @@ import {
   Button,
   CloseButton,
   Group,
+  Loader,
   Menu,
   Text,
   TextInput,
@@ -255,7 +256,7 @@ const CataloguePage: React.FC = () => {
     return (
       <>
         {head}
-        <Text>Loading catalogue…</Text>
+        <Loader aria-label="Loading catalogue" />
       </>
     );
   }

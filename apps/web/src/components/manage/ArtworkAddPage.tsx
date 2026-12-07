@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Loader } from "@mantine/core";
+import { Alert, Center, Loader } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { schemaResolver } from "@mantine/form";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -122,7 +122,9 @@ const ArtworkAddPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <Center mih="50vh">
+          <Loader aria-label="Loading artwork form" />
+        </Center>
       </>
     );
   }

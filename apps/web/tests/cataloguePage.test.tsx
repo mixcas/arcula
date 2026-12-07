@@ -198,6 +198,15 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("the catalogue load state", () => {
+  it("shows a loader, not placeholder copy, while the catalogue is loading", () => {
+    getCatalogue.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+
+    expect(screen.getByLabelText("Loading catalogue")).toBeInTheDocument();
+  });
+});
+
 describe("a catalogue's nav bar", () => {
   it("keeps Add artwork a link and folds the page destinations into one menu", async () => {
     renderPage();
