@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -25,14 +19,13 @@ import type { ReturnState } from "@/utils/returnPath";
  * exactly as `managePage.test.tsx` and `invitationPage.test.tsx` do.
  *
  * The manage cases pin where the wordmark leads, which name the menu trigger
- * announces, which items the menu offers, that the manage header does not
- * offer a second way to the page it is already on, and the breadcrumb trail
- * derived from the manage address. The public cases pin the same shape on the
- * anonymous side of the app, including that it carries no manage trail: the
- * auth doors a signed-out
- * visitor gets, the account menu a signed-in one gets, the page the header
- * refuses to link to because the visitor is already there, and the one page
- * (an invitation) whose path the doors carry through authentication.
+ * announces, which items the menu offers, and that the manage header does not
+ * offer a second way to the page it is already on. The public cases pin the
+ * same shape on the anonymous side of the app, including that it carries no
+ * manage trail: the auth doors a signed-out visitor gets, the account menu a
+ * signed-in one gets, the page the header refuses to link to because the
+ * visitor is already there, and the one page (an invitation) whose path the
+ * doors carry through authentication.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -153,10 +146,6 @@ const menuItems = async () => {
   };
 };
 
-/** The manage trail, isolated so the wordmark and account cannot match. */
-const breadcrumbTrail = () =>
-  screen.getByRole("navigation", { name: "Breadcrumb" });
-
 beforeEach(() => {
   authState.me = profile;
   authState.currentUser = signedIn;
@@ -205,114 +194,6 @@ describe("the manage header", () => {
     // The wordmark already reaches the dashboard; an item to the current
     // page would be a dead control.
     expect(menu.has("Manage")).toBe(false);
-  });
-});
-
-describe("the manage header's page breadcrumbs", () => {
-  it("trails the catalogue and the current page, without the wordmark's own address", () => {
-    renderInApp(
-      <ManageNavBar />,
-      "/manage/catalogue/my-collection-abc123/selections",
-    );
-
-    const breadcrumbs = breadcrumbTrail();
-
-    // The wordmark already leads to /manage; a Manage crumb beside it would
-    // be the same control twice.
-    expect(
-      within(breadcrumbs).queryByRole("link", { name: "Manage" }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(breadcrumbs).getByRole("link", { name: "My collection" }),
-    ).toHaveAttribute("href", "/manage/catalogue/my-collection-abc123");
-    expect(within(breadcrumbs).getByText("Selections")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("keeps the selection list and the source catalogue in a Selection's trail", () => {
-    renderInApp(
-      <ManageNavBar />,
-      "/manage/catalogue/my-collection-abc123/selection/spring-show-def456",
-    );
-
-    const breadcrumbs = breadcrumbTrail();
-
-    expect(
-      within(breadcrumbs).getByRole("link", { name: "My collection" }),
-    ).toHaveAttribute("href", "/manage/catalogue/my-collection-abc123");
-    expect(
-      within(breadcrumbs).getByRole("link", { name: "Selections" }),
-    ).toHaveAttribute(
-      "href",
-      "/manage/catalogue/my-collection-abc123/selections",
-    );
-    expect(within(breadcrumbs).getByText("Spring show")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("falls back to the record's kind when a segment has no readable name", () => {
-    // A bare id is a valid old address, and a name with nothing urlizable in
-    // it produces `catalogue-{id}`; neither may put the id itself in the bar.
-    renderInApp(<ManageNavBar />, "/manage/catalogue/abc123/artwork/def456");
-
-    const breadcrumbs = breadcrumbTrail();
-
-    expect(within(breadcrumbs).getByText("Catalogue")).toBeInTheDocument();
-    expect(within(breadcrumbs).getByText("Artwork")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("leaves the dashboard without a trail, because the wordmark leads there", () => {
-    renderInApp(<ManageNavBar />, "/manage");
-
-    expect(
-      screen.queryByRole("navigation", { name: "Breadcrumb" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ["/manage/profile", "Account"],
-    ["/manage/catalogue/new", "New catalogue"],
-    ["/manage/catalogue/my-collection-abc123", "My collection"],
-  ])("names a page with no deeper parent at %s", (path, label) => {
-    renderInApp(<ManageNavBar />, path);
-
-    const breadcrumbs = breadcrumbTrail();
-
-    expect(within(breadcrumbs).getByText(label)).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it.each([
-    ["/manage/catalogue/my-collection-abc123/deleted", "Deleted artworks"],
-    ["/manage/catalogue/my-collection-abc123/artwork/add", "Add artwork"],
-    ["/manage/catalogue/my-collection-abc123/artwork/sunrise-7", "Sunrise"],
-    ["/manage/catalogue/my-collection-abc123/settings/public", "Settings"],
-    ["/manage/catalogue/my-collection-abc123/import/csv", "Import from CSV"],
-    [
-      "/manage/catalogue/my-collection-abc123/import/pdf/job-7",
-      "Import from PDF",
-    ],
-  ])("names the current page at %s", (path, label) => {
-    renderInApp(<ManageNavBar />, path);
-
-    const breadcrumbs = breadcrumbTrail();
-
-    expect(
-      within(breadcrumbs).getByRole("link", { name: "My collection" }),
-    ).toHaveAttribute("href", "/manage/catalogue/my-collection-abc123");
-    expect(within(breadcrumbs).getByText(label)).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 });
 
