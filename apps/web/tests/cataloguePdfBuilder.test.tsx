@@ -238,6 +238,39 @@ describe("the builder's draft", () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it("offers only the Catalogue orders and previews the chosen one without writing", async () => {
+    getCatalogue.mockResolvedValue({
+      ...catalogue,
+      pdfSettings: { ...defaultPdfSettings("catalogue"), sort: "date-asc" },
+    });
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getByRole("radio", { name: /oldest first/i })).toBeChecked();
+    expect(preview()).toHaveAttribute("data-sort", "date-asc");
+
+    await user.click(screen.getByRole("radio", { name: /newest first/i }));
+
+    // The draft is what previews; nothing reached the service.
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute("data-sort", "date-desc"),
+    );
+
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [id, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(id).toBe(CATALOGUE_ID);
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      sort: "date-desc",
+    });
+  });
+
   it("resets the draft to defaults without writing", async () => {
     const user = userEvent.setup();
     renderBuilder();

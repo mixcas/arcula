@@ -71,10 +71,10 @@ export interface ResolvedPdfDocument {
 /**
  * Resolve one document.
  *
- * The Catalogue prints published, live works in artist-then-title order; the
- * Selection keeps the curator's order and includes Drafts, dropping only a
- * work deleted in its Catalogue. Both rules live in the plans; this function
- * chooses between them and never re-decides either.
+ * The Catalogue prints published, live works in its saved order (artist then
+ * title by default); the Selection keeps the curator's order and includes
+ * Drafts, dropping only a work deleted in its Catalogue. Both rules live in
+ * the plans; this function chooses between them and never re-decides either.
  */
 export function resolvePdfDocument(
   facts: PdfDocumentFacts,
@@ -82,9 +82,14 @@ export function resolvePdfDocument(
   const settings = resolvePdfSettings(facts.kind, facts.settings);
   const enabledFields = resolvePdfFields(facts.sourceEnabled, settings);
   const fields = printedArtworkFields(enabledFields);
+  // `resolvePdfSettings` has already removed the Selection-only `position`
+  // order from a Catalogue, so the plan only ever sees a Catalogue order.
   const pages =
     facts.kind === "catalogue"
-      ? buildCataloguePdfPlan(facts.works)
+      ? buildCataloguePdfPlan(
+          facts.works,
+          settings.sort === "position" ? "artist-title" : settings.sort,
+        )
       : buildSelectionPdfPlan(facts.works);
   // The cover is name and description only, and it exists whether or not the
   // description does: the setting means what it says.
