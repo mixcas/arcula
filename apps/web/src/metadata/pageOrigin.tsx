@@ -1,5 +1,7 @@
 import React, { createContext, useContext, type ReactNode } from "react";
 
+import { DEFAULT_PAGE_ORIGIN } from "../appBootstrap";
+
 /**
  * The configured origin a page's canonical URL is built from.
  *
@@ -8,8 +10,6 @@ import React, { createContext, useContext, type ReactNode } from "react";
  * fallback exists for the test renderer and for an unconfigured local page, not
  * as a second source of production configuration.
  */
-const DEFAULT_PAGE_ORIGIN = "http://localhost:3000";
-
 /** The global the host writes the configured origin into before hydration. */
 export const PAGE_ORIGIN_GLOBAL = "__ARCULA_ORIGIN__";
 

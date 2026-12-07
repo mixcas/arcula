@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
  * The bundle rule, asserted at the source graph.
  *
  * `bun run test:web` does not build, and there is no manifest to read, so the
- * honest cheap guard is the static import graph: start at `App.tsx`, follow
- * every static edge, and prove no reachable module names `pdfjs-dist`. The PDF
- * import page is reachable only through `React.lazy(() => import(...))`, which
- * is a dynamic edge and therefore not a main-bundle edge.
+ * honest cheap guard is the static import graph: start at the route table,
+ * follow every static edge, and prove no reachable module names `pdfjs-dist`.
+ * The PDF import page is reachable only through `React.lazy(() => import(...))`,
+ * which is a dynamic edge and therefore not a main-bundle edge.
  *
  * This is deliberately a source test, not a parser test: the same call would
  * stay green if the router stopped lazy-loading the page, and that is the
@@ -19,9 +19,9 @@ import { describe, expect, it } from "vitest";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SRC = path.join(WEB_ROOT, "src");
-const APP = path.join(SRC, "App.tsx");
+const ROUTES = path.join(SRC, "routes.tsx");
 // The route table's lazily-imported components live beside it; the route
-// table imports them, so App.tsx's eager graph still reaches this module.
+// table imports them, so the route table's eager graph still reaches this module.
 const ROUTE_PAGES = path.join(SRC, "routePages.tsx");
 const PDF_PAGE = path.join(
   SRC,
@@ -73,10 +73,10 @@ const resolveImport = (fromFile: string, specifier: string): string | null => {
   );
 };
 
-/** Every file the eager graph reaches from App.tsx. */
+/** Every file the eager graph reaches from the route table. */
 const eagerGraph = (): Map<string, string> => {
   const seen = new Map<string, string>();
-  const queue = [APP];
+  const queue = [ROUTES];
   while (queue.length > 0) {
     const file = queue.pop();
     if (file === undefined || seen.has(file)) continue;
@@ -101,7 +101,7 @@ describe("the PDF importer's bundle shape", () => {
     expect(pages).not.toMatch(/\bimport\s+["'][^"']*PdfImportPage["']/);
   });
 
-  it("has no eager edge from App.tsx to pdfjs-dist", () => {
+  it("has no eager edge from the route table to pdfjs-dist", () => {
     const graph = eagerGraph();
 
     expect(graph.has(PDF_PAGE)).toBe(false);

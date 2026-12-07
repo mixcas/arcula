@@ -179,7 +179,7 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   around it.
 - **`@mantine/modals` ships no stylesheet in v9.** Modal and Overlay styles come
   from `@mantine/core/styles.css`. `@mantine/notifications` does ship one, and
-  `<Notifications />` must be mounted (it is, in `apps/web/src/main.tsx`) for
+  `<Notifications />` must be mounted (it is, in `apps/web/src/entry-client.tsx`) for
   `notifications.show` to render.
 - **A skin must not use a portaled Mantine component, and its tests need the
   carousel mock.** `Modal`, `Drawer`, `Menu`, `Popover`, `Select`, `Combobox`

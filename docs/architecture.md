@@ -293,7 +293,7 @@ presence, derived at the serializer boundary, and the public document carries
 neither the flag nor the source Catalogue's id. `slug.ts` gains `selectionSlug`
 beside the Catalogue and artwork helpers.
 
-**`apps/web/src/`** — `App.tsx` is the route table; `entry-server.tsx` renders
+**`apps/web/src/`** — `routes.tsx` is the route table; `entry-server.tsx` renders
 the whole page and `entry-client.tsx` hydrates it; `Html.tsx` is the page
 wrapper and owns the static head the old `index.html` carried; `metadata/` owns
 the title/description/Open Graph table and its `PageHead`; the public routes

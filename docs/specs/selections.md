@@ -313,7 +313,7 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
 
 ### The web
 
-- **Routes**, in `apps/web/src/App.tsx`:
+- **Routes**, in `apps/web/src/routes.tsx`:
 
   ```
   /selection/:selectionId                        PublicSelectionPage

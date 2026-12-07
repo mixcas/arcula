@@ -8,12 +8,13 @@ import {
   Alert,
   Anchor,
 } from "@mantine/core";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { isOAuthResume, loginReturnPath } from "@/auth/oauthResume";
 import PageHead from "@/metadata/PageHead";
 import { pageTitle } from "@/metadata/pageTitle";
 import { returnPathFrom, returnStateFor } from "@/utils/returnPath";
+import { useClientRedirect } from "@/components/useClientRedirect";
 import { resetRequestStateFor } from "@/utils/resetRequest";
 
 const LoginPage: React.FC = () => {
@@ -47,17 +48,12 @@ const LoginPage: React.FC = () => {
   // Navigating then would land on ProtectedRoute, which answers "no user" and
   // bounces straight back here — a flash of an empty form, and the visitor's
   // second attempt is the one that works because the atom has caught up by
-  // then. Rendering the redirect off `currentUser` waits for the one fact the
-  // guard actually reads, whatever the ordering. It also means an already
-  // signed-in visitor never sees the form.
-  if (currentUser) {
-    return (
-      <>
-        {head}
-        <Navigate to={destination} replace />
-      </>
-    );
-  }
+  // then. Redirecting off `currentUser` waits for the one fact the guard
+  // actually reads, whatever the ordering.
+  //
+  // The form still renders on the server and on the first client render: a
+  // redirect is a browser transition, not a document answer (ADR-0020).
+  useClientRedirect(currentUser ? destination : null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
