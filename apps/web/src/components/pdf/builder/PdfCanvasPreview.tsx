@@ -9,6 +9,7 @@ import type {
   RenderTask,
 } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { PREVIEW_PAGE_PADDING, fitPageToStage } from "./pdfPreviewFit";
 
 // The pdf.js worker ships with the parser the importer already uses; Vite
 // turns the `?url` import into an asset URL the browser can load.
@@ -21,9 +22,6 @@ GlobalWorkerOptions.workerSrc = workerUrl;
  * that is always fitted to the stage, and a pager moves between pages. The
  * document is still the one `CataloguePdf` — only the surface changed.
  */
-
-/** Breathing room around the page inside the stage. */
-const STAGE_PADDING = 24;
 
 interface PdfPagerProps {
   blob: Blob;
@@ -112,10 +110,7 @@ const PdfPager: React.FC<PdfPagerProps> = ({ blob }) => {
           return;
         }
         const base = pdfPage.getViewport({ scale: 1 });
-        const scale = Math.min(
-          (stage.width - STAGE_PADDING * 2) / base.width,
-          (stage.height - STAGE_PADDING * 2) / base.height,
-        );
+        const scale = fitPageToStage(stage, base);
         if (!(scale > 0)) {
           return;
         }
@@ -175,7 +170,7 @@ const PdfPager: React.FC<PdfPagerProps> = ({ blob }) => {
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
-          padding: STAGE_PADDING,
+          padding: PREVIEW_PAGE_PADDING,
         }}
       >
         {failed ? (
