@@ -120,8 +120,11 @@ function layoutPhotoPages(
     photoMetadataLineCapacity(metrics),
     continuationMetadataLineCapacity(metrics),
   ]);
+  // A record with nothing printable still keeps its photo page: the plan, not
+  // the metadata, decided the work is in the document.
+  const pageChunks = chunks.length > 0 ? chunks : [[]];
 
-  return chunks.map((chunk, index) => {
+  return pageChunks.map((chunk, index) => {
     const metadata = metadataBlock(chunk, metrics);
     if (index === 0) {
       const metadataTop = metrics.bottom - metadata.height;

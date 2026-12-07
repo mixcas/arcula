@@ -36,14 +36,14 @@ import {
 const PRINT_DPI = 300;
 
 /**
- * The photo box on a photo page, in points, measured from the page's top-left.
+ * The largest photo box any document prints, in points, from the page's
+ * top-left.
  *
- * It is the whole rectangle the page leaves free rather than a shape chosen for
- * one orientation: the box runs the full 504 pt content column (54 → 558), from
- * just under the header to just above the metadata band. A photo is `contain`
- * fitted, so the box's aspect never crops anything — a wider box is free for
- * every work narrower than it, and it is the only box a 3:4 portrait can grow
- * into. See `docs/specs/pdf-export.md`, **Page geometry**.
+ * It is the whole rectangle a Letter page leaves free before the metadata band
+ * starts — the raster conversion's upper bound, not the box a page draws. The
+ * rendered box is derived per page (`pdfGeometry.ts`): it shrinks with the
+ * metadata, and A4's is narrower. A photo is `contain` fitted, so this box's
+ * aspect crops nothing. See `docs/specs/pdf-export.md`, **Page geometry**.
  */
 export const PHOTO_PRINT_BOX = {
   left: 54,
@@ -162,10 +162,9 @@ export function printedArtworkFields(
 /**
  * The same answer, resolved from a Kind and the stored deviations.
  *
- * The one entry point both exports use: a Catalogue passes its own two fields,
- * a Selection passes the source Catalogue's — the public Selection read carries
- * them for exactly this reason — so a visitor's document prints the same set a
- * member's does.
+ * The source ceiling is the Kind's resolved fields; the fixed fields lead and
+ * money stays off unless a stored setting names it, which is the shipped
+ * default the export itself resolves.
  */
 export function artworkPdfFields(
   kind: CatalogueKind,
@@ -178,8 +177,8 @@ export function artworkPdfFields(
 
 /**
  * The same answer, resolved from a Catalogue: the public read carries its
- * deviations, so a visitor building this PDF resolves exactly what a member
- * does. Nothing member-only is read.
+ * deviations, so a visitor and a member resolve exactly the same rows. Nothing
+ * member-only is read.
  */
 export function cataloguePdfFields(
   catalogue: Pick<Catalogue, "kind" | "artworkFields">,

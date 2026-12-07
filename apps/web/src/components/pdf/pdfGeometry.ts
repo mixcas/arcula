@@ -21,28 +21,28 @@ import {
 import { ARTWORK_AVAILABILITY_LABELS } from "../../catalogueSurface";
 
 /** The page's side margin: 0.75 in, the one constant the design kept. */
-export const PDF_MARGIN = 54;
+const PDF_MARGIN = 54;
 
 /** The body size and the line rhythm both pages print at. */
-export const PDF_BODY_SIZE = 12;
-export const PDF_TITLE_SIZE = 12;
-export const PDF_LINE_HEIGHT = 16.27;
+const PDF_BODY_SIZE = 12;
+const PDF_TITLE_SIZE = 12;
+const PDF_LINE_HEIGHT = 16.27;
 
 /** The one-line header above every page. */
-export const PDF_HEADER_SIZE = 10;
-export const PDF_HEADER_BASELINE = 45.38;
+const PDF_HEADER_SIZE = 10;
+const PDF_HEADER_BASELINE = 45.38;
 
 /** The gutter between the two metadata columns. */
 export const PDF_COLUMN_GAP = 36;
 
 /** Metadata always reflows into two columns. */
-export const PDF_METADATA_COLUMNS = 2;
+const PDF_METADATA_COLUMNS = 2;
 
 /** Where the photo box begins, just under the header. */
-export const PDF_PHOTO_TOP = 60;
+const PDF_PHOTO_TOP = 60;
 
 /** The breathing space between the photo box and the metadata block. */
-export const PDF_METADATA_GAP = 18;
+const PDF_METADATA_GAP = 18;
 
 /**
  * The smallest photo area a page keeps before the metadata continues instead.
@@ -51,16 +51,16 @@ export const PDF_METADATA_GAP = 18;
 export const PDF_PHOTO_FLOOR = 180;
 
 /** Where a grid page's first row begins, under the header. */
-export const PDF_GRID_TOP = 80;
+const PDF_GRID_TOP = 80;
 
 /** The vertical gap between two grid rows. */
-export const PDF_GRID_ROW_GAP = 24;
+const PDF_GRID_ROW_GAP = 24;
 
 /** Two grid columns, as the design has always had. */
-export const PDF_GRID_COLUMNS = 2;
+const PDF_GRID_COLUMNS = 2;
 
 /** Six works per grid page: two columns by three rows. */
-export const PDF_GRID_MAX_WORKS = 6;
+const PDF_GRID_MAX_WORKS = 6;
 
 /**
  * The average advance of one body glyph, as a fraction of the type size.
@@ -71,7 +71,7 @@ export const PDF_GRID_MAX_WORKS = 6;
  * the dark grotesque at body size; a line it accepts prints no wider than its
  * column in practice.
  */
-export const PDF_AVERAGE_GLYPH_WIDTH = 0.52;
+const PDF_AVERAGE_GLYPH_WIDTH = 0.52;
 
 /** Title and Artist Name lead every metadata block and are never togglable. */
 export const PDF_LEADING_FIELDS = ["title", "artistName"] as const;
@@ -196,10 +196,10 @@ export interface PdfMetadataLine {
 }
 
 /**
- * One line's estimated width in points. Exported so a caller can reason about
- * a budget without re-deriving the estimate.
+ * One line's estimated width in points: the wrapper's only measurement, so a
+ * line it accepts is a line the column holds.
  */
-export const measurePdfText = (text: string, size: number): number =>
+const measurePdfText = (text: string, size: number): number =>
   text.length * size * PDF_AVERAGE_GLYPH_WIDTH;
 
 /**

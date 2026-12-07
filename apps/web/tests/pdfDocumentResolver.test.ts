@@ -471,6 +471,9 @@ describe("the printable metadata", () => {
 
     expect(page.metadata.columns[0][0].text).toBe("Estudio en rojo");
     expect(page.metadata.columns[0][1].text).toBe("María López");
+    // Two columns read down the left, then down the right, in registry order.
+    expect(page.metadata.columns[0]).toHaveLength(8);
+    expect(page.metadata.columns[1][0].text).toBe("1.200 €");
     expect(pageLines(page)).toEqual([
       "Estudio en rojo",
       "María López",
