@@ -15,6 +15,7 @@
 import {
   type Artwork,
   type ArtworkFieldKey,
+  type PdfCrop,
   type PdfPageSize,
 } from "@arcula/shared";
 
@@ -379,15 +380,36 @@ export interface PdfSize {
 }
 
 /**
- * Place a photo of a known print size inside a box, centred and never enlarged.
+ * Place a photo of a known print size in a box: `contain` or `cover`.
  *
- * This is `contain`: the photo keeps its own proportions and a source smaller
- * than the box keeps its own size. It is also the cap that stops a box-fitted
- * conversion from printing a hair taller than the box.
+ * Both keep the photo's proportions and centre it in the box.
+ *
+ * - `contain` scales down until the whole photo fits, never up: a source
+ *   smaller than the box keeps its own size, which is also the cap that stops a
+ *   box-fitted conversion from printing a hair taller than the box.
+ * - `cover` scales up until the photo fills the box, so the overflowing axis
+ *   extends past the box and the renderer clips it.
+ *
+ * The answer is in page coordinates. A cover placement can therefore sit left
+ * of or above the box; the document clips it to the box's rectangle.
  */
-export function placeInBox(printed: PdfSize, box: PdfBox): PdfBox {
-  const width = Math.min(printed.width, box.width);
-  const height = Math.min(printed.height, box.height);
+export function placeInBox(
+  printed: PdfSize,
+  box: PdfBox,
+  crop: PdfCrop = "contain",
+): PdfBox {
+  const sourceWidth = Math.max(0, printed.width);
+  const sourceHeight = Math.max(0, printed.height);
+  if (sourceWidth === 0 || sourceHeight === 0) {
+    return { left: box.left, top: box.top, width: 0, height: 0 };
+  }
+
+  const scale =
+    crop === "cover"
+      ? Math.max(box.width / sourceWidth, box.height / sourceHeight)
+      : Math.min(1, box.width / sourceWidth, box.height / sourceHeight);
+  const width = sourceWidth * scale;
+  const height = sourceHeight * scale;
   return {
     left: box.left + (box.width - width) / 2,
     top: box.top + (box.height - height) / 2,

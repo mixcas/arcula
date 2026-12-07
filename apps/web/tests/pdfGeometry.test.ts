@@ -18,8 +18,10 @@ import {
   pdfGridCapacity,
   pdfPageMetrics,
   photoMetadataLineCapacity,
+  placeInBox,
   wrapPdfText,
   PDF_PHOTO_FLOOR,
+  type PdfBox,
 } from "@/components/pdf/pdfGeometry";
 import { ARTWORK_FIELD_KEYS, type Artwork } from "@arcula/shared";
 
@@ -339,6 +341,72 @@ describe("the photo image area", () => {
   });
 });
 
+describe("the photo placement", () => {
+  // The photo page of a sparse Letter record: 504 × 322 pt under the header.
+  const box: PdfBox = { left: 54, top: 60, width: 504, height: 322 };
+
+  it("contain fits the whole portrait at its own proportions, never enlarging", () => {
+    const placement = placeInBox({ width: 300, height: 600 }, box, "contain");
+
+    // The height binds: 600 → 322 is 0.5367, so the width is 161.
+    expect(placement.height).toBe(322);
+    expect(placement.width).toBeCloseTo(161, 5);
+    expect(placement.left).toBeCloseTo(54 + (504 - 161) / 2, 5);
+    expect(placement.top).toBe(60);
+  });
+
+  it("contain centres a landscape photo vertically without stretching it", () => {
+    const placement = placeInBox({ width: 504, height: 240 }, box, "contain");
+
+    expect(placement).toEqual({
+      left: 54,
+      top: 60 + (322 - 240) / 2,
+      width: 504,
+      height: 240,
+    });
+  });
+
+  it("contain keeps a small photo at its own size", () => {
+    const placement = placeInBox({ width: 120, height: 120 }, box, "contain");
+
+    expect(placement).toEqual({
+      left: 54 + 192,
+      top: 60 + 101,
+      width: 120,
+      height: 120,
+    });
+  });
+
+  it("contain is the default crop", () => {
+    const printed = { width: 300, height: 600 };
+
+    expect(placeInBox(printed, box)).toEqual(
+      placeInBox(printed, box, "contain"),
+    );
+  });
+
+  it("cover fills a landscape box and centres the overflow it crops", () => {
+    const placement = placeInBox({ width: 504, height: 240 }, box, "cover");
+
+    // The height binds: 322 / 240 = 1.3417, so the width grows to 676.2 and
+    // overflows the box on both sides, which the document clips.
+    expect(placement.height).toBeCloseTo(322, 5);
+    expect(placement.width).toBeCloseTo(676.2, 5);
+    expect(placement.left).toBeCloseTo(54 + (504 - 676.2) / 2, 5);
+    expect(placement.top).toBeCloseTo(60, 5);
+  });
+
+  it("cover fills a portrait box and crops the vertical overflow", () => {
+    const placement = placeInBox({ width: 300, height: 600 }, box, "cover");
+
+    // The width binds: 504 / 300 = 1.68, so the height grows to 1008.
+    expect(placement.width).toBeCloseTo(504, 5);
+    expect(placement.height).toBeCloseTo(1008, 5);
+    expect(placement.left).toBeCloseTo(54, 5);
+    expect(placement.top).toBeCloseTo(60 + (322 - 1008) / 2, 5);
+  });
+});
+
 describe("pdfGridCapacity", () => {
   const metrics = pdfPageMetrics("letter");
   const heightOf = (lines: number) => lines * metrics.lineHeight;
@@ -372,6 +440,27 @@ describe("pdfGridCapacity", () => {
 });
 
 describe("A4 geometry", () => {
+  it.each(["letter", "a4"] as const)(
+    "keeps %s portrait with the metadata and a photo floor on one page",
+    (pageSize) => {
+      const metrics = pdfPageMetrics(pageSize);
+
+      expect(metrics.width).toBeLessThan(metrics.height);
+
+      // A first-page metadata block at the pagination's limit leaves the photo
+      // at least its floor, and both blocks end inside the bottom margin.
+      const metadataTop =
+        metrics.bottom -
+        photoMetadataLineCapacity(metrics) * metrics.lineHeight;
+      const photo = imageBoxAbove(metrics, metadataTop);
+
+      expect(photo.height).toBeGreaterThanOrEqual(PDF_PHOTO_FLOOR);
+      expect(photo.top + photo.height).toBeLessThanOrEqual(metadataTop);
+      expect(metadataTop).toBeLessThanOrEqual(metrics.bottom);
+      expect(metrics.columnWidth * 2 + 36).toBeCloseTo(metrics.contentWidth, 5);
+    },
+  );
+
   it("holds fewer characters per line than Letter after the same margin", () => {
     const letter = pdfPageMetrics("letter");
     const a4 = pdfPageMetrics("a4");
