@@ -5,8 +5,8 @@ import {
   selectionPdfBarView,
   type PdfBarRun,
 } from "@/components/pdf/pdfBarView";
-import type { PublicState } from "@/components/catalogue/usePublicCatalogue";
-import type { PublicSelectionState } from "@/components/catalogue/usePublicSelection";
+import type { PublicState } from "@/public/publicState";
+import type { PublicSelectionState } from "@/public/publicState";
 import type { Catalogue, SelectionPublicRead } from "@arcula/shared";
 
 const catalogue = (overrides: Partial<Catalogue> = {}): Catalogue => ({

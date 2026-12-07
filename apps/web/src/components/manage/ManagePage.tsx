@@ -1,17 +1,11 @@
 import React, { useState, useEffect } from "react";
-import {
-  Text,
-  Button,
-  Group,
-  Card,
-  Loader,
-  Badge,
-  Paper,
-  Stack,
-} from "@mantine/core";
+import { Text, Button, Group, Card, Badge, Paper, Stack } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconStackPlus } from "@tabler/icons-react";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { catalogueLimitForTier, catalogueSlug } from "@arcula/shared";
 import type { Catalogue } from "@arcula/shared";
@@ -47,19 +41,25 @@ const ManagePage: React.FC = () => {
     void fetchCatalogues();
   }, [userId]);
 
+  const head = <PageHead title={pageTitle("My catalogues")} />;
+
   if (loading) {
     return (
-      <Group justify="center">
-        <Loader />
-      </Group>
+      <>
+        {head}
+        <PageLoader label="Loading catalogues" />
+      </>
     );
   }
 
   if (error) {
     return (
-      <Text color="red" ta="center">
-        {error}
-      </Text>
+      <>
+        {head}
+        <Text color="red" ta="center">
+          {error}
+        </Text>
+      </>
     );
   }
 
@@ -80,6 +80,7 @@ const ManagePage: React.FC = () => {
 
   return (
     <>
+      {head}
       {/* Offers addressed to this account sit above the catalogue list: they
           are the one thing on the dashboard that needs an answer. */}
       <PendingInvitations />

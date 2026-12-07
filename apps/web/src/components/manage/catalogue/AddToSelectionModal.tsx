@@ -17,7 +17,6 @@ import {
   Alert,
   Button,
   Group,
-  Loader,
   Modal,
   Radio,
   Stack,
@@ -25,6 +24,7 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
+import InlineLoader from "@/components/InlineLoader";
 import { notifications } from "@mantine/notifications";
 import type { SelectionPageRow } from "@arcula/shared";
 import { selectionService } from "@/services/selectionService";
@@ -147,7 +147,7 @@ const AddToSelectionBody: React.FC<AddToSelectionModalProps> = ({
       {error ? <Alert color="red">{error}</Alert> : null}
 
       {loading ? (
-        <Loader />
+        <InlineLoader label="Loading selections" />
       ) : (
         <Radio.Group
           value={choice}

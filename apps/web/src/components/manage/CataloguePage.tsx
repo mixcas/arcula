@@ -28,6 +28,9 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { artworkService } from "@/services/artworkService";
 import {
@@ -247,16 +250,33 @@ const CataloguePage: React.FC = () => {
     commit("");
   };
 
+  const head = <PageHead title={pageTitle(catalogue?.name)} />;
+
   if (loading) {
-    return <Text>Loading catalogue…</Text>;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading catalogue" />
+      </>
+    );
   }
 
   if (pageError) {
-    return <Text color="red">{pageError}</Text>;
+    return (
+      <>
+        {head}
+        <Text color="red">{pageError}</Text>
+      </>
+    );
   }
 
   if (!catalogue) {
-    return <Text>Catalogue not found</Text>;
+    return (
+      <>
+        {head}
+        <Text>Catalogue not found</Text>
+      </>
+    );
   }
 
   // The badge follows the catalogue's own configuration, not its Kind: a
@@ -269,6 +289,7 @@ const CataloguePage: React.FC = () => {
 
   return (
     <>
+      {head}
       <Group justify="space-between" mb="xl" wrap="wrap">
         <Group wrap="wrap" gap="sm">
           <Text size="h2">{catalogue.name}</Text>

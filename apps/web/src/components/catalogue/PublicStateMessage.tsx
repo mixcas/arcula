@@ -10,9 +10,10 @@
  */
 
 import React from "react";
-import { Alert, Container, Group, Loader, Text } from "@mantine/core";
+import { Alert, Container, Text } from "@mantine/core";
+import PageLoader from "@/components/PageLoader";
 
-import type { PublicStatus } from "./usePublicCatalogue";
+import type { PublicStatus } from "@/public/publicState";
 
 /** The statuses that are not `ready` — what this component can be given.
  *  `locked` is not among them: it is a prompt with a form, rendered by the
@@ -46,9 +47,7 @@ const PublicStateMessage: React.FC<PublicStateMessageProps> = ({
   if (status === "loading") {
     return (
       <Container size="xl" py="2rem">
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
+        <PageLoader label="Loading" />
       </Container>
     );
   }

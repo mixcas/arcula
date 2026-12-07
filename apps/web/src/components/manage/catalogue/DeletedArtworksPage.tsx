@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Stack,
   Text,
   Tooltip,
@@ -12,6 +11,9 @@ import {
 import { notifications } from "@mantine/notifications";
 import { Link, useParams } from "react-router-dom";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
 import { ApiRequestError } from "@/services/api";
@@ -63,8 +65,10 @@ const DeletedArtworksPage: React.FC = () => {
   // The catalogue's configuration decides whether a row badges a market state
   // — the same rule the live table follows. Read separately: a catalogue that
   // cannot be fetched leaves the badge off rather than failing the list,
-  // because it only changes a presentation detail.
+  // because it only changes a presentation detail. Its name is the page's
+  // subject once it arrives.
   const [showAvailability, setShowAvailability] = useState(false);
+  const [catalogueName, setCatalogueName] = useState<string | null>(null);
 
   const selectedRecords = artworks.filter((artwork) =>
     selectedIds.includes(artwork.id),
@@ -115,6 +119,7 @@ const DeletedArtworksPage: React.FC = () => {
       .getCatalogue(catalogueId)
       .then((catalogue) => {
         if (cancelled) return;
+        setCatalogueName(catalogue?.name ?? null);
         setShowAvailability(
           catalogue !== null &&
             resolveArtworkFields(catalogue.kind, catalogue.artworkFields)
@@ -274,95 +279,103 @@ const DeletedArtworksPage: React.FC = () => {
     },
   ];
 
+  const head = (
+    <PageHead title={pageTitle("Deleted artworks", catalogueName)} />
+  );
+
   // A route with no id cannot name a catalogue to list. Say that instead of
   // falling through to the empty state, which would claim the catalogue has
   // nothing deleted.
   if (!catalogueId) {
     return (
-      <Alert color="red" title="No catalogue selected">
-        <Text size="sm">
-          The Deleted view belongs to a catalogue. Open it from the
-          catalogue&rsquo;s page.
-        </Text>
-      </Alert>
+      <>
+        {head}
+        <Alert color="red" title="No catalogue selected">
+          <Text size="sm">
+            The Deleted view belongs to a catalogue. Open it from the
+            catalogue&rsquo;s page.
+          </Text>
+        </Alert>
+      </>
     );
   }
 
   return (
-    <Stack gap="lg">
-      <Group justify="space-between">
-        <Text size="h2">Deleted artworks</Text>
-        <Button
-          variant="default"
-          component={Link}
-          to={`/manage/catalogue/${param ?? ""}`}
-        >
-          Back to catalogue
-        </Button>
-      </Group>
-
-      {loading ? (
-        <Group justify="center" py="xl">
-          <Loader />
+    <>
+      {head}
+      <Stack gap="lg">
+        <Group justify="space-between">
+          <Text size="h2">Deleted artworks</Text>
+          <Button
+            variant="default"
+            component={Link}
+            to={`/manage/catalogue/${param ?? ""}`}
+          >
+            Back to catalogue
+          </Button>
         </Group>
-      ) : loadError === "unavailable" ? (
-        // A refusal is not a flaky connection: Retry cannot change it, so it
-        // is not offered. The copy covers the missing catalogue and the
-        // non-member alike, exactly as the server refuses both.
-        <Alert color="red" title="Could not open this catalogue">
-          <Text size="sm">
-            This catalogue does not exist, or you do not have access to it.
-          </Text>
-        </Alert>
-      ) : loadError === "transport" ? (
-        <Alert color="red" title="Could not load deleted artworks">
-          <Stack gap="sm" align="flex-start">
+
+        {loading ? (
+          <PageLoader label="Loading deleted artworks" />
+        ) : loadError === "unavailable" ? (
+          // A refusal is not a flaky connection: Retry cannot change it, so it
+          // is not offered. The copy covers the missing catalogue and the
+          // non-member alike, exactly as the server refuses both.
+          <Alert color="red" title="Could not open this catalogue">
             <Text size="sm">
-              The deleted works could not be fetched. Check your connection and
-              try again.
+              This catalogue does not exist, or you do not have access to it.
             </Text>
-            <Button variant="default" onClick={retry}>
-              Retry
-            </Button>
-          </Stack>
-        </Alert>
-      ) : artworks.length === 0 ? (
-        <Text c="dimmed">Nothing has been deleted from this catalogue.</Text>
-      ) : (
-        <Stack gap="md">
-          <Group justify="space-between">
-            <Text size="sm" c="dimmed">
-              {artworks.length} artwork{artworks.length === 1 ? "" : "s"}
-              {selectedIds.length > 0
-                ? ` — ${selectedIds.length} selected`
-                : ""}
-            </Text>
-            {selectedIds.length > 0 ? (
-              <Button
-                onClick={() => void restoreSelected()}
-                loading={restoringSelected}
-                disabled={restoringSelected || restoringId !== null}
-              >
-                Restore selected
+          </Alert>
+        ) : loadError === "transport" ? (
+          <Alert color="red" title="Could not load deleted artworks">
+            <Stack gap="sm" align="flex-start">
+              <Text size="sm">
+                The deleted works could not be fetched. Check your connection
+                and try again.
+              </Text>
+              <Button variant="default" onClick={retry}>
+                Retry
               </Button>
-            ) : null}
-          </Group>
-          <DataTable<Artwork>
-            idAccessor="id"
-            records={artworks}
-            columns={columns}
-            selectedRecords={selectedRecords}
-            onSelectedRecordsChange={(records) =>
-              setSelectedIds(records.map((record) => record.id))
-            }
-            withTableBorder
-            highlightOnHover
-            striped={false}
-            minHeight={200}
-          />
-        </Stack>
-      )}
-    </Stack>
+            </Stack>
+          </Alert>
+        ) : artworks.length === 0 ? (
+          <Text c="dimmed">Nothing has been deleted from this catalogue.</Text>
+        ) : (
+          <Stack gap="md">
+            <Group justify="space-between">
+              <Text size="sm" c="dimmed">
+                {artworks.length} artwork{artworks.length === 1 ? "" : "s"}
+                {selectedIds.length > 0
+                  ? ` — ${selectedIds.length} selected`
+                  : ""}
+              </Text>
+              {selectedIds.length > 0 ? (
+                <Button
+                  onClick={() => void restoreSelected()}
+                  loading={restoringSelected}
+                  disabled={restoringSelected || restoringId !== null}
+                >
+                  Restore selected
+                </Button>
+              ) : null}
+            </Group>
+            <DataTable<Artwork>
+              idAccessor="id"
+              records={artworks}
+              columns={columns}
+              selectedRecords={selectedRecords}
+              onSelectedRecordsChange={(records) =>
+                setSelectedIds(records.map((record) => record.id))
+              }
+              withTableBorder
+              highlightOnHover
+              striped={false}
+              minHeight={200}
+            />
+          </Stack>
+        )}
+      </Stack>
+    </>
   );
 };
 

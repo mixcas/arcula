@@ -6,11 +6,11 @@ import {
   Code,
   Divider,
   Group,
-  Loader,
   Stack,
   Text,
 } from "@mantine/core";
 import { IconCopy } from "@tabler/icons-react";
+import InlineLoader from "@/components/InlineLoader";
 import type { ConnectionsRead } from "@arcula/shared";
 import { connectionService } from "@/services/connectionService";
 import { relativeTime } from "@/utils/relativeTime";
@@ -110,9 +110,7 @@ const AgentAccessCard: React.FC = () => {
       {loadFailed ? (
         <Alert color="red">Could not load your connections.</Alert>
       ) : !connections ? (
-        <Group justify="center" py="md">
-          <Loader size="sm" />
-        </Group>
+        <InlineLoader label="Loading connections" />
       ) : (
         <>
           <Group gap="xs" wrap="nowrap">

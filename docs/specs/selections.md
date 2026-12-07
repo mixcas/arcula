@@ -313,7 +313,7 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
 
 ### The web
 
-- **Routes**, in `apps/web/src/App.tsx`:
+- **Routes**, in `apps/web/src/routes.tsx`:
 
   ```
   /selection/:selectionId                        PublicSelectionPage
@@ -331,13 +331,13 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
   `/api/v1`, parsing every read through the shared schemas and resolving a 404
   on a single Selection to `null`. No react-query; components call it in effects
   and handlers, as `catalogueService` and `artworkService` do.
-- **The public data layer** is a `usePublicSelection.ts` beside
-  `usePublicCatalogue.ts`, with the same discriminated union
+- **The public data layer** is `publicSelectionLoaders.ts` beside
+  `publicState.ts`, with the same discriminated union
   (`invalid | loading | error | private | locked | notFound | ready`), the same
   two-call order — Selection first, works second — and the same `publicFailure`
   fold, with `password-required` bubble
   `{ selectionName }` parsed from `details`. The lock screen calls
-  `selectionService.unlockSelection` and the page's `reload`.
+  `selectionService.unlockSelection` and revalidates the route loader.
 - **The lock screen is extracted**, not duplicated: the presentational piece
   moves out of `CatalogueLockScreen.tsx` into a `LockScreen` that takes the name
   to show and an `onUnlock` callback, and the Catalogue's page becomes one

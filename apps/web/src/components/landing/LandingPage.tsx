@@ -1,5 +1,6 @@
 import React from "react";
 import { Box } from "@mantine/core";
+import PageHead from "@/metadata/PageHead";
 import AgentBand from "./AgentBand";
 import CataloguesSection from "./CataloguesSection";
 import { LANDING_METADATA } from "./content";
@@ -24,19 +25,19 @@ import SiteFooter from "./SiteFooter";
  * selections, how to begin, what the product does, the agent band, the
  * questions, one last ask and the footer.
  *
- * The head metadata is rendered here rather than written to `document.head`
- * in an effect: React 19 hoists `<title>` and `<meta>` from the component tree
- * into `<head>`, so the page's title and Open Graph tags unmount with the
- * route. No image is declared because none exists.
+ * The head metadata passes through the same `PageHead` every route uses, so
+ * the title and Open Graph tags unmount with the route. The landing is the one
+ * page whose title is written whole — it is the brand's product line, not a
+ * document's name — and its URL is built from the configured origin rather
+ * than a hardcoded address.
  */
 const LandingPage: React.FC = () => (
   <Box bg={LANDING_PALETTE.paper}>
-    <title>{LANDING_METADATA.title}</title>
-    <meta name="description" content={LANDING_METADATA.description} />
-    <meta property="og:title" content={LANDING_METADATA.title} />
-    <meta property="og:description" content={LANDING_METADATA.description} />
-    <meta property="og:url" content={LANDING_METADATA.url} />
-    <meta property="og:type" content={LANDING_METADATA.type} />
+    <PageHead
+      title={LANDING_METADATA.title}
+      description={LANDING_METADATA.description}
+      og={{ type: LANDING_METADATA.type, path: "/" }}
+    />
 
     <HeroSection />
     <RecordSection />

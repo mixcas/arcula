@@ -11,6 +11,8 @@ import { schemaResolver, useForm } from "@mantine/form";
 import { Link, useParams } from "react-router-dom";
 import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -88,6 +90,7 @@ const ResetPasswordPage: React.FC = () => {
 
   return (
     <>
+      <PageHead title={pageTitle("Set a new password")} />
       <Text size="h2">Set a new password</Text>
 
       {failure && (

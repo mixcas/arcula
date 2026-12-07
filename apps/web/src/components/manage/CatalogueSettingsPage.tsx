@@ -24,7 +24,6 @@ import {
   Button,
   Container,
   Group,
-  Loader,
   Scroller,
   Tabs,
   Text,
@@ -37,6 +36,9 @@ import {
   type Catalogue,
   type CatalogueUpdatePayload,
 } from "@arcula/shared";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "../../services/catalogueService";
 import { trackEvent } from "@/telemetry/logRocket";
 import { resolveSkin, resolveSkinOptions } from "@/skins/registry";
@@ -141,16 +143,35 @@ const CatalogueSettingsPage: React.FC = () => {
     });
   }, [param, tabParam, activeTab, catalogue, catalogueId, navigate]);
 
+  const head = (
+    <PageHead title={pageTitle("Catalogue settings", catalogue?.name)} />
+  );
+
   if (!catalogueId) {
-    return <Alert color="red">Invalid catalogue id</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Invalid catalogue id</Alert>
+      </>
+    );
   }
 
   if (loading) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading catalogue settings" />
+      </>
+    );
   }
 
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
 
   // The load resolves to exactly one of a document and a load error before
@@ -160,7 +181,12 @@ const CatalogueSettingsPage: React.FC = () => {
   // the registry rather than stored raw, which is also what a save compares
   // against.
   if (!catalogue) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading catalogue settings" />
+      </>
+    );
   }
   const loadedSkin = resolveSkin(catalogue.skin);
   const { options: loadedOptions, dropped } = resolveSkinOptions(
@@ -250,20 +276,22 @@ const CatalogueSettingsPage: React.FC = () => {
   };
 
   return (
-    <Container size="xl">
-      <Group justify="space-between" align="center" mb="xl" gap="xl">
-        <Text size="h2">Catalogue settings</Text>
-        {/* One obvious step, for every tab: back to the catalogue. */}
-        <Button
-          component={Link}
-          to={`/manage/catalogue/${param}`}
-          variant="outline"
-        >
-          Back to catalogue
-        </Button>
-      </Group>
+    <>
+      {head}
+      <Container size="xl">
+        <Group justify="space-between" align="center" mb="xl" gap="xl">
+          <Text size="h2">Catalogue settings</Text>
+          {/* One obvious step, for every tab: back to the catalogue. */}
+          <Button
+            component={Link}
+            to={`/manage/catalogue/${param}`}
+            variant="outline"
+          >
+            Back to catalogue
+          </Button>
+        </Group>
 
-      {/*
+        {/*
         Controlled: the tab in the address is the tab shown, and choosing
         another is a navigation, not local state — which is what makes each
         tab a real address and a refresh keep the member on it.
@@ -271,56 +299,57 @@ const CatalogueSettingsPage: React.FC = () => {
         panels unmount, so the Access card fetches nothing until its tab is
         reached and a tab left mid-edit comes back clean.
       */}
-      <Tabs
-        value={activeTab}
-        onChange={(value) => {
-          if (value === null) {
-            return;
-          }
-          void navigate(`/manage/catalogue/${param}/settings/${value}`);
-        }}
-        keepMounted={false}
-      >
-        <Tabs.List>
-          <Scroller>
-            {SETTINGS_TABS.map((tab) => (
-              <Tabs.Tab key={tab} value={tab}>
-                {TAB_LABELS[tab]}
-              </Tabs.Tab>
-            ))}
-          </Scroller>
-        </Tabs.List>
+        <Tabs
+          value={activeTab}
+          onChange={(value) => {
+            if (value === null) {
+              return;
+            }
+            void navigate(`/manage/catalogue/${param}/settings/${value}`);
+          }}
+          keepMounted={false}
+        >
+          <Tabs.List>
+            <Scroller>
+              {SETTINGS_TABS.map((tab) => (
+                <Tabs.Tab key={tab} value={tab}>
+                  {TAB_LABELS[tab]}
+                </Tabs.Tab>
+              ))}
+            </Scroller>
+          </Tabs.List>
 
-        <Tabs.Panel value="general">
-          <GeneralTab
-            catalogue={catalogue}
-            saving={saving}
-            onSave={saveGeneral}
-          />
-        </Tabs.Panel>
+          <Tabs.Panel value="general">
+            <GeneralTab
+              catalogue={catalogue}
+              saving={saving}
+              onSave={saveGeneral}
+            />
+          </Tabs.Panel>
 
-        <Tabs.Panel value="public">
-          <PublicTab
-            skin={loadedSkin.id}
-            skinOptions={loadedOptions}
-            staleOptionCount={dropped.length}
-            saving={saving}
-            onSave={savePublic}
-          />
-        </Tabs.Panel>
+          <Tabs.Panel value="public">
+            <PublicTab
+              skin={loadedSkin.id}
+              skinOptions={loadedOptions}
+              staleOptionCount={dropped.length}
+              saving={saving}
+              onSave={savePublic}
+            />
+          </Tabs.Panel>
 
-        {/* The card draws its own card, so the panel renders it directly;
+          {/* The card draws its own card, so the panel renders it directly;
             keyed by id so another catalogue starts from a loading card
             rather than the previous catalogue's members. */}
-        <Tabs.Panel value="access">
-          <AccessCard key={catalogueId} catalogueId={catalogueId} />
-        </Tabs.Panel>
+          <Tabs.Panel value="access">
+            <AccessCard key={catalogueId} catalogueId={catalogueId} />
+          </Tabs.Panel>
 
-        <Tabs.Panel value="data">
-          <DataTab catalogueParam={param ?? ""} catalogue={catalogue} />
-        </Tabs.Panel>
-      </Tabs>
-    </Container>
+          <Tabs.Panel value="data">
+            <DataTab catalogueParam={param ?? ""} catalogue={catalogue} />
+          </Tabs.Panel>
+        </Tabs>
+      </Container>
+    </>
   );
 };
 

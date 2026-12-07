@@ -1270,10 +1270,11 @@ An expired job refuses Confirm and Retry but can still be discarded.
   one Selection's manage page, and the account profile, whose agent-access card
   carries the endpoint and the Connected apps list.
 
-App chrome has one header shape — the same bar, wordmark on the left and a
-session-following right side — rendered by the shared layout modules, while a
-skin-rendered Catalogue and the PDF viewer keep their own chrome because the
-presentation belongs to the Catalogue.
+App chrome has one header shape — the same bar, wordmark and a manage-only
+breadcrumb trail derived from the address on the left, and a session-following
+right side — rendered by the shared layout modules, while a skin-rendered
+Catalogue and the PDF viewer keep their own chrome because the presentation
+belongs to the Catalogue.
 
 The landing page at `/` has one job: a visitor who has never heard of Árcula
 should be able to decide, in one scroll, whether it is for them. It is composed
@@ -1322,8 +1323,8 @@ re-enters the same way: the next read is refused again and the reader lands back
 on the lock screen rather than on an error page.
 
 A Selection's public address is `PublicSelectionPage.tsx` over
-`usePublicSelection.ts`: the same state union and canonical-URL rewrite as the
-Catalogue's, a `password-required` refusal folded to the shared `LockScreen`
+`publicSelectionLoaders.ts`: the same state union and canonical-URL rewrite as
+the Catalogue's, a `password-required` refusal folded to the shared `LockScreen`
 (named for a selection), and the Selection read before the works read, so a
 refused Selection never issues the second round trip. The works arrive in the
 curator's order with Drafts included, and the page passes them untouched: a
@@ -1337,7 +1338,10 @@ Selection's own name and description, with the source Catalogue's
 private Catalogue. `options` are the source Catalogue's resolved skin options,
 so a Selection inherits the presentation without a picker. An empty Selection
 still renders its name and description through the skin, with one app-chrome
-line saying it has no works yet.
+line saying it has no works yet. `PublicSelectionArtworkPage.tsx` is the same
+shell for one work: `selectionArtworkLoader` reads the Selection first, then the
+one curated work (never the works list), canonicalises both segments and folds a
+refused Selection or an uncurated work into one not-found.
 
 The curation surfaces live under the Catalogue. `SelectionsPage.tsx` is the
 name-ordered list — each row's name, visibility, live-work count and last

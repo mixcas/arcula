@@ -45,7 +45,13 @@ const config: KnipConfig = {
       project: ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
     },
     "apps/web": {
-      entry: ["index.html", "tests/helpers/**"],
+      // The server entry is the SSR process start; the PDF stub is a build
+      // input the SSR config resolves by path, so knip cannot see the edge.
+      entry: [
+        "src/entry-server.tsx",
+        "src/server/pdfStub.tsx",
+        "tests/helpers/**",
+      ],
       project: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
     },
     "packages/shared": {

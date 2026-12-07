@@ -7,11 +7,13 @@ import {
   Button,
   Group,
   Alert,
-  Loader,
   Divider,
 } from "@mantine/core";
+import PageLoader from "@/components/PageLoader";
 import { schemaResolver, useForm } from "@mantine/form";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import AgentAccessCard from "./AgentAccessCard";
 import { meService } from "@/services/meService";
 import { authClient } from "@/auth/client";
@@ -256,18 +258,26 @@ const ProfileForms: React.FC<{ me: SessionUserRead }> = ({ me }) => {
 const ProfilePage: React.FC = () => {
   const { me } = useAuth();
 
+  const head = <PageHead title={pageTitle("Account")} />;
+
   // /me is in flight (or failed — the provider degrades to null and the
   // tier UI falls back free): the forms need the loaded profile for their
   // initial values, so there is nothing to show but the wait.
   if (!me) {
     return (
-      <Group justify="center" py="xl">
-        <Loader />
-      </Group>
+      <>
+        {head}
+        <PageLoader label="Loading account" />
+      </>
     );
   }
 
-  return <ProfileForms me={me} />;
+  return (
+    <>
+      {head}
+      <ProfileForms me={me} />
+    </>
+  );
 };
 
 export default ProfilePage;

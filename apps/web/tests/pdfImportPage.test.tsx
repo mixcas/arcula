@@ -29,6 +29,7 @@ import {
 } from "@arcula/shared";
 
 import PdfImportPage from "@/components/manage/import/pdf/PdfImportPage";
+import { PdfImportRoute } from "@/routePages";
 import { PdfExtractError } from "@/components/manage/import/pdf/pdfProtocol";
 import {
   extractPdf as extractPdfModule,
@@ -80,6 +81,17 @@ vi.mock("@/services/pdfImportService", () => ({
 
 vi.mock("@/components/manage/import/pdf/pdfExtractClient", () => ({
   extractPdf: vi.fn(),
+}));
+
+// The route test renders the manage shell; its account control reads auth,
+// which is not this suite's subject.
+vi.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({
+    currentUser: null,
+    me: null,
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
 }));
 
 Object.defineProperty(window, "matchMedia", {
@@ -485,6 +497,37 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe("the import route", () => {
+  it("mounts inside the manage shell", async () => {
+    render(
+      <MantineProvider>
+        <ModalsProvider>
+          <Notifications />
+          <MemoryRouter
+            initialEntries={[`/manage/catalogue/${CATALOGUE_ID}/import/pdf`]}
+          >
+            <Routes>
+              <Route
+                path="/manage/catalogue/:catalogueId/import/pdf"
+                element={<PdfImportRoute />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </ModalsProvider>
+      </MantineProvider>,
+    );
+
+    // The page is client-only and lazy: wait for its file step, then prove the
+    // authenticated frame is still around it. Without the route's ManageLayout
+    // the mounted page replaced the fallback's frame with bare content.
+    await waitFor(
+      () => expect(document.querySelector('input[type="file"]')).not.toBeNull(),
+      { timeout: 5000 },
+    );
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+  });
+});
 
 describe("a job the address names", () => {
   it("explains a missing import, what survived, and the way back", async () => {

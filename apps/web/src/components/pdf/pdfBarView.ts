@@ -28,8 +28,8 @@
 
 import { catalogueSlug, selectionSlug } from "@arcula/shared";
 
-import type { PublicState } from "@/components/catalogue/usePublicCatalogue";
-import type { PublicSelectionState } from "@/components/catalogue/usePublicSelection";
+import type { PublicState } from "@/public/publicState";
+import type { PublicSelectionState } from "@/public/publicState";
 import {
   cataloguePdfFileName,
   selectionPdfFileName,

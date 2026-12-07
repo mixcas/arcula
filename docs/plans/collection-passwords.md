@@ -22,7 +22,7 @@ what the work had to reconcile — none of it describes the code today.
 - `CollectionSettingsPage.tsx` already renders a `Require Password` switch and a
   `PasswordInput` (`:66-67`, `:267-286`) — orphaned from an earlier design, never
   sent in the update payload and never loaded from the collection.
-- `usePublicCatalogue.ts`'s doc comment still refers to a "password prompt"
+- `publicState.ts`'s fold comment still refers to a "password prompt"
   that does not exist.
 - There is no rate limiter anywhere in the product.
 
@@ -91,7 +91,7 @@ invalid-password` on a miss; `429` past the throttle window. The route shipped
    `collectionReadSchema` / `Collection` gain optional `isPasswordProtected`;
    `passwordSchema` (the length rule) lives next to the other shared schemas.
 10. **Web:**
-    - `usePublicCatalogue.ts` gains the `locked` status in the union, and
+    - `publicState.ts` gains the `locked` status in the union, and
       `publicCollectionState` gains its pure branch.
     - `PublicCollectionPage` renders the lock screen (app chrome, **not** a
       skin) and re-runs the load on success — the collection read stays
@@ -115,7 +115,7 @@ invalid-password` on a miss; `429` past the throttle window. The route shipped
   succeeds with the grant and is refused without it → a password change revokes
   the outstanding grant.
 - **Deleted/rewritten:** the orphaned settings UI has no test to delete; the
-  `usePublicCatalogue` doc comment's stale "password prompt" reference goes.
+  public-state fold's stale "password prompt" reference goes.
 - **Not written:** anything asserting a Mantine control exists. If a mutation to
   the lock screen would be invisible in review, it earns a tier-2 case; otherwise
   it is screenshots' job.

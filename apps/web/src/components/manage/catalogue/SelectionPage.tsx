@@ -26,7 +26,6 @@ import {
   Grid,
   Group,
   List,
-  Loader,
   PasswordInput,
   SegmentedControl,
   Stack,
@@ -53,6 +52,9 @@ import {
   type Selection,
   type SelectionUpdatePayload,
 } from "@arcula/shared";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError } from "@/services/api";
 import { catalogueService } from "@/services/catalogueService";
 import { selectionService } from "@/services/selectionService";
@@ -504,22 +506,54 @@ const SelectionPage: React.FC = () => {
     });
   };
 
+  // The Selection is the subject, so its Catalogue is not a title on its own:
+  // until the Selection arrives the page is the brand alone, as the route
+  // table's "brand before" says.
+  const head = (
+    <PageHead
+      title={pageTitle(
+        selection?.name,
+        selection ? catalogue?.name : undefined,
+      )}
+    />
+  );
+
   if (!catalogueId || !selectionId) {
-    return <Alert color="red">That selection link is not valid.</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">That selection link is not valid.</Alert>
+      </>
+    );
   }
 
   if (loading) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading selection" />
+      </>
+    );
   }
 
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
 
   // The load resolves to exactly one of a document and an error before
   // `loading` clears; this is the compiler's witness to that invariant.
   if (!catalogue || !selection) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading selection" />
+      </>
+    );
   }
 
   const settingsKey = [
@@ -542,110 +576,113 @@ const SelectionPage: React.FC = () => {
   )}`;
 
   return (
-    <Stack gap="xl">
-      <Group justify="space-between" align="center" gap="xl">
-        <Group>
-          <Text size="h2">{selection.name}</Text>
-          <Text c="dimmed" size="sm">
-            from {catalogue.name}
-          </Text>
-        </Group>
-        <Group gap="sm" wrap="wrap">
-          {/* Icon-only, as on the Catalogue's page: the tooltip is also the
+    <>
+      {head}
+      <Stack gap="xl">
+        <Group justify="space-between" align="center" gap="xl">
+          <Group>
+            <Text size="h2">{selection.name}</Text>
+            <Text c="dimmed" size="sm">
+              from {catalogue.name}
+            </Text>
+          </Group>
+          <Group gap="sm" wrap="wrap">
+            {/* Icon-only, as on the Catalogue's page: the tooltip is also the
               accessible name, and Back stays a word because it is the one
               control here that does not leave the app. */}
-          <Tooltip label="View page" withArrow>
-            <ActionIcon
-              variant="subtle"
-              size="lg"
-              component="a"
-              href={selectionPath}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="View page"
+            <Tooltip label="View page" withArrow>
+              <ActionIcon
+                variant="subtle"
+                size="lg"
+                component="a"
+                href={selectionPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="View page"
+              >
+                <IconWorld size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Open PDF" withArrow>
+              <ActionIcon
+                variant="subtle"
+                size="lg"
+                component="a"
+                href={`${selectionPath}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open PDF"
+              >
+                <IconFileTypePdf size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Button
+              component={Link}
+              to={`/manage/catalogue/${catalogueSlug(
+                catalogue.name,
+                catalogue.id,
+              )}/selections`}
+              variant="outline"
+              leftSection={<IconArrowBackUp size={16} />}
             >
-              <IconWorld size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Open PDF" withArrow>
-            <ActionIcon
-              variant="subtle"
-              size="lg"
-              component="a"
-              href={`${selectionPath}/pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open PDF"
-            >
-              <IconFileTypePdf size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Button
-            component={Link}
-            to={`/manage/catalogue/${catalogueSlug(
-              catalogue.name,
-              catalogue.id,
-            )}/selections`}
-            variant="outline"
-            leftSection={<IconArrowBackUp size={16} />}
-          >
-            Back to selections
-          </Button>
+              Back to selections
+            </Button>
+          </Group>
         </Group>
-      </Group>
 
-      {note ? (
-        <Text size="sm" c="dimmed">
-          {publishWarningNote(note, catalogue.name)}
-        </Text>
-      ) : null}
+        {note ? (
+          <Text size="sm" c="dimmed">
+            {publishWarningNote(note, catalogue.name)}
+          </Text>
+        ) : null}
 
-      {/* Works first in the DOM, so a narrow screen curates before it
+        {/* Works first in the DOM, so a narrow screen curates before it
           administers; on wide screens the same order puts the settings rail on
           the right. The Draft count rides the Works header because it is a
           fact about that list. */}
-      <Grid gap="xl" align="flex-start">
-        <Grid.Col span={{ base: 12, lg: 8 }}>
-          <SelectionWorksList
-            catalogueId={catalogueId}
-            selectionId={selectionId}
-            works={works}
-            onChanged={reloadPage}
-          />
-        </Grid.Col>
-
-        <Grid.Col span={{ base: 12, lg: 4 }}>
-          <Stack gap="xl">
-            <SelectionSettings
-              key={settingsKey}
-              selection={selection}
-              saving={saving}
-              onSave={save}
+        <Grid gap="xl" align="flex-start">
+          <Grid.Col span={{ base: 12, lg: 8 }}>
+            <SelectionWorksList
+              catalogueId={catalogueId}
+              selectionId={selectionId}
+              works={works}
+              onChanged={reloadPage}
             />
+          </Grid.Col>
 
-            <Card withBorder padding="lg">
-              <Stack>
-                <Text size="h3">Delete selection</Text>
-                <Text size="sm" c="dimmed">
-                  Deleting a selection removes it from this catalogue&rsquo;s
-                  list. Its artworks, their photos and the catalogue are
-                  untouched.
-                </Text>
-                <Group justify="flex-end">
-                  <Button
-                    color="red"
-                    variant="light"
-                    onClick={() => confirmDelete(selection)}
-                  >
-                    Delete
-                  </Button>
-                </Group>
-              </Stack>
-            </Card>
-          </Stack>
-        </Grid.Col>
-      </Grid>
-    </Stack>
+          <Grid.Col span={{ base: 12, lg: 4 }}>
+            <Stack gap="xl">
+              <SelectionSettings
+                key={settingsKey}
+                selection={selection}
+                saving={saving}
+                onSave={save}
+              />
+
+              <Card withBorder padding="lg">
+                <Stack>
+                  <Text size="h3">Delete selection</Text>
+                  <Text size="sm" c="dimmed">
+                    Deleting a selection removes it from this catalogue&rsquo;s
+                    list. Its artworks, their photos and the catalogue are
+                    untouched.
+                  </Text>
+                  <Group justify="flex-end">
+                    <Button
+                      color="red"
+                      variant="light"
+                      onClick={() => confirmDelete(selection)}
+                    >
+                      Delete
+                    </Button>
+                  </Group>
+                </Stack>
+              </Card>
+            </Stack>
+          </Grid.Col>
+        </Grid>
+      </Stack>
+    </>
   );
 };
 

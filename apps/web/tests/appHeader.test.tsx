@@ -21,10 +21,11 @@ import type { ReturnState } from "@/utils/returnPath";
  * The manage cases pin where the wordmark leads, which name the menu trigger
  * announces, which items the menu offers, and that the manage header does not
  * offer a second way to the page it is already on. The public cases pin the
- * same shape on the anonymous side of the app: the auth doors a signed-out
- * visitor gets, the account menu a signed-in one gets, the page the header
- * refuses to link to because the visitor is already there, and the one page
- * (an invitation) whose path the doors carry through authentication.
+ * same shape on the anonymous side of the app, including that it carries no
+ * manage trail: the auth doors a signed-out visitor gets, the account menu a
+ * signed-in one gets, the page the header refuses to link to because the
+ * visitor is already there, and the one page (an invitation) whose path the
+ * doors carry through authentication.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -106,7 +107,11 @@ const LocationProbe: React.FC = () => {
 
 const renderInApp = (element: React.ReactElement, path = "/manage") =>
   render(
-    <MantineProvider>
+    // Mantine's test environment keeps the account menu inline, untransitioned
+    // and unmeasured: jsdom has no layout, and floating-ui can otherwise mark
+    // the open menu's reference detached and hide the dropdown with
+    // `display: none`, which `getByRole` ignores. See cataloguePage.test.tsx.
+    <MantineProvider env="test">
       <MemoryRouter initialEntries={[path]}>
         <LocationProbe />
         {element}
@@ -132,9 +137,9 @@ const openAccountMenu = async (accessibleName: string) => {
 /**
  * The menu's items, read in one snapshot.
  *
- * Mantine portals the dropdown and its transition can hide it again between
- * separate lookups in jsdom, so every item is taken together — the same
- * precaution `cataloguePage.test.tsx` takes with its actions menu.
+ * The items render together; taking them from a single lookup keeps the
+ * assertions about the set rather than racing several queries against a
+ * re-render.
  */
 const menuItems = async () => {
   const items = await screen.findAllByRole("menuitem");
@@ -216,6 +221,17 @@ describe("the public header signed out", () => {
     // No session, so no account control.
     expect(
       screen.queryByRole("button", { name: /account menu/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("the public header's chrome", () => {
+  it("carries no manage breadcrumb trail", () => {
+    authState.currentUser = null;
+    renderInApp(<PublicNavBar />, "/login");
+
+    expect(
+      screen.queryByRole("navigation", { name: "Breadcrumb" }),
     ).not.toBeInTheDocument();
   });
 });

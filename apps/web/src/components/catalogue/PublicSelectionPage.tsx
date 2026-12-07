@@ -1,11 +1,18 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 import { Container, Text } from "@mantine/core";
 
 import LockScreen from "@/components/LockScreen";
+import PageHead from "@/metadata/PageHead";
+import { publicSelectionMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicSelection } from "./usePublicSelection";
+import type { SelectionLoaderData } from "@/public/publicSelectionLoaders";
 import { artworkSlug, parseId, selectionSlug } from "@arcula/shared";
 import { selectionService } from "@/services/selectionService";
 
@@ -33,8 +40,9 @@ const PublicSelectionPage: React.FC = () => {
   // Routes carry "{slug}-{id}" but the API only ever knows the id.
   const selectionId = parseId(param ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicSelection(selectionId);
+  const state = useLoaderData<SelectionLoaderData>();
   // Read once so the effect below and the render agree on the same object.
   const ready = state.status === "ready" ? state.value : null;
 
@@ -52,24 +60,27 @@ const PublicSelectionPage: React.FC = () => {
     void navigate(`/selection/${canonical}`, { replace: true });
   }, [param, ready, navigate]);
 
+  // The head is outside the status branches: a lock names the Selection, and
+  // a private, missing or failed read names only the brand.
+  const meta = publicSelectionMeta(state);
+
+  let body: React.ReactNode;
   if (state.status === "locked") {
     // App chrome, and the same load on success: the unlock sets the grant
     // cookie and this page re-runs the ordinary read. The attempt is the page's
     // — the screen itself calls nothing.
-    return (
+    body = (
       <LockScreen
         noun="selection"
         name={state.selectionName}
         onUnlock={async (password) => {
           await selectionService.unlockSelection(selectionId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );
-  }
-
-  if (state.status !== "ready") {
-    return (
+  } else if (state.status !== "ready") {
+    body = (
       <PublicStateMessage
         status={state.status}
         labels={{
@@ -80,44 +91,55 @@ const PublicSelectionPage: React.FC = () => {
         }}
       />
     );
-  }
+  } else {
+    const { selection: document, artworks } = state.value;
+    const { selection, catalogueName, skin, skinOptions } = document;
+    const selectionPath = `/selection/${selectionSlug(
+      selection.name,
+      selection.id,
+    )}`;
 
-  const { selection: document, artworks } = state.value;
-  const { selection, catalogueName, skin, skinOptions } = document;
-  const selectionPath = `/selection/${selectionSlug(
-    selection.name,
-    selection.id,
-  )}`;
+    body = (
+      <>
+        {artworks.length === 0 ? (
+          /*
+            An empty Selection still shows its own name and description through
+            the skin; this line is app chrome, because the skin's empty stage
+            would otherwise read as a loading failure. One sentence is the whole
+            state, and it is shown for a genuinely empty Selection only.
+          */
+          <Container size="xl" pt="4rem">
+            <Text>This selection has no works yet.</Text>
+          </Container>
+        ) : null}
+
+        <SkinHost
+          view="selection"
+          subject={{
+            name: selection.name,
+            description: selection.description,
+            catalogueName,
+          }}
+          artworks={artworks}
+          selectionPath={selectionPath}
+          artworkPath={(artwork) =>
+            `${selectionPath}/artwork/${artworkSlug(artwork.title, artwork.id)}`
+          }
+          skin={skin}
+          skinOptions={skinOptions}
+        />
+      </>
+    );
+  }
 
   return (
     <>
-      {artworks.length === 0 ? (
-        /*
-          An empty Selection still shows its own name and description through
-          the skin; this line is app chrome, because the skin's empty stage
-          would otherwise read as a loading failure. One sentence is the whole
-          state, and it is shown for a genuinely empty Selection only.
-        */
-        <Container size="xl" pt="4rem">
-          <Text>This selection has no works yet.</Text>
-        </Container>
-      ) : null}
-
-      <SkinHost
-        view="selection"
-        subject={{
-          name: selection.name,
-          description: selection.description,
-          catalogueName,
-        }}
-        artworks={artworks}
-        selectionPath={selectionPath}
-        artworkPath={(artwork) =>
-          `${selectionPath}/artwork/${artworkSlug(artwork.title, artwork.id)}`
-        }
-        skin={skin}
-        skinOptions={skinOptions}
+      <PageHead
+        title={meta.title}
+        description={meta.description}
+        og={meta.og}
       />
+      {body}
     </>
   );
 };

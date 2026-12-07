@@ -25,13 +25,13 @@ import {
   Checkbox,
   Group,
   Image,
-  Loader,
   Modal,
   Paper,
   ScrollArea,
   Stack,
   Text,
 } from "@mantine/core";
+import InlineLoader from "@/components/InlineLoader";
 import { notifications } from "@mantine/notifications";
 import {
   IconGripVertical,
@@ -287,7 +287,7 @@ const AddWorksBody: React.FC<AddWorksModalProps> = ({
       </Text>
       {error ? <Alert color="red">{error}</Alert> : null}
       {loading ? (
-        <Loader />
+        <InlineLoader label="Loading artworks" />
       ) : options.length === 0 ? (
         <Text>
           Every artwork in this catalogue is already in the selection.
@@ -421,15 +421,13 @@ const SelectionWorksList: React.FC<SelectionWorksListProps> = ({
               </Text>
             ) : null}
           </Group>
-          {works.length > 0 ? (
-            <Button
-              variant="light"
-              leftSection={<IconLibraryPlus size={16} />}
-              onClick={() => setPickerOpen(true)}
-            >
-              Add artworks
-            </Button>
-          ) : null}
+          <Button
+            variant="light"
+            leftSection={<IconLibraryPlus size={16} />}
+            onClick={() => setPickerOpen(true)}
+          >
+            Add artworks
+          </Button>
         </Group>
 
         {draftCount > 0 ? (
@@ -445,15 +443,6 @@ const SelectionWorksList: React.FC<SelectionWorksListProps> = ({
               Add the artworks this selection should show. The order here is the
               order a reader sees.
             </Text>
-            <Group>
-              <Button
-                variant="default"
-                leftSection={<IconLibraryPlus size={16} />}
-                onClick={() => setPickerOpen(true)}
-              >
-                Add artworks
-              </Button>
-            </Group>
           </Stack>
         ) : (
           <DndContext

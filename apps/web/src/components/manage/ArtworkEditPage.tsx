@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Loader, Text } from "@mantine/core";
+import { Alert, Button, Text } from "@mantine/core";
 import { useForm, schemaResolver } from "@mantine/form";
 import {
   useLocation,
@@ -11,6 +11,9 @@ import { notifications } from "@mantine/notifications";
 import { useArtworkPhotos } from "@/hooks/useArtworkPhotos";
 import { useArtworkDocuments } from "@/hooks/useArtworkDocuments";
 import { useArtistNames } from "@/hooks/useArtistNames";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
 import { ApiRequestError } from "@/services/api";
@@ -245,26 +248,58 @@ const ArtworkEditPage: React.FC = () => {
     }
   };
 
+  // The Artwork is the subject: until it arrives the page names only the
+  // brand, never the Catalogue it happens to belong to.
+  const head = (
+    <PageHead
+      title={pageTitle(
+        loadedTitle,
+        loadedTitle === null ? undefined : catalogueName,
+      )}
+    />
+  );
+
   if (!artworkId || !catalogueId) {
-    return <Alert color="red">Invalid artwork id</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Invalid artwork id</Alert>
+      </>
+    );
   }
 
   if (loading) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading artwork" />
+      </>
+    );
   }
 
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
 
   // The load resolves the shape with the work, so this is only the compiler's
   // witness that the form below has one.
   if (!enabledFields) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading artwork" />
+      </>
+    );
   }
 
   return (
     <>
+      {head}
       {isDeleted ? (
         <Alert color="orange" title="This artwork is deleted" mb="md">
           <Text size="sm">

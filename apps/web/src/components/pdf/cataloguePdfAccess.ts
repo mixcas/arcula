@@ -19,7 +19,7 @@
  */
 
 import { catalogueService } from "@/services/catalogueService";
-import { publicFailure } from "@/components/catalogue/usePublicCatalogue";
+import { publicFailure } from "@/public/publicState";
 import type { Catalogue } from "@arcula/shared";
 
 /** The verdict of the re-read: carry on, or stop in one of the viewer's states. */

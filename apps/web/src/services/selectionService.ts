@@ -7,8 +7,9 @@
  * Selection answers `null` on 404; a 403 stays an error, because the public
  * layer maps it to private or locked.
  *
- * No data-fetching library: components call these in effects and handlers, as
- * `catalogueService` and `artworkService` do.
+ * No data-fetching library: route loaders and components call these directly,
+ * as they do `catalogueService` and `artworkService`. The public reads take the
+ * host's transport so the same call runs in-process on the Lambda.
  */
 
 import {
@@ -24,7 +25,8 @@ import {
   type SelectionPublicRead,
   type SelectionUpdatePayload,
 } from "@arcula/shared";
-import { ApiRequestError, apiRequest } from "./api";
+import type { ApiTransport } from "@/appBootstrap";
+import { ApiRequestError, apiRequest, browserTransport } from "./api";
 
 const base = (catalogueId: string) =>
   `/api/v1/catalogues/${catalogueId}/selections`;
@@ -103,9 +105,14 @@ export const selectionService = {
    * the visitor page therefore parse one envelope from one route, and the
    * server — not the page — decides what a Draft or a document looks like.
    */
-  async getWorks(selectionId: string): Promise<Artwork[]> {
+  async getWorks(
+    selectionId: string,
+    transport: ApiTransport = browserTransport,
+  ): Promise<Artwork[]> {
     const body = await apiRequest<unknown>(
       `${publicBase}/${selectionId}/artworks`,
+      {},
+      transport,
     );
     return selectionWorksReadSchema.parse(body).artworks;
   },
@@ -150,9 +157,16 @@ export const selectionService = {
    * Selection resolves `null`; a protected one rejects `403 password-required`,
    * which the public layer maps to the lock screen.
    */
-  async getPublicSelection(id: string): Promise<SelectionPublicRead | null> {
+  async getPublicSelection(
+    id: string,
+    transport: ApiTransport = browserTransport,
+  ): Promise<SelectionPublicRead | null> {
     try {
-      const body = await apiRequest<unknown>(`${publicBase}/${id}`);
+      const body = await apiRequest<unknown>(
+        `${publicBase}/${id}`,
+        {},
+        transport,
+      );
       return selectionPublicReadSchema.parse(body);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 404) {
@@ -173,10 +187,13 @@ export const selectionService = {
   async getArtwork(
     selectionId: string,
     artworkId: string,
+    transport: ApiTransport = browserTransport,
   ): Promise<Artwork | null> {
     try {
       const body = await apiRequest<unknown>(
         `${publicBase}/${selectionId}/artworks/${artworkId}`,
+        {},
+        transport,
       );
       return artworkReadSchema.parse(body);
     } catch (err) {

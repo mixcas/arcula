@@ -1,0 +1,17 @@
+/*
+ * The app's stylesheets, in one entry.
+ *
+ * Both entries read this file: the client imports it so Vite emits it into the
+ * build and puts it in the manifest, and the dev host links it directly in the
+ * server-rendered document so the first response is styled before any script
+ * runs. The production host takes the same URLs from the manifest instead.
+ *
+ * No @mantine/modals/styles.css: the package ships none — Modal/Overlay styles
+ * come from @mantine/core.
+ */
+@import "@mantine/core/styles.css";
+@import "@mantine/dates/styles.css";
+@import "@mantine/dropzone/styles.css";
+@import "@mantine/carousel/styles.css";
+@import "@mantine/notifications/styles.css";
+@import "mantine-datatable/styles.css";

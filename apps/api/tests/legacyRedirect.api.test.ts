@@ -11,9 +11,6 @@
 // the middleware checks the target, not the old address, and therefore falls
 // through unchanged before the production rename.
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   artworks as artworksTable,
@@ -22,20 +19,20 @@ import {
 import { shortIdFromLegacy } from "@arcula/shared";
 import { closeDb, db } from "../src/db";
 import { req } from "./helpers/api";
+import {
+  createSpaFixture,
+  FIXTURE_PAGE_HTML,
+  type SpaFixture,
+} from "./helpers/spaFixture";
 
-const INDEX = "<html>LEGACY-REDIRECT-INDEX</html>";
-
-let distDir: string;
+let fixture: SpaFixture;
 
 beforeAll(async () => {
-  distDir = await mkdtemp(join(tmpdir(), "arcula-legacy-redirect-"));
-  await writeFile(join(distDir, "index.html"), INDEX);
-  process.env.WEB_DIST = distDir;
+  fixture = await createSpaFixture();
 });
 
 afterAll(async () => {
-  delete process.env.WEB_DIST;
-  await rm(distDir, { recursive: true, force: true });
+  await fixture.cleanup();
   await closeDb();
 });
 
@@ -71,11 +68,11 @@ async function insertArtwork(id: string, catalogueId: string): Promise<void> {
   });
 }
 
-/** The app shell a request that did not redirect answers. */
+/** The page a request that did not redirect answers. */
 async function expectShell(path: string): Promise<Response> {
   const res = await req("GET", path);
   expect(res.status).toBe(200);
-  expect(await res.text()).toBe(INDEX);
+  expect(await res.text()).toBe(FIXTURE_PAGE_HTML);
   expect(res.headers.get("location")).toBeNull();
   return res;
 }

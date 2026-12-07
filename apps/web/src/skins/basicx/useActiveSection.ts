@@ -229,20 +229,18 @@ export const useActiveSection = (
     [observe, unobserve],
   );
 
-  // jsdom implements no IntersectionObserver, so nothing would ever report a
-  // section as near and every section would stay empty. A browser without one
-  // would also rather show the whole catalogue than wait for an event that
-  // cannot fire, so this is the right failure mode and not only a test
-  // affordance.
+  // The server has no IntersectionObserver, so it renders every section with
+  // its photos. The client's first render must agree or React regenerates the
+  // whole skin on hydration; it therefore also starts with every section
+  // mounted, and narrows to the observed set only once the observer has
+  // reported at least one section. A browser without an observer never reports
+  // one and keeps the whole catalogue, which is the right degraded answer.
   //
   // `ids` rather than the registered elements: on the first render no ref has
   // been attached yet, so a ref-derived set would be empty — and an empty
   // `mountedIds` means no carousel renders, which means the sections would
   // never register either. The caller only passes ids it is rendering anyway.
-  const mountedIds =
-    typeof IntersectionObserver === "undefined"
-      ? new Set<string>(ids)
-      : nearIds;
+  const mountedIds = nearIds.size > 0 ? nearIds : new Set<string>(ids);
 
   // Same fallback as `activeId` below: without IntersectionObserver nothing
   // ever reports a section as reached, so the honest answer for a degraded

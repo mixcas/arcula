@@ -1,0 +1,120 @@
+// The heavy, lazily-loaded route components and their client-only boundaries.
+// Kept apart from the route table so the table's module exports data rather
+// than a mix of data and components: React Fast Refresh can then hot-swap the
+// table without guessing what the module is.
+//
+// The PDF renderer and the pdf.js parser are browser-only. Their pages stay
+// behind `React.lazy` and a `ClientOnly` boundary, so the server and the first
+// client render show the loading fallback and neither package enters the
+// server graph. The fallback renders the page head too, because the lazy page
+// owns its own head once it mounts: the tab is never blank.
+
+import React, { Suspense, type ReactNode } from "react";
+import type { ContainerProps } from "@mantine/core";
+
+import ManageLayout from "@/components/manage/layout/ManageLayout";
+import ClientOnly from "@/components/ClientOnly";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
+
+// The PDF renderer is a large separate chunk: only this route may import it,
+// so no other page pays for React-PDF in the main bundle.
+const CataloguePdfPage = React.lazy(
+  () => import("./components/pdf/CataloguePdfPage"),
+);
+// The same renderer serves a Selection's export; this route is its own chunk
+// entry so the public Selection pages never pay for React-PDF.
+const SelectionPdfPage = React.lazy(
+  () => import("./components/pdf/SelectionPdfPage"),
+);
+// The PDF importer parses with pdf.js inside its own Web Worker, and the
+// worker module is imported dynamically by the page. Lazily routing the page
+// is the first half of that rule: no other route may import it.
+const PdfImportPage = React.lazy(
+  () => import("./components/manage/import/pdf/PdfImportPage"),
+);
+
+/**
+ * The importer is a manage page, so it renders inside the authenticated
+ * shell. The PDF viewers bring their own branded `ManageLayout`; the importer
+ * does not, and without this wrapper the mounted page would replace the
+ * fallback's frame with bare content.
+ */
+const PdfImportWithLayout: React.FC = () => (
+  <ManageLayout containerProps={{ fluid: true }}>
+    <PdfImportPage />
+  </ManageLayout>
+);
+
+/** What both halves of the boundary render until the viewer is in the browser. */
+const PdfFallback: React.FC<{ containerProps?: ContainerProps }> = ({
+  containerProps,
+}) => (
+  <ManageLayout containerProps={containerProps}>
+    <div data-arcula-pdf-fallback>
+      <PageLoader label="Loading PDF" />
+    </div>
+  </ManageLayout>
+);
+
+interface PdfRouteProps {
+  /** The title before the document has loaded; the page replaces it. */
+  title: string;
+  containerProps?: ContainerProps;
+  children: ReactNode;
+}
+
+/**
+ * The server/first-render fallback and the client-only viewer, one boundary.
+ *
+ * The head is rendered on both sides of the boundary: the fallback names the
+ * page before the viewer exists, and the loaded page installs the document's
+ * own name. Only one of the two is mounted at a time, so there is never a
+ * second `<title>`.
+ */
+const PdfRoute: React.FC<PdfRouteProps> = ({
+  title,
+  containerProps,
+  children,
+}) => {
+  const fallback = (
+    <>
+      <PageHead title={title} />
+      <PdfFallback containerProps={containerProps} />
+    </>
+  );
+
+  return (
+    <ClientOnly fallback={fallback}>
+      <Suspense fallback={fallback}>{children}</Suspense>
+    </ClientOnly>
+  );
+};
+
+export const CataloguePdfRoute: React.FC = () => (
+  <PdfRoute
+    title={pageTitle("Catalogue PDF")!}
+    containerProps={{ fluid: true }}
+  >
+    <CataloguePdfPage />
+  </PdfRoute>
+);
+
+export const SelectionPdfRoute: React.FC = () => (
+  <PdfRoute
+    title={pageTitle("Selection PDF")!}
+    containerProps={{ fluid: true }}
+  >
+    <SelectionPdfPage />
+  </PdfRoute>
+);
+
+export const PdfImportRoute: React.FC = () => (
+  <PdfRoute
+    title={pageTitle("Import artworks from PDF")!}
+    containerProps={{ fluid: true }}
+  >
+    <PdfImportWithLayout />
+  </PdfRoute>
+);

@@ -10,10 +10,10 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "@/App";
+import { routes } from "@/routes";
 import { authClient } from "@/auth/client";
 
 /**
@@ -69,9 +69,9 @@ const resetPassword = vi.mocked(authClient.resetPassword);
 const renderApp = (entry: string | { pathname: string; state?: unknown }) =>
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: [entry] })}
+      />
     </MantineProvider>,
   );
 

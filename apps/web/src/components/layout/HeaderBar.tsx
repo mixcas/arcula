@@ -2,6 +2,7 @@ import React from "react";
 import { Button, Group } from "@mantine/core";
 import { Link } from "react-router-dom";
 import AppTitle from "@/components/AppTitle";
+import ManageBreadcrumbs from "./ManageBreadcrumbs";
 
 /**
  * The app header's height, in pixels.
@@ -32,19 +33,28 @@ interface HeaderBarProps {
  * The app's one header bar.
  *
  * It owns the shape both shells render — a row that fills the shell's header
- * slot, the wordmark on the left, a right-hand slot — so the public header and
- * the manage header cannot drift apart. What fills the slot is the caller's:
- * a shell passes its account control, and a page keeps its own branded bar.
+ * slot, the wordmark and the manage breadcrumb trail on the left, a right-hand
+ * slot — so the public header and the manage header cannot drift apart. What
+ * fills the slot is the caller's: a shell passes its account control, and a
+ * page keeps its own branded bar.
  */
 const HeaderBar: React.FC<HeaderBarProps> = ({
   homePath,
   right,
   background = "gray.1",
 }) => (
-  <Group h="100%" px="md" justify="space-between" bg={background}>
-    <Button variant="subtle" component={Link} to={homePath}>
-      <AppTitle />
-    </Button>
+  <Group h="100%" px="md" justify="space-between" bg={background} wrap="nowrap">
+    <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
+      <Button
+        variant="subtle"
+        component={Link}
+        to={homePath}
+        style={{ flexShrink: 0 }}
+      >
+        <AppTitle />
+      </Button>
+      <ManageBreadcrumbs />
+    </Group>
     {right}
   </Group>
 );

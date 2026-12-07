@@ -19,14 +19,17 @@ import {
   Card,
   Group,
   List,
-  Loader,
   Stack,
   Text,
 } from "@mantine/core";
-import { Navigate, useLocation } from "react-router-dom";
+import PageLoader from "@/components/PageLoader";
+import { useLocation } from "react-router-dom";
 import type { ConnectionRequestRead } from "@arcula/shared";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { connectionService } from "@/services/connectionService";
+import { useClientRedirect } from "@/components/useClientRedirect";
 
 const SCOPE_LABELS: Record<string, string> = {
   "mcp:read": "Read your Catalogues, Artworks and photos",
@@ -68,10 +71,26 @@ const ConsentPage: React.FC = () => {
     };
   }, [currentUser, search]);
 
+  const head = (
+    <PageHead
+      title={pageTitle(
+        request ? `Connect ${request.client.name}` : "Connect an app",
+      )}
+    />
+  );
+
   // Arriving signed out (a session that ended in another tab): the provider's
-  // login page is where the query survives, so send it back there.
+  // login page is where the query survives, so send it back there. The server
+  // still answers this route's frame and head; the move is a browser
+  // transition after hydration, never a server redirect.
+  useClientRedirect(currentUser ? null : `/login${search}`);
   if (!currentUser) {
-    return <Navigate to={`/login${search}`} replace />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading consent" />
+      </>
+    );
   }
 
   const decide = async (accept: boolean) => {
@@ -95,17 +114,14 @@ const ConsentPage: React.FC = () => {
 
   return (
     <>
+      {head}
       {error && (
         <Alert color="red" mb="md">
           {error}
         </Alert>
       )}
 
-      {!request && !error && (
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
-      )}
+      {!request && !error && <PageLoader label="Loading consent" />}
 
       {request && (
         <Card withBorder>

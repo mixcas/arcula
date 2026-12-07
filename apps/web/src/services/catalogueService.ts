@@ -13,7 +13,8 @@ import {
   type CatalogueCreatePayload,
   type CatalogueUpdatePayload,
 } from "@arcula/shared";
-import { ApiRequestError, apiRequest } from "./api";
+import type { ApiTransport } from "@/appBootstrap";
+import { ApiRequestError, apiRequest, browserTransport } from "./api";
 
 const BASE = "/api/v1/catalogues";
 
@@ -30,9 +31,12 @@ export const catalogueService = {
    * one the caller does not own rejects (403) — the public views map that
    * refusal to their `private` state, so it must stay an error.
    */
-  async getCatalogue(id: string): Promise<Catalogue | null> {
+  async getCatalogue(
+    id: string,
+    transport: ApiTransport = browserTransport,
+  ): Promise<Catalogue | null> {
     try {
-      const row = await apiRequest<unknown>(`${BASE}/${id}`);
+      const row = await apiRequest<unknown>(`${BASE}/${id}`, {}, transport);
       return catalogueReadSchema.parse(row);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 404) {

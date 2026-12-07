@@ -114,6 +114,11 @@ const rowTitles = (): string[] =>
     .getAllByRole("listitem")
     .map((item) => item.textContent?.match(/Alpha|Bravo|Charlie/)?.[0] ?? "");
 
+/** Whether `first` precedes `second` in reading order. */
+const comesBefore = (first: Element, second: Element): boolean =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+  0;
+
 /**
  * One key as dnd-kit's keyboard sensor reads it.
  *
@@ -294,11 +299,27 @@ describe("SelectionWorksList", () => {
     expect(await screen.findByText("Added")).toBeInTheDocument();
   });
 
-  it("says the selection is empty and offers the way to fill it", async () => {
-    renderList([]);
-    expect(await screen.findByText("No artworks yet")).toBeInTheDocument();
+  it("keeps Add artworks above the content for a filled and an empty selection", () => {
+    renderList([alpha]);
+    // Filled: the header action precedes the works list, which is what puts
+    // it top-right.
     expect(
-      screen.getByRole("button", { name: "Add artworks" }),
-    ).toBeInTheDocument();
+      comesBefore(
+        screen.getByRole("button", { name: "Add artworks" }),
+        screen.getByRole("list"),
+      ),
+    ).toBe(true);
+
+    cleanup();
+
+    renderList([]);
+    // Empty: the same control stays in the header, above the empty copy,
+    // rather than moving into it.
+    expect(
+      comesBefore(
+        screen.getByRole("button", { name: "Add artworks" }),
+        screen.getByText("No artworks yet"),
+      ),
+    ).toBe(true);
   });
 });

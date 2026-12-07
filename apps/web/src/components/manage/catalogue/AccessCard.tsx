@@ -365,7 +365,7 @@ const AccessCard: React.FC<AccessCardProps> = ({ catalogueId }) => {
     return (
       <Card shadow="sm" p="lg" data-testid="access-card">
         <Group justify="center">
-          <Loader size="sm" />
+          <Loader size="sm" aria-hidden="true" />
           <Text size="sm" c="dimmed">
             Loading access…
           </Text>

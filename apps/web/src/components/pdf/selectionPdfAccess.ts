@@ -18,7 +18,7 @@
  */
 
 import { selectionService } from "@/services/selectionService";
-import { publicSelectionFailure } from "@/components/catalogue/usePublicSelection";
+import { publicSelectionFailure } from "@/public/publicState";
 import type { SelectionPublicRead } from "@arcula/shared";
 
 import type { AccessOutcome } from "./cataloguePdfAccess";
