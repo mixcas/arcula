@@ -29,10 +29,14 @@ import {
   publicFailure,
   type PublicArtworkData,
   type PublicCatalogueData,
+  type PublicStatus,
   type SettledPublicState,
 } from "./publicState";
 
 export type CatalogueLoaderData = SettledPublicState<PublicCatalogueData>;
+
+/** The status every settled public state (Catalogue or Selection) carries. */
+type SettledStatus = Exclude<PublicStatus, "loading">;
 
 /**
  * The status a settled public state answers.
@@ -41,8 +45,12 @@ export type CatalogueLoaderData = SettledPublicState<PublicCatalogueData>;
  * document and an unparseable address are `404`. A read failure is `500`: the
  * contract does not name an error status, and pretending a broken read is
  * "not found" would tell a visitor a document does not exist when it may.
+ *
+ * The Selection uses the same map. Its private visitor is a `404` because the
+ * API folds the refusal to not-found; the Selection's `private` state is
+ * therefore only a shape the API does not currently produce.
  */
-export const publicStatusOf = (state: SettledPublicState<unknown>): number => {
+export const publicStatusOf = (state: { status: SettledStatus }): number => {
   switch (state.status) {
     case "ready":
       return 200;
@@ -58,7 +66,7 @@ export const publicStatusOf = (state: SettledPublicState<unknown>): number => {
 };
 
 /** Wrap a loader's state in React Router's response with its status. */
-export const respond = <T>(state: SettledPublicState<T>) =>
+export const respond = <S extends { status: SettledStatus }>(state: S) =>
   data(state, { status: publicStatusOf(state) });
 
 /**

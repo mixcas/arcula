@@ -59,7 +59,7 @@ import {
 import {
   publicSelectionFailure,
   type PublicSelectionState,
-} from "@/components/catalogue/usePublicSelection";
+} from "@/public/publicState";
 import { CataloguePdfAccessError } from "./cataloguePdfAccess";
 import { photoPageCount } from "./cataloguePdfPlan";
 import { buildSelectionPdfPlan } from "./selectionPdfPlan";

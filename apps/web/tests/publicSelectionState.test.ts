@@ -18,7 +18,7 @@ import {
   publicSelectionArtworkState,
   publicSelectionFailure,
   publicSelectionState,
-} from "@/components/catalogue/usePublicSelection";
+} from "@/public/publicState";
 import type { Artwork, SelectionPublicRead } from "@arcula/shared";
 
 const document = (

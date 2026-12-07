@@ -305,10 +305,12 @@ four market-state words, whether the catalogue's name is the artist's name, and
 `newArtworkForm` — what a create form starts as on one Kind, given the resolved
 Artwork fields. `services/` are the API clients (`api.ts` is the transport);
 `public/` is the public routes' shared data layer — `publicState.ts` holds the
-status union and the pure folds, `publicArtworkProjection.ts` strips the
-visitor-private artwork fields, and `publicLoaders.ts` owns the injected
-transport, the read sequencing and the `data(state, { status })` map — so a
-public page reads through its loader, never a service on the server;
+status union and the pure folds (Catalogue, artwork and Selection),
+`publicArtworkProjection.ts` strips the visitor-private artwork fields,
+`publicLoaders.ts` owns the injected transport, the Catalogue read sequencing
+and the `data(state, { status })` map, and `publicSelectionLoaders.ts` is the
+Selection's own sequencing (its gate, then its works) — so a public page reads
+through its loader, never a service on the server;
 `auth/` is the Better Auth React client, and `auth/oauthResume.ts` decides that
 a signed authorize query survives sign-in;
 `components/auth/ConsentPage.tsx` is the Connection approval screen, and

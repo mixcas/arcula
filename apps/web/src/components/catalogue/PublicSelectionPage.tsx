@@ -1,5 +1,10 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 import { Container, Text } from "@mantine/core";
 
 import LockScreen from "@/components/LockScreen";
@@ -7,7 +12,7 @@ import PageHead from "@/metadata/PageHead";
 import { publicSelectionMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicSelection } from "./usePublicSelection";
+import type { SelectionLoaderData } from "@/public/publicSelectionLoaders";
 import { artworkSlug, parseId, selectionSlug } from "@arcula/shared";
 import { selectionService } from "@/services/selectionService";
 
@@ -35,8 +40,9 @@ const PublicSelectionPage: React.FC = () => {
   // Routes carry "{slug}-{id}" but the API only ever knows the id.
   const selectionId = parseId(param ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicSelection(selectionId);
+  const state = useLoaderData<SelectionLoaderData>();
   // Read once so the effect below and the render agree on the same object.
   const ready = state.status === "ready" ? state.value : null;
 
@@ -69,7 +75,7 @@ const PublicSelectionPage: React.FC = () => {
         name={state.selectionName}
         onUnlock={async (password) => {
           await selectionService.unlockSelection(selectionId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );

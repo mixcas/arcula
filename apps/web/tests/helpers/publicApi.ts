@@ -12,6 +12,7 @@ import type { ApiTransport } from "@/appBootstrap";
 export const PUBLIC_CATALOGUE_ID = "AAAAAAAAAAAAAAAAAAAA";
 export const PUBLIC_ARTWORK_ID = "BBBBBBBBBBBBBBBBBBBB";
 export const PUBLIC_ARTWORK_ID_2 = "CCCCCCCCCCCCCCCCCCCC";
+export const PUBLIC_SELECTION_ID = "SSSSSSSSSSSSSSSSSSSS";
 
 const STAMP = { seconds: 1_700_000_000, nanoseconds: 0 };
 
@@ -53,6 +54,26 @@ export const artworkPageWire = (
   limit: null,
   offset: 0,
 });
+
+/** The public Selection document: its own words and the source presentation. */
+export const selectionWire = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  selection: {
+    id: PUBLIC_SELECTION_ID,
+    name: "Winter shortlist",
+    description: "Twelve works for the fair.",
+    isPublic: true,
+  },
+  catalogueName: "Flores Solares",
+  kind: "collection",
+  ...overrides,
+});
+
+/** The Selection's works envelope, in the order the server answered it. */
+export const selectionWorksWire = (
+  artworks: Record<string, unknown>[],
+): Record<string, unknown> => ({ artworks });
 
 export const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {
