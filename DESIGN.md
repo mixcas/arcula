@@ -1449,10 +1449,15 @@ render none of it — availability is a member-facing market fact, never a secon
 gate, so a sold published work stays visible to a visitor and the API leaves the
 key off a visitor's document altogether.
 
-The **Catalogue PDF** prints the fields the Catalogue records. Title and Artist
-Name always print; each metadata line the design prints appears only while its
-field is enabled, and a disabled field's line simply disappears from the column —
-the photo pages, the grid and the layout do not move. A visitor building the PDF
+The **Catalogue PDF** prints eight fields and no others: the Title, drawn above
+the columns, and Artist Name, Serie, Medium, Dimensions, Editions, Date of
+creation and Place of origin — the six registry fields
+[the preflight](apps/web/src/components/pdf/cataloguePdfPreflight.ts) can draw.
+Acquisition date, Acquisition price, Provenance, Notes, Condition, Current price
+and Availability are recorded and shown in the manage views, but the document
+draws none of them. Each printable field appears only while the Catalogue
+enables it, and a disabled field's line simply disappears from the column — the
+photo pages, the grid and the layout do not move. A visitor building the PDF
 resolves the same set from the deviations the public catalogue read carries, so
 the exported document is the Catalogue it claims to be.
 

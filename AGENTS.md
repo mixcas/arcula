@@ -68,7 +68,7 @@ was not covering it. The tiers and mechanics are in
 | tests                                       | [docs/testing.md](docs/testing.md)                 |
 | any word a person reads                     | [docs/ux-writing.md](docs/ux-writing.md)           |
 | vocabulary and rejected alternatives        | [GLOSSARY.md](GLOSSARY.md), [docs/adr/](docs/adr/) |
-| a contract or feature spec                  | [docs/specs/](docs/specs/)                         |
+| a contract or feature spec                  | [docs/specs/README.md](docs/specs/README.md)       |
 | branches, CI, deployment                    | [README.md](README.md)                             |
 | schema, migrations, the DB                  | [packages/db/AGENTS.md](packages/db/AGENTS.md)     |
 | Mantine, skins, the web build               | [apps/web/AGENTS.md](apps/web/AGENTS.md)           |
@@ -84,9 +84,9 @@ is [ADR-0004](docs/adr/0004-collections-are-shared-by-membership.md) and
 ## Tools
 
 - **graphify.** A local knowledge graph lives in `graphify-out/` (gitignored).
-  Start a subsystem-spanning question with `graphify query "<question>"` rather
-  than grep; read a named file directly. Run `graphify update .` after code
-  changes; `/graphify` uses the installed skill.
+  Before designing a feature in a module you have not touched, run one
+  `graphify query "<question>"`: it answers what already exists and where. Read
+  a named file directly; run `graphify update .` after code changes.
 - **GitHub CLI.** Before every `gh` call, confirm the active account is `mixcas`
   (`gh auth status`, else `gh auth switch --user mixcas`).
 - **External docs.** Fetch [Mantine](https://mantine.dev/llms.txt) or
