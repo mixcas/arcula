@@ -142,7 +142,7 @@ pdf_imports
 ### Browser extraction (`pdf.js` worker)
 
 `pdfjs-dist` is loaded via dynamic `import()` inside the PDF import feature only
-(never imported from `apps/web/src/App.tsx` eagerly), using a dedicated Web
+(never imported from `apps/web/src/routes.tsx` eagerly), using a dedicated Web
 Worker so a 350 MB parse never freezes the main thread.
 
 For each page `1..numPages`:
@@ -361,7 +361,7 @@ total`) so a 150-work confirm streams live progress to the polling UI and
 
 ### The web
 
-- **Routes** in `apps/web/src/App.tsx`:
+- **Routes** in `apps/web/src/routes.tsx`:
   - `/manage/catalogue/:catalogueId/import/pdf`
   - `/manage/catalogue/:catalogueId/import/pdf/:jobId`
     Lazy-loaded so `pdfjs-dist` never enters the main bundle.

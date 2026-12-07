@@ -22,7 +22,7 @@ const CONTAINER_SIZES: Record<string, string> = {
 export const mantineTheme: MantineThemeOverride = createTheme({
   /** Put your mantine theme override here */
   // Body text, used by every Mantine component. Both families are loaded by
-  // <link> in index.html. Darker Grotesque is a variable font (wght 300..900),
+  // <link> in Html.tsx. Darker Grotesque is a variable font (wght 300..900),
   // so every weight Mantine asks for — 400 body, 500/600/700 for labels,
   // buttons and table headers — resolves to a real instance rather than a
   // synthesised one. Note the floor is 300, so `fontWeight: 200` would smear.
@@ -32,7 +32,7 @@ export const mantineTheme: MantineThemeOverride = createTheme({
   // through `--mantine-font-size-h*`, which the theme never emits, so a
   // heading-sized Text keeps the body font at the inherited size.)
   //
-  // Syne is a variable font (wght 400..800) but index.html requests the 800
+  // Syne is a variable font (wght 400..800) but Html.tsx requests the 800
   // instance alone, since that is the only weight the app draws it at.
   // Mantine defaults headings to 700, so the pin keeps every heading on the
   // face that was loaded instead of leaving the mismatch to the browser's font

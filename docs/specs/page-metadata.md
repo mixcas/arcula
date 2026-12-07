@@ -167,7 +167,7 @@ is never rendered blank.
 
 ## The page
 
-`apps/web/index.html` is removed. A single `Html` component renders the complete
+There is no HTML shell any more. A single `Html` component renders the complete
 page on the server and is the tree the client hydrates: `<html>`, `<head>`,
 `<body>`, the Mantine color-scheme script and HTML props, the icon set, the
 manifest, the fonts, the theme color, the no-script message and the

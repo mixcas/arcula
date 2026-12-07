@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+//
+// The other half of the render seam: take the document the server produced,
+// seed the same inputs, hydrate it in jsdom and prove the browser agrees. No
+// reads are faked at the page level — there are no public loaders yet (#463) —
+// only the session client and the profile read are answered.
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { render } from "@/entry-server";
+import { hydrateApp } from "@/hydrateApp";
+import { APP_BOOTSTRAP_GLOBAL, type AppBootstrap } from "@/appBootstrap";
+import { LANDING_METADATA } from "@/components/landing/content";
+import type { Root } from "react-dom/client";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+Object.defineProperty(window, "matchMedia", {
+  writable: true,
+  configurable: true,
+  value: (query: string) => ({
+    matches: query === "" || query === "(min-width: 36em)",
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
+});
+
+interface SessionUser {
+  id: string;
+  email: string | null;
+  emailVerified: boolean;
+  name: string | null;
+}
+
+// The client's own read stays pending, exactly as it is on the server and on
+// the first client render. The provider must use the seed until it settles.
+vi.mock("@/auth/client", () => ({
+  authClient: {
+    useSession: () => ({ data: null, isPending: true }),
+    signOut: vi.fn(),
+    signIn: { email: vi.fn() },
+    signUp: { email: vi.fn() },
+    requestPasswordReset: vi.fn(),
+    resetPassword: vi.fn(),
+    changePassword: vi.fn(),
+  },
+}));
+
+vi.mock("@/services/meService", () => ({
+  meService: { getMe: vi.fn(() => Promise.resolve(null)) },
+}));
+
+const ORIGIN = "https://arcula.test";
+const SESSION: SessionUser = {
+  id: "user-1",
+  email: "owner@example.test",
+  emailVerified: true,
+  name: "Owner",
+};
+const BOOTSTRAP: AppBootstrap = {
+  origin: ORIGIN,
+  session: SESSION,
+  assets: {
+    scripts: ["/assets/entry-client-abc123.js"],
+    styles: ["/assets/entry-client-abc123.css"],
+  },
+};
+
+let root: Root | null = null;
+
+afterEach(() => {
+  root?.unmount();
+  root = null;
+  cleanup();
+  delete (window as unknown as Record<string, unknown>)[APP_BOOTSTRAP_GLOBAL];
+  document.documentElement.innerHTML = "";
+});
+
+const installDocument = (html: string): void => {
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  document.documentElement.innerHTML = parsed.documentElement.innerHTML;
+  for (const attribute of parsed.documentElement.attributes) {
+    document.documentElement.setAttribute(attribute.name, attribute.value);
+  }
+};
+
+describe("hydrating the server document", () => {
+  it("matches the server with no recoverable errors and one title", async () => {
+    const rendered = await render({
+      url: "/",
+      cookies: "",
+      session: SESSION,
+      origin: ORIGIN,
+      assets: BOOTSTRAP.assets,
+      transport: () => Promise.reject(new Error("no loader reads yet")),
+    });
+    expect(rendered.html).not.toBeNull();
+
+    installDocument(rendered.html!);
+    // The inline script is the page's own copy of the inputs; a parsed
+    // document's scripts do not execute, so seed the global from it.
+    const embedded = rendered.html!.match(
+      /<script data-arcula-bootstrap="true">window\.__ARCULA__=([\s\S]*?);<\/script>/,
+    )?.[1];
+    expect(embedded).toBeDefined();
+    const bootstrap = JSON.parse(embedded!) as AppBootstrap;
+    (window as unknown as Record<string, unknown>)[APP_BOOTSTRAP_GLOBAL] =
+      bootstrap;
+
+    const recoverable: unknown[] = [];
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    root = hydrateApp({
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(recoverable).toEqual([]);
+    // Mantine's transitions update after the async window and jsdom's act
+    // environment reports those as act warnings; they are not hydration
+    // errors. Nothing may report a mismatch or a render error.
+    const renderErrors = consoleError.mock.calls.filter(
+      ([message]) =>
+        typeof message === "string" && !message.includes("not wrapped in act"),
+    );
+    expect(renderErrors).toEqual([]);
+    expect(document.querySelectorAll("title")).toHaveLength(1);
+    expect(document.title).toBe(LANDING_METADATA.title);
+    expect(
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content"),
+    ).toBe(LANDING_METADATA.description);
+    expect(
+      document.head
+        .querySelector('meta[property="og:url"]')
+        ?.getAttribute("content"),
+    ).toBe(`${ORIGIN}/`);
+
+    // The first paint uses the seed, not the pending client read.
+    expect(document.body.textContent).toContain("Owner");
+
+    const seeded = (window as unknown as Record<string, unknown>)[
+      APP_BOOTSTRAP_GLOBAL
+    ] as AppBootstrap;
+    expect(seeded.origin).toBe(ORIGIN);
+    expect(seeded.session).toEqual(SESSION);
+    expect(seeded.router).toBeDefined();
+
+    consoleError.mockRestore();
+  });
+});

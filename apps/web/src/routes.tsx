@@ -1,6 +1,4 @@
-import React from "react";
 import { redirect, type RouteObject } from "react-router-dom";
-import { Center, Loader } from "@mantine/core";
 import LandingPage from "./components/landing/LandingPage";
 import LoginPage from "./components/auth/LoginPage";
 import ConsentPage from "./components/auth/ConsentPage";
@@ -29,9 +27,9 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
 import {
-  CataloguePdfPage,
-  PdfImportPage,
-  SelectionPdfPage,
+  CataloguePdfRoute,
+  PdfImportRoute,
+  SelectionPdfRoute,
 } from "./routePages";
 
 /**
@@ -213,22 +211,13 @@ export const routes: RouteObject[] = [
       },
       // The PDF import is two addresses for one component: the bare path
       // selects a file, and the job path is what a refresh lands on. Both are
-      // lazy so pdf.js stays out of the main bundle.
+      // lazy so pdf.js stays out of the main bundle, and client-only so the
+      // parser never enters the server graph.
       {
         path: "/manage/catalogue/:catalogueId/import/pdf",
         element: (
           <ProtectedRoute>
-            <ManageLayout containerProps={{ fluid: true }}>
-              <React.Suspense
-                fallback={
-                  <Center py="xl">
-                    <Loader />
-                  </Center>
-                }
-              >
-                <PdfImportPage />
-              </React.Suspense>
-            </ManageLayout>
+            <PdfImportRoute />
           </ProtectedRoute>
         ),
       },
@@ -236,17 +225,7 @@ export const routes: RouteObject[] = [
         path: "/manage/catalogue/:catalogueId/import/pdf/:jobId",
         element: (
           <ProtectedRoute>
-            <ManageLayout containerProps={{ fluid: true }}>
-              <React.Suspense
-                fallback={
-                  <Center py="xl">
-                    <Loader />
-                  </Center>
-                }
-              >
-                <PdfImportPage />
-              </React.Suspense>
-            </ManageLayout>
+            <PdfImportRoute />
           </ProtectedRoute>
         ),
       },
@@ -271,37 +250,18 @@ export const routes: RouteObject[] = [
         path: "/selection/:selectionId/artwork/:artworkId",
         element: <PublicSelectionArtworkPage />,
       },
-      // A Selection's PDF viewer: the same lazy shape as the Catalogue's, and
-      // public chrome for the same reason — the ordinary reads decide.
+      // A Selection's PDF viewer: the same client-only shape as the
+      // Catalogue's, and public chrome for the same reason — the ordinary
+      // reads decide.
       {
         path: "/selection/:selectionId/pdf",
-        element: (
-          <React.Suspense
-            fallback={
-              <Center py="xl">
-                <Loader />
-              </Center>
-            }
-          >
-            <SelectionPdfPage />
-          </React.Suspense>
-        ),
+        element: <SelectionPdfRoute />,
       },
       // The Catalogue PDF viewer. Public chrome: the route itself decides
       // access through the ordinary reads, never a ProtectedRoute.
       {
         path: "/catalogue/:catalogueId/pdf",
-        element: (
-          <React.Suspense
-            fallback={
-              <Center py="xl">
-                <Loader />
-              </Center>
-            }
-          >
-            <CataloguePdfPage />
-          </React.Suspense>
-        ),
+        element: <CataloguePdfRoute />,
       },
 
       // Redirect all other routes to homepage. This is a loader, not a

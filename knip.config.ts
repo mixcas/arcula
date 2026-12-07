@@ -45,7 +45,7 @@ const config: KnipConfig = {
       project: ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
     },
     "apps/web": {
-      entry: ["index.html", "tests/helpers/**"],
+      entry: ["src/entry-server.tsx", "tests/helpers/**"],
       project: ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}"],
     },
     "packages/shared": {

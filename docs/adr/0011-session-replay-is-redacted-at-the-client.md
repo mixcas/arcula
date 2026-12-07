@@ -17,7 +17,7 @@ and the vendor's setup page ships no PII sanitization.
 app ID lives in `apps/web/src/telemetry/logRocket.ts` as a constant; it is a
 public client-side identifier, like a publishable key, so it is neither a
 secret nor read from the deployment environment. `initTelemetry()` runs in
-`apps/web/src/main.tsx` before the first render.
+`apps/web/src/entry-client.tsx` before the first render.
 
 **Recording is production-only, decided at build time.** The SPA is built once
 per environment, so the switch travels with the bundle: `build-lambda.sh`

@@ -652,7 +652,7 @@ For example `flores-solares.pdf`. A name with nothing ASCII-urlizable
 
 ## The viewer
 
-`apps/web/src/App.tsx` mounts the route lazily:
+`apps/web/src/routes.tsx` mounts the route lazily:
 
 ```tsx
 const CollectionPdfPage = React.lazy(
