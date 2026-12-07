@@ -163,6 +163,49 @@ describe("the page plan", () => {
     expect(plannedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
   });
 
+  it.each([
+    ["title", ["new", "undated", "middle", "old"]],
+    ["date-desc", ["new", "middle", "old", "undated"]],
+    ["date-asc", ["old", "middle", "new", "undated"]],
+  ] as const)(
+    "orders the Catalogue by %s from its saved settings",
+    (sort, expected) => {
+      const resolved = resolvePdfDocument({
+        kind: "catalogue",
+        title: "Flores Solares",
+        works: [
+          artwork("undated", { artistName: "Zoe", title: "Beta" }),
+          artwork("old", {
+            artistName: "Ana",
+            title: "Zulu",
+            dateOfCreation: "circa 1889",
+          }),
+          artwork("new", {
+            artistName: "Bea",
+            title: "Alpha",
+            dateOfCreation: "1992",
+          }),
+          artwork("middle", {
+            artistName: "Cara",
+            title: "Mike",
+            dateOfCreation: "1950",
+          }),
+          artwork("draft", {
+            artistName: "Ada",
+            title: "Draft",
+            dateOfCreation: "2000",
+            status: "draft",
+          }),
+        ],
+        sourceEnabled: everyFieldOn(),
+        settings: settings({ sort }),
+      });
+
+      expect(resolved.settings.sort).toBe(sort);
+      expect(plannedArtworkIds(resolved.pages)).toEqual(expected);
+    },
+  );
+
   it("keeps a Selection in the curator's order with Drafts included", () => {
     const resolved = resolvePdfDocument({
       kind: "selection",

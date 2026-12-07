@@ -117,7 +117,7 @@ export async function exportWorkList(
  * Render the Catalogue and answer the file.
  *
  * The Catalogue adapter: the one resolver filters to published, live works,
- * sorts them artist-then-title and applies the Catalogue's stored PDF
+ * orders them by the Catalogue's saved sort and applies its stored PDF
  * settings. Its source fields come from the same deviations both a member's
  * read and a visitor's carry, so the document and the fallback font's
  * character set agree.

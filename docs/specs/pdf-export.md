@@ -32,8 +32,8 @@ The design record, in order:
 A **Collection PDF** is the public-facing export of a Collection's published,
 live Artworks as one document: a photo page for each of an Artwork's first three
 photos, and a 2 × 3 grid for the Artworks that have no photos, both in the
-Collection's one sorted order. It is an export of the Collection, never a second
-presentation of it.
+Collection's saved sort order (artist then title by default). It is an export of
+the Collection, never a second presentation of it.
 
 It is generated **in the browser**. There is no server-side PDF generation and
 no endpoint that answers `application/pdf`; the API's only role is the font
@@ -136,16 +136,31 @@ One `Intl.Collator` for the whole document:
 new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 ```
 
-The comparison is:
+The saved setting chooses one of four orders:
 
-1. `artistName`
-2. `title`
-3. `id`
+| `sort`         | Comparison                                                   |
+| -------------- | ------------------------------------------------------------ |
+| `artist-title` | `artistName`, then `title`, then `id` (the default)          |
+| `title`        | `title`, then `artistName`, then `id`                        |
+| `date-desc`    | derived year, newest first, then `artistName`, `title`, `id` |
+| `date-asc`     | derived year, oldest first, then `artistName`, `title`, `id` |
 
 `sensitivity: "base"` makes the order case- and accent-insensitive;
 `numeric: true` makes `2` sort before `10`. The `id` tie-break makes two works
-with identical artist and title stable. A blank artist name is not a case:
+with identical sort keys stable. A blank artist name is not a case:
 `artistName` is required and trimmed by the schema.
+
+`dateOfCreation` is free text by design, so it is never parsed as a calendar
+date. Its comparable year is the **first four-digit run** in the string:
+`"circa 1889"` is 1889, `"1888–1890"` is 1888 and `"Spring 1890"` is 1890. A
+value with no four-digit run — absent, empty, `"n.d."`, `"unknown"` — is
+**undated**, and undated works print **last under both directions**; the
+direction applies only to the year. Equal years fall back to the artist, title
+and id tie-break rather than to the order the works were read in.
+
+The sort never changes membership: a Collection PDF prints published, live
+works under every order, and the plan sorts a copy, so no stored order is
+rewritten.
 
 ### Photo pages
 
