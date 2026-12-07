@@ -24,10 +24,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, describe, expect, it } from "vitest";
 
-import App from "@/App";
+import { routes } from "@/routes";
 import { authClient } from "@/auth/client";
 
 (
@@ -73,11 +73,10 @@ describe("signing in from /login", () => {
     expect((await authClient.signOut()).error).toBeNull();
 
     const user = userEvent.setup();
+    const router = createMemoryRouter(routes, { initialEntries: ["/login"] });
     render(
       <MantineProvider>
-        <MemoryRouter initialEntries={["/login"]}>
-          <App />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </MantineProvider>,
     );
 
