@@ -34,7 +34,12 @@ export interface UserSettings {
 
 export const STORAGE_KEY = "arcula.userSettings";
 
-const DEFAULT_USER_SETTINGS: UserSettings = {
+/**
+ * What a first visit gets, and the value the manage view renders before it has
+ * read storage. Exported because the server renders that first frame too: the
+ * component must start from the same defaults on both sides.
+ */
+export const DEFAULT_USER_SETTINGS: UserSettings = {
   version: 1,
   artworksView: "grid",
   artworksSort: "title-asc",
