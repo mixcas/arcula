@@ -128,6 +128,14 @@ if (!page.body.includes("<title>Árcula — Art catalogue management</title>"))
   fail("the landing response does not carry its title");
 if (!page.body.includes("Your art deserves a better record."))
   fail("the landing response does not carry its content");
+// A production page must carry the manifest's hashed client, never Vite's dev
+// client. The dev scripts are a host fact, not a build-mode guess, so this also
+// catches a render path that starts passing dev assets in a deploy.
+if (
+  page.body.includes("/@vite/client") ||
+  page.body.includes("/src/entry-client")
+)
+  fail("the production page carries the Vite dev client");
 console.log(`page (first page request, after health): ${pageMs}ms`);
 
 const manifest = JSON.parse(

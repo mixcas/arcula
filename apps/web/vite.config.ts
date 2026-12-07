@@ -149,7 +149,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
 
     build: isSsrBuild
       ? {
-          outDir: "dist-server",
+          outDir: "server",
           emptyOutDir: true,
           // The server artifact has no HTML and no manifest: the client build
           // owns both. Its entry name is the path the Lambda imports.

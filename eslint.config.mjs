@@ -18,8 +18,12 @@ export default tseslint.config(
     // Unanchored: build output and node_modules now live under apps/* too.
     "**/dist/**",
     // The separate SSR build sits beside the client build.
-    "**/dist-server/**",
+    "apps/web/server/**",
     "**/node_modules/**",
+    // Local tooling trees: a Python environment and graphify's output. Neither
+    // is repo source, and both would otherwise fail the gate on a laptop.
+    "**/.venv/**",
+    "**/graphify-out/**",
     // CDK synth output (generated template + the 13 MB asset copy).
     "**/cdk.out/**",
     "apps/web/public/**",

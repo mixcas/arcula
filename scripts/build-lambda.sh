@@ -147,7 +147,7 @@ bun run build
 rm -rf "$STAGE/web"
 mkdir -p "$STAGE/web"
 cp -R apps/web/dist "$STAGE/web/dist"
-cp -R apps/web/dist-server "$STAGE/web/server"
+cp -R apps/web/server "$STAGE/web/server"
 
 #    Both halves are required: an artifact missing its manifest answers the
 #    error page for every document, and one missing its server entry cannot
@@ -244,7 +244,7 @@ fi
 echo "==> checking the staged artifact"
 gate_fail() {
   echo "artifact gate ($ENV): $1" >&2
-  echo "refusing to zip $OUT — see the source-map rules in this script" >&2
+  echo "refusing to zip $OUT — see the artifact rules in this script" >&2
   exit 1
 }
 rm -f "$STAGE/lambda-smoke.mjs" "$STAGE/smoke.js" "$STAGE/smoke.js.map"
@@ -255,6 +255,12 @@ if [ "$ENV" = prod ]; then
   if grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" "$STAGE/web/server" >/dev/null; then
     gate_fail "a sourceMappingURL reference reached the artifact: $(grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" "$STAGE/web/server" | head -3)"
   fi
+  #    A production artifact must be a production build. A local `.env` can set
+  #    NODE_ENV=development; without this check the client bundle would ship the
+  #    development React runtime and only a browser would notice.
+  dev_client=$(grep -lF -e 'react-dom-client.development' -e 'scheduler.development' "$STAGE"/web/dist/assets/*.js 2>/dev/null || true)
+  [ -z "$dev_client" ] ||
+    gate_fail "a development client bundle reached the artifact: $(printf '%s\n' "$dev_client" | head -3)"
 else
   [ -n "$map_files" ] ||
     gate_fail "the staged package carries no map file at all"

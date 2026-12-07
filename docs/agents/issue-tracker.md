@@ -14,6 +14,27 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Dependencies and sub-issues
+
+`gh issue view --json` names the edges `parent`, `blockedBy`, `blocking` and
+`subIssuesSummary`. `blockedBy` and `blocking` are `{ nodes, totalCount }`, not
+arrays, and there is no `issueDependenciesSummary` field:
+
+```sh
+gh issue view <n> --json parent,blockedBy,blocking,subIssuesSummary \
+  --jq '{parent: .parent.number, blockedBy: [.blockedBy.nodes[].number], blocking: [.blocking.nodes[].number], subIssues: .subIssuesSummary.total}'
+```
+
+`gh issue create` sets them in one call, so tickets published in dependency
+order carry their real edges from the start:
+
+```sh
+gh issue create --title "..." --body-file <path> --label ready-for-agent \
+  --parent <n> --blocked-by <n>,<n>
+```
+
+`--blocking` sets the reverse edge.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
