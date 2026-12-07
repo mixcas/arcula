@@ -1,5 +1,5 @@
 import React from "react";
-import { Radio, Stack } from "@mantine/core";
+import { SegmentedControl, Stack, Text } from "@mantine/core";
 
 import type { PdfOptionGroupProps } from "./types";
 
@@ -15,37 +15,41 @@ const PageSetupOption: React.FC<PdfOptionGroupProps> = ({
   onChange,
 }) => (
   <Stack gap="md">
-    <Radio.Group
-      name="pdf-page-size"
-      label="Page size"
-      value={settings.pageSize}
-      onChange={(value) => onChange({ ...settings, pageSize: value })}
-    >
-      <Stack gap="xs" mt="xs">
-        <Radio value="letter" label="Letter" />
-        <Radio value="a4" label="A4" />
-      </Stack>
-    </Radio.Group>
+    <Stack gap={6}>
+      <Text size="sm" fw={500}>
+        Page size
+      </Text>
+      <SegmentedControl
+        fullWidth
+        name="pdf-page-size"
+        value={settings.pageSize}
+        onChange={(value) => onChange({ ...settings, pageSize: value })}
+        data={[
+          { label: "Letter", value: "letter" },
+          { label: "A4", value: "a4" },
+        ]}
+      />
+    </Stack>
 
-    <Radio.Group
-      name="pdf-crop"
-      label="Photo fit"
-      value={settings.crop}
-      onChange={(value) => onChange({ ...settings, crop: value })}
-    >
-      <Stack gap="xs" mt="xs">
-        <Radio
-          value="contain"
-          label="Contain"
-          description="Show the whole photo in its box."
-        />
-        <Radio
-          value="cover"
-          label="Cover"
-          description="Fill the box and crop the overflow."
-        />
-      </Stack>
-    </Radio.Group>
+    <Stack gap={6}>
+      <Text size="sm" fw={500}>
+        Photo fit
+      </Text>
+      <SegmentedControl
+        fullWidth
+        name="pdf-crop"
+        value={settings.crop}
+        onChange={(value) => onChange({ ...settings, crop: value })}
+        data={[
+          { label: "Contain", value: "contain" },
+          { label: "Cover", value: "cover" },
+        ]}
+      />
+      <Text size="xs" c="dimmed">
+        Contain shows the whole photo; Cover fills the box and crops the
+        overflow.
+      </Text>
+    </Stack>
   </Stack>
 );
 

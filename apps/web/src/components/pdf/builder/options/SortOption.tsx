@@ -1,5 +1,5 @@
 import React from "react";
-import { Radio, Stack } from "@mantine/core";
+import { Select } from "@mantine/core";
 
 import { PDF_CATALOGUE_SORTS, type PdfSort } from "@arcula/shared";
 
@@ -26,10 +26,10 @@ export interface SortOptionProps extends PdfOptionGroupProps {
 }
 
 /**
- * The sort control: one radio group, the whole draft and its setter.
+ * The sort control: one select, the whole draft and its setter.
  *
  * The setting is the only source of the chosen order, so the preview follows a
- * click immediately. The vocabulary comes from the settings contract; the
+ * choice immediately. The vocabulary comes from the settings contract; the
  * Catalogue offers no `position`, because that is a Selection's curator order.
  */
 const SortOption: React.FC<SortOptionProps> = ({
@@ -41,18 +41,21 @@ const SortOption: React.FC<SortOptionProps> = ({
   const copy = { ...SORT_LABELS, ...labels };
 
   return (
-    <Radio.Group
-      name="pdf-sort"
+    <Select
       label="Sort order"
+      allowDeselect={false}
+      checkIconPosition="right"
       value={settings.sort}
-      onChange={(value) => onChange({ ...settings, sort: value })}
-    >
-      <Stack gap="xs" mt="xs">
-        {sorts.map((sort) => (
-          <Radio key={sort} value={sort} label={copy[sort] ?? sort} />
-        ))}
-      </Stack>
-    </Radio.Group>
+      onChange={(value) => {
+        if (value) {
+          onChange({ ...settings, sort: value });
+        }
+      }}
+      data={sorts.map((sort) => ({
+        value: sort,
+        label: copy[sort] ?? sort,
+      }))}
+    />
   );
 };
 

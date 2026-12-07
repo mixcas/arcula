@@ -1,10 +1,11 @@
 import React from "react";
 import {
   Badge,
+  Box,
   Button,
   Divider,
   Group,
-  Paper,
+  ScrollArea,
   Stack,
   Text,
 } from "@mantine/core";
@@ -12,6 +13,7 @@ import {
 import type { PdfSettings, Timestamp } from "@arcula/shared";
 
 import CoverOption from "./options/CoverOption";
+import { PDF_BUILDER_HEIGHT } from "./pdfBuilderHeight";
 
 export interface PdfBuilderPanelLabels {
   heading: string;
@@ -61,14 +63,17 @@ const PdfBuilderPanel: React.FC<PdfBuilderPanelProps> = ({
   onReset,
   children,
 }) => (
-  <Paper
-    withBorder
-    p="lg"
+  <Box
     data-testid="pdf-builder-panel"
     w={{ base: "100%", md: 360 }}
-    style={{ flexShrink: 0 }}
+    style={{
+      flexShrink: 0,
+      height: PDF_BUILDER_HEIGHT,
+      display: "flex",
+      flexDirection: "column",
+    }}
   >
-    <Stack gap="md">
+    <Stack gap="md" style={{ flex: 1, minHeight: 0 }}>
       <Group justify="space-between" wrap="nowrap">
         <Text fw={500}>{labels.heading}</Text>
         {dirty ? (
@@ -97,15 +102,22 @@ const PdfBuilderPanel: React.FC<PdfBuilderPanelProps> = ({
           {error}
         </Text>
       ) : null}
-      <Text size="sm" c="dimmed">
-        {labels.publicNote}
-      </Text>
 
       <Divider />
-      <CoverOption settings={settings} onChange={onChange} />
-      {children}
+
+      {/* The heading and the actions stay put; only the options scroll. */}
+      <ScrollArea
+        style={{ flex: 1, minHeight: 0 }}
+        type="auto"
+        offsetScrollbars
+      >
+        <Stack gap="md" pr="xs">
+          <CoverOption settings={settings} onChange={onChange} />
+          {children}
+        </Stack>
+      </ScrollArea>
     </Stack>
-  </Paper>
+  </Box>
 );
 
 export default PdfBuilderPanel;

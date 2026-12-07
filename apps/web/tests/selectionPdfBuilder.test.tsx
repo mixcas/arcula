@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import {
@@ -84,6 +78,12 @@ vi.mock("@react-pdf/renderer", () => {
     },
   };
 });
+
+// The canvas preview is pdf.js and a browser worker; these tests are about the
+// draft machinery, not the painted page.
+vi.mock("@/components/pdf/builder/PdfCanvasPreview", () => ({
+  default: () => null,
+}));
 
 const CATALOGUE_ID = "CCCCCCCCCCCCCCCCCCCC";
 const CATALOGUE_NAME = "Flores Solares";
@@ -292,16 +292,15 @@ describe("the Selection builder's reads and address", () => {
     renderBuilder();
 
     await screen.findByRole("button", { name: "Save" });
-    const sortGroup = screen.getByRole("radiogroup", { name: "Sort order" });
-    expect(within(sortGroup).getAllByRole("radio")).toHaveLength(5);
-    expect(
-      screen.getByRole("radio", { name: "Curator's order" }),
-    ).toBeChecked();
+    const sort = screen.getByRole("combobox", { name: "Sort order" });
+    expect(sort).toHaveValue("Curator's order");
     expect(coverSwitch()).not.toBeChecked();
     expect(saveButton()).toBeDisabled();
     expect(preview()).toHaveAttribute("data-sort", "position");
 
-    await user.click(screen.getByRole("radio", { name: /newest first/i }));
+    await user.click(sort);
+    expect(await screen.findAllByRole("option")).toHaveLength(5);
+    await user.click(screen.getByRole("option", { name: /newest first/i }));
     expect(saveButton()).toBeEnabled();
     expect(putPdfSettings).not.toHaveBeenCalled();
     await waitFor(() =>
