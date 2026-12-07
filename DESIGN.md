@@ -1270,10 +1270,11 @@ An expired job refuses Confirm and Retry but can still be discarded.
   one Selection's manage page, and the account profile, whose agent-access card
   carries the endpoint and the Connected apps list.
 
-App chrome has one header shape — the same bar, wordmark on the left and a
-session-following right side — rendered by the shared layout modules, while a
-skin-rendered Catalogue and the PDF viewer keep their own chrome because the
-presentation belongs to the Catalogue.
+App chrome has one header shape — the same bar, wordmark and a manage-only
+breadcrumb trail derived from the address on the left, and a session-following
+right side — rendered by the shared layout modules, while a skin-rendered
+Catalogue and the PDF viewer keep their own chrome because the presentation
+belongs to the Catalogue.
 
 The landing page at `/` has one job: a visitor who has never heard of Árcula
 should be able to decide, in one scroll, whether it is for them. It is composed

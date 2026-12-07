@@ -7,25 +7,47 @@
  */
 
 /**
- * Recover the document id from a route param.
+ * Where the readable name ends and the id begins.
  *
  * A urlized name always contains at least one hyphen, and ids are minted
  * hyphen-free on both sides that matter — the API for the rows it owns and the
- * client for the artwork id the Add page supplies — so everything after the
- * last hyphen is the id, and the cut can never land inside it. A param with no
- * hyphen is already a bare id and comes back unchanged.
+ * client for the artwork id the Add page supplies — so the last hyphen is the
+ * boundary, and the cut can never land inside the id.
  *
  * This invariant is load-bearing, not stylistic: an id that contained a
- * hyphen would put the cut inside the id itself, and this would recover the
- * id's last segment instead of the id.
+ * hyphen would put the cut inside the id itself.
+ */
+const lastHyphen = (param: string): number => param.lastIndexOf("-");
+
+/**
+ * Recover the document id from a route param.
+ *
+ * A param with no hyphen is already a bare id and comes back unchanged.
  *
  * Callers pass a single path segment, so this never sees the surrounding path.
  * The catalogue and artwork segments of a nested route are therefore parsed
  * independently of one another.
  */
 export const parseId = (param: string): string => {
-  const cut = param.lastIndexOf("-");
+  const cut = lastHyphen(param);
   return cut === -1 ? param : param.slice(cut + 1);
+};
+
+/**
+ * The readable name at the front of a route segment, or null for a bare id.
+ *
+ * This is the other side of `docSlug`: `catalogueSlug("Flores Solares", id)`
+ * produces `flores-solares-{id}`, and this returns `flores-solares`. The
+ * caller owns what the name becomes on screen — its fallback word and its
+ * capitalisation — because a route segment is not a stored name.
+ */
+export const parseSlugName = (param: string): string | null => {
+  const cut = lastHyphen(param);
+  if (cut <= 0) {
+    return null;
+  }
+  const name = param.slice(0, cut).trim();
+  return name || null;
 };
 
 /** Lowercase, runs of non-alphanumerics collapsed to "-", hyphens trimmed. */
