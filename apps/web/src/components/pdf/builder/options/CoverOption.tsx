@@ -4,11 +4,10 @@ import { Switch } from "@mantine/core";
 import type { PdfOptionGroupProps } from "./types";
 
 /**
- * The cover switch: the first option group, and the one this slice ships.
+ * The cover switch: one option group among the panel's siblings.
  *
- * Later groups (fields, page size and crop, sort) are siblings of this one and
- * take the same `PdfOptionGroupProps`, so the panel composes them without
- * knowing what each decides.
+ * Every group takes the same `PdfOptionGroupProps`, so the panel composes them
+ * without knowing what each decides.
  */
 const CoverOption: React.FC<PdfOptionGroupProps> = ({ settings, onChange }) => (
   <Switch

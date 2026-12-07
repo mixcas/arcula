@@ -88,7 +88,7 @@ const PdfBuilderPanel: React.FC<PdfBuilderPanelProps> = ({
       </Group>
 
       {savedAt ? (
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c="dimmed" data-testid="pdf-saved-at">
           {labels.saved(savedTime(savedAt))}
         </Text>
       ) : null}

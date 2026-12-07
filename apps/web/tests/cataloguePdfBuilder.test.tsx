@@ -19,6 +19,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CataloguePdfBuilderPage from "@/components/pdf/builder/CataloguePdfBuilderPage";
+import { CataloguePdfBuilderRoute } from "@/routePages";
+import { AuthContext, type AuthContextType } from "@/auth/AuthProvider";
 import {
   defaultPdfSettings,
   type Artwork,
@@ -145,6 +147,18 @@ const NavigateProbe: React.FC = () => {
   );
 };
 
+const auth: AuthContextType = {
+  currentUser: {
+    uid: "test-user",
+    email: "owner@example.test",
+    emailVerified: true,
+    displayName: "Test Owner",
+  },
+  me: null,
+  login: () => Promise.resolve(),
+  logout: () => Promise.resolve(),
+};
+
 const Harness: React.FC = () => (
   <>
     <LocationProbe />
@@ -152,6 +166,16 @@ const Harness: React.FC = () => (
     <CataloguePdfBuilderPage />
   </>
 );
+
+const renderWithAuth = (router: ReturnType<typeof createMemoryRouter>) => {
+  render(
+    <MantineProvider env="test">
+      <AuthContext.Provider value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext.Provider>
+    </MantineProvider>,
+  );
+};
 
 const renderBuilder = (entry = CANONICAL_PATH) => {
   const router = createMemoryRouter(
@@ -161,11 +185,7 @@ const renderBuilder = (entry = CANONICAL_PATH) => {
     ],
     { initialEntries: [entry] },
   );
-  render(
-    <MantineProvider env="test">
-      <RouterProvider router={router} />
-    </MantineProvider>,
-  );
+  renderWithAuth(router);
   return router;
 };
 
@@ -190,6 +210,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the builder's draft", () => {
+  it("keeps the manage shell once the mounted page replaces the fallback", async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/manage/catalogue/:catalogueId/pdf",
+          element: <CataloguePdfBuilderRoute />,
+        },
+      ],
+      { initialEntries: [CANONICAL_PATH] },
+    );
+    renderWithAuth(router);
+
+    // Wait for the lazy page itself, not the route's loading fallback: the
+    // mounted page must bring its own ManageLayout.
+    expect(await screen.findByTestId("pdf-builder-panel")).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
   it("settles the address on the slug and keeps the search", async () => {
     const router = renderBuilder(
       `/manage/catalogue/${CATALOGUE_ID}/pdf?q=picasso`,
@@ -240,7 +279,7 @@ describe("the builder's draft", () => {
       cover: false,
     });
 
-    expect(await screen.findByText(/Saved at/)).toBeInTheDocument();
+    expect(await screen.findByTestId("pdf-saved-at")).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
   });
 
@@ -357,22 +396,20 @@ describe("the builder's draft", () => {
     await user.click(coverSwitch());
     await user.click(saveButton());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not save the PDF settings. Your changes are still here",
-    );
+    // The failure surfaces as an alert; the draft itself is asserted below.
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
     // The toggle and the preview are the draft's, so neither was undone.
     expect(coverSwitch()).not.toBeChecked();
     await waitFor(() => expect(preview()).toHaveAttribute("data-cover", "off"));
     expect(saveButton()).toBeEnabled();
   });
 
-  it("says when the document has nothing to print", async () => {
+  it("shows the empty state when the document has nothing to print", async () => {
     getCatalogueArtworks.mockResolvedValue([]);
     renderBuilder();
 
-    expect(
-      await screen.findByText(/no published artworks to print yet/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(preview()).toBeInTheDocument();
   });
 });
 

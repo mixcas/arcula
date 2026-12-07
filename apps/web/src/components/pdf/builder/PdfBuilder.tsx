@@ -64,8 +64,7 @@ const DEFAULT_LABELS: PdfBuilderLabels = {
   saved: (at) => `Saved at ${at}`,
   publicNote:
     "The public PDF uses the saved settings. Changes here reach the shared link only after you save.",
-  empty:
-    "There is nothing to print yet. The public PDF will show the cover and the name.",
+  empty: "There is nothing to print yet. The public PDF still prints its name.",
 };
 
 interface PreviewState {
@@ -78,8 +77,8 @@ interface PreviewState {
  * The PDF builder every document composes: a draft beside its live preview.
  *
  * It takes the entity's loaded facts and a write callback, never a Catalogue
- * row, so the Selection builder (#478) is this component with different facts
- * and copy. The draft, Save, Reset and the guards are `usePdfBuilder`; the
+ * row, so the Selection builder is this component with different facts and
+ * copy. The draft, Save, Reset and the guards are `usePdfBuilder`; the
  * options are groups in the panel; the preview is the one document component
  * at the preview photo rung.
  */
