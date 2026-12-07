@@ -253,6 +253,9 @@ character rule — `pdfFallbackCharacters`, the distinct code points above
 U+007F, ascending, and `pdfFallbackChunks`, that string split by code point at
 `MAX_PDF_FALLBACK_CODE_POINTS`; the web export and the API subsetter both read
 it, so the two sides cannot drift),
+`pdfSettings.ts` (`PdfSettings`, the whole configuration a Catalogue's or a
+Selection's PDF is printed with; stored nullable, where null means never
+configured and resolves to the shipped defaults at read time),
 `email.ts` (`normalizeEmail`, the trim-and-lowercase both sides use),
 `invitationTime.ts` (the invitation durations and the two questions the access
 card asks of a row), `ids.ts` (the one mint — `ID_LENGTH`, `ID_ALPHABET`,
