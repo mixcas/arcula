@@ -17,16 +17,7 @@
  */
 
 import React, { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { catalogueSlug, type InvitationPreview } from "@arcula/shared";
@@ -34,6 +25,7 @@ import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
 import { useAuth } from "@/hooks/useAuth";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError, isNotFound } from "@/services/api";
 import { invitationService } from "@/services/invitationService";
@@ -188,11 +180,7 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
   return (
     <>
       {head}
-      {state.status === "loading" && (
-        <Group justify="center" py="xl">
-          <Loader role="status" aria-label="Loading invitation" />
-        </Group>
-      )}
+      {state.status === "loading" && <PageLoader label="Loading invitation" />}
 
       {state.status === "not-found" && (
         <Paper withBorder p="xl" data-testid="invitation-not-found">

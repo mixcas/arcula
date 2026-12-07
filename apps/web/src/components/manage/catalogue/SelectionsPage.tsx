@@ -17,7 +17,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Modal,
   Stack,
   Text,
@@ -38,6 +37,7 @@ import {
 } from "@arcula/shared";
 import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { selectionService } from "@/services/selectionService";
@@ -414,9 +414,7 @@ const SelectionsPage: React.FC = () => {
     return (
       <>
         {head}
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
+        <PageLoader label="Loading selections" />
       </>
     );
   }

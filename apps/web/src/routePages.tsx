@@ -10,11 +10,12 @@
 // owns its own head once it mounts: the tab is never blank.
 
 import React, { Suspense, type ReactNode } from "react";
-import { Center, Loader, type ContainerProps } from "@mantine/core";
+import type { ContainerProps } from "@mantine/core";
 
 import ManageLayout from "@/components/manage/layout/ManageLayout";
 import ClientOnly from "@/components/ClientOnly";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 
 // The PDF renderer is a large separate chunk: only this route may import it,
@@ -51,11 +52,9 @@ const PdfFallback: React.FC<{ containerProps?: ContainerProps }> = ({
   containerProps,
 }) => (
   <ManageLayout containerProps={containerProps}>
-    <Center py="xl">
-      <div data-arcula-pdf-fallback>
-        <Loader />
-      </div>
-    </Center>
+    <div data-arcula-pdf-fallback>
+      <PageLoader label="Loading PDF" />
+    </div>
   </ManageLayout>
 );
 

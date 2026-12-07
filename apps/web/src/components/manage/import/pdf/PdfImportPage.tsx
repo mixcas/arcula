@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Button, Group, Loader, Stepper, Text } from "@mantine/core";
+import { Alert, Button, Group, Stepper, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -21,6 +21,7 @@ import {
   type PdfImportRow,
 } from "@arcula/shared";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { pdfImportService } from "@/services/pdfImportService";
@@ -981,7 +982,7 @@ const PdfImportPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <PageLoader label="Loading import" />
       </>
     );
   }

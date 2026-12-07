@@ -19,10 +19,10 @@ import {
   Card,
   Group,
   List,
-  Loader,
   Stack,
   Text,
 } from "@mantine/core";
+import PageLoader from "@/components/PageLoader";
 import { useLocation } from "react-router-dom";
 import type { ConnectionRequestRead } from "@arcula/shared";
 import { useAuth } from "@/hooks/useAuth";
@@ -88,9 +88,7 @@ const ConsentPage: React.FC = () => {
     return (
       <>
         {head}
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
+        <PageLoader label="Loading consent" />
       </>
     );
   }
@@ -123,11 +121,7 @@ const ConsentPage: React.FC = () => {
         </Alert>
       )}
 
-      {!request && !error && (
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
-      )}
+      {!request && !error && <PageLoader label="Loading consent" />}
 
       {request && (
         <Card withBorder>

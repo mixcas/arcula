@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Center, Loader } from "@mantine/core";
+import { Alert } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { schemaResolver } from "@mantine/form";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -8,6 +8,7 @@ import { useArtworkPhotos } from "@/hooks/useArtworkPhotos";
 import { useArtworkDocuments } from "@/hooks/useArtworkDocuments";
 import { useArtistNames } from "@/hooks/useArtistNames";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
@@ -122,9 +123,7 @@ const ArtworkAddPage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading artwork form" />
-        </Center>
+        <PageLoader label="Loading artwork form" />
       </>
     );
   }

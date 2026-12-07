@@ -4,7 +4,6 @@ import {
   Badge,
   Button,
   Group,
-  Loader,
   Stack,
   Text,
   Tooltip,
@@ -13,6 +12,7 @@ import { notifications } from "@mantine/notifications";
 import { Link, useParams } from "react-router-dom";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
@@ -316,9 +316,7 @@ const DeletedArtworksPage: React.FC = () => {
         </Group>
 
         {loading ? (
-          <Group justify="center" py="xl">
-            <Loader />
-          </Group>
+          <PageLoader label="Loading deleted artworks" />
         ) : loadError === "unavailable" ? (
           // A refusal is not a flaky connection: Retry cannot change it, so it
           // is not offered. The copy covers the missing catalogue and the

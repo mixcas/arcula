@@ -260,7 +260,11 @@ const NewCataloguePage: React.FC = () => {
 
         <Group mt="md">
           <Button type="submit" disabled={loading || kind === null}>
-            {loading ? <Loader size="sm" /> : "Create catalogue"}
+            {loading ? (
+              <Loader size="sm" aria-hidden="true" />
+            ) : (
+              "Create catalogue"
+            )}
           </Button>
         </Group>
       </form>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Button, Loader, Text } from "@mantine/core";
+import { Alert, Button, Text } from "@mantine/core";
 import { useForm, schemaResolver } from "@mantine/form";
 import {
   useLocation,
@@ -12,6 +12,7 @@ import { useArtworkPhotos } from "@/hooks/useArtworkPhotos";
 import { useArtworkDocuments } from "@/hooks/useArtworkDocuments";
 import { useArtistNames } from "@/hooks/useArtistNames";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
@@ -271,7 +272,7 @@ const ArtworkEditPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <PageLoader label="Loading artwork" />
       </>
     );
   }
@@ -291,7 +292,7 @@ const ArtworkEditPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <PageLoader label="Loading artwork" />
       </>
     );
   }

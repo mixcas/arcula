@@ -7,9 +7,9 @@ import {
   Button,
   Group,
   Alert,
-  Loader,
   Divider,
 } from "@mantine/core";
+import PageLoader from "@/components/PageLoader";
 import { schemaResolver, useForm } from "@mantine/form";
 import { useAuth } from "@/hooks/useAuth";
 import PageHead from "@/metadata/PageHead";
@@ -267,9 +267,7 @@ const ProfilePage: React.FC = () => {
     return (
       <>
         {head}
-        <Group justify="center" py="xl">
-          <Loader />
-        </Group>
+        <PageLoader label="Loading account" />
       </>
     );
   }

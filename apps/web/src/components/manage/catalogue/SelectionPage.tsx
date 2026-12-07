@@ -22,12 +22,10 @@ import {
   Box,
   Button,
   Card,
-  Center,
   Divider,
   Grid,
   Group,
   List,
-  Loader,
   PasswordInput,
   SegmentedControl,
   Stack,
@@ -55,6 +53,7 @@ import {
   type SelectionUpdatePayload,
 } from "@arcula/shared";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError } from "@/services/api";
 import { catalogueService } from "@/services/catalogueService";
@@ -532,9 +531,7 @@ const SelectionPage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading selection" />
-        </Center>
+        <PageLoader label="Loading selection" />
       </>
     );
   }
@@ -554,9 +551,7 @@ const SelectionPage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading selection" />
-        </Center>
+        <PageLoader label="Loading selection" />
       </>
     );
   }

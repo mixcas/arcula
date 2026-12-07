@@ -22,10 +22,8 @@ import React, { useEffect, useState } from "react";
 import {
   Alert,
   Button,
-  Center,
   Container,
   Group,
-  Loader,
   Scroller,
   Tabs,
   Text,
@@ -39,6 +37,7 @@ import {
   type CatalogueUpdatePayload,
 } from "@arcula/shared";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "../../services/catalogueService";
 import { trackEvent } from "@/telemetry/logRocket";
@@ -161,9 +160,7 @@ const CatalogueSettingsPage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading catalogue settings" />
-        </Center>
+        <PageLoader label="Loading catalogue settings" />
       </>
     );
   }
@@ -187,9 +184,7 @@ const CatalogueSettingsPage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading catalogue settings" />
-        </Center>
+        <PageLoader label="Loading catalogue settings" />
       </>
     );
   }

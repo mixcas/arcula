@@ -3,10 +3,8 @@ import debounce from "lodash/debounce";
 import {
   ActionIcon,
   Button,
-  Center,
   CloseButton,
   Group,
-  Loader,
   Menu,
   Text,
   TextInput,
@@ -31,6 +29,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { artworkService } from "@/services/artworkService";
@@ -257,9 +256,7 @@ const CataloguePage: React.FC = () => {
     return (
       <>
         {head}
-        <Center mih="50vh">
-          <Loader aria-label="Loading catalogue" />
-        </Center>
+        <PageLoader label="Loading catalogue" />
       </>
     );
   }
