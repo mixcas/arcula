@@ -7,6 +7,8 @@ import { notifications } from "@mantine/notifications";
 import { useArtworkPhotos } from "@/hooks/useArtworkPhotos";
 import { useArtworkDocuments } from "@/hooks/useArtworkDocuments";
 import { useArtistNames } from "@/hooks/useArtistNames";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { artworkService } from "@/services/artworkService";
 import { catalogueService } from "@/services/catalogueService";
 import { newArtworkForm } from "@/catalogueSurface";
@@ -105,36 +107,56 @@ const ArtworkAddPage: React.FC = () => {
     void fetchCatalogue();
   }, [catalogueId]);
 
+  const head = <PageHead title={pageTitle("Add artwork", catalogue?.name)} />;
+
   if (!catalogueId) {
-    return <Alert color="red">Invalid catalogue id</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Invalid catalogue id</Alert>
+      </>
+    );
   }
 
   if (loading) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <Loader />
+      </>
+    );
   }
 
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
 
   // Unreachable in practice — a null answer is a load error and the alert above
   // has already returned — but it is what lets the form below take a Catalogue
   // rather than re-test for one.
   if (!catalogue) {
-    return null;
+    return head;
   }
 
   return (
-    <ArtworkAddForm
-      catalogue={catalogue}
-      catalogueId={catalogueId}
-      catalogueParam={param ?? ""}
-      artworkId={artworkId}
-      searchSuffix={searchSuffix}
-      photos={photos}
-      documents={documents}
-      artistNames={artistNames}
-    />
+    <>
+      {head}
+      <ArtworkAddForm
+        catalogue={catalogue}
+        catalogueId={catalogueId}
+        catalogueParam={param ?? ""}
+        artworkId={artworkId}
+        searchSuffix={searchSuffix}
+        photos={photos}
+        documents={documents}
+        artistNames={artistNames}
+      />
+    </>
   );
 };
 

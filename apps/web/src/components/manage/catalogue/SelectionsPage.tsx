@@ -37,6 +37,8 @@ import {
   type SelectionPageRow,
 } from "@arcula/shared";
 import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { selectionService } from "@/services/selectionService";
 import { ApiRequestError } from "@/services/api";
@@ -397,24 +399,40 @@ const SelectionsPage: React.FC = () => {
     [param, confirmDelete],
   );
 
+  const head = <PageHead title={pageTitle("Selections", catalogue?.name)} />;
+
   if (!catalogueId) {
-    return <Alert color="red">Catalogue not found</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Catalogue not found</Alert>
+      </>
+    );
   }
 
   if (loading) {
     return (
-      <Group justify="center" py="xl">
-        <Loader />
-      </Group>
+      <>
+        {head}
+        <Group justify="center" py="xl">
+          <Loader />
+        </Group>
+      </>
     );
   }
 
   if (pageError) {
-    return <Alert color="red">{pageError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{pageError}</Alert>
+      </>
+    );
   }
 
   return (
     <>
+      {head}
       <Group justify="space-between" align="center" mb="xl" gap="xl">
         <Group>
           <Text size="h2">Selections</Text>

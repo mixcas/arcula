@@ -41,6 +41,8 @@ import { parseId, type Artwork, type Catalogue } from "@arcula/shared";
 import LockScreen from "@/components/LockScreen";
 import PublicStateMessage from "@/components/catalogue/PublicStateMessage";
 import ManageLayout from "@/components/manage/layout/ManageLayout";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { APP_HEADER_HEIGHT } from "@/components/layout/HeaderBar";
 import CataloguePdfBar from "./CataloguePdfBar";
 import PdfFileActions from "./PdfFileActions";
@@ -420,6 +422,18 @@ const CataloguePdfPage: React.FC = () => {
   }, [runKey, beginExport]);
 
   /**
+   * The page's title: the static subject before the document is known, and the
+   * Catalogue's name once it is read or named by the lock. The head sits in
+   * the shell because every state renders through it.
+   */
+  const catalogueName =
+    effectiveState.status === "locked"
+      ? effectiveState.catalogueName
+      : effectiveState.status === "ready"
+        ? effectiveState.value.catalogue.name
+        : undefined;
+
+  /**
    * The one shell every state renders in: the app's fixed header carrying the
    * viewer's bar, and a fluid body so each state's own container decides its
    * measure. The bar's name, subtitle, link and report — the work in flight or
@@ -427,17 +441,20 @@ const CataloguePdfPage: React.FC = () => {
    * the layout; the Cancel beside a running export is this page's.
    */
   const shell = (body: React.ReactNode) => (
-    <ManageLayout
-      header={
-        <CataloguePdfBar
-          view={pdfBarView(effectiveState, currentRun, mobile)}
-          onCancel={cancelExport}
-        />
-      }
-      containerProps={{ fluid: true }}
-    >
-      {body}
-    </ManageLayout>
+    <>
+      <PageHead title={pageTitle("Catalogue PDF", catalogueName)} />
+      <ManageLayout
+        header={
+          <CataloguePdfBar
+            view={pdfBarView(effectiveState, currentRun, mobile)}
+            onCancel={cancelExport}
+          />
+        }
+        containerProps={{ fluid: true }}
+      >
+        {body}
+      </ManageLayout>
+    </>
   );
 
   if (effectiveState.status === "locked") {

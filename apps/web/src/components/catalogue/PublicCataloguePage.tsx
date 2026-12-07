@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Container, Text } from "@mantine/core";
 
 import LockScreen from "@/components/LockScreen";
+import PageHead from "@/metadata/PageHead";
+import { publicCatalogueMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
 import { usePublicCatalogue } from "./usePublicCatalogue";
@@ -51,11 +53,17 @@ const PublicCataloguePage: React.FC = () => {
     void navigate(`/catalogue/${canonical}`, { replace: true });
   }, [param, ready, navigate]);
 
+  // The head is outside the status branches on purpose: a private, missing or
+  // failed read must still render the brand, and a locked one names the
+  // Catalogue the lock screen names.
+  const meta = publicCatalogueMeta(state);
+
+  let body: React.ReactNode;
   if (state.status === "locked") {
     // App chrome, and the same load on success: the catalogue read is still
     // the first thing requested, and the artwork list follows it. The attempt
     // is this page's — the screen itself calls nothing.
-    return (
+    body = (
       <LockScreen
         noun="catalogue"
         name={state.catalogueName}
@@ -65,41 +73,50 @@ const PublicCataloguePage: React.FC = () => {
         }}
       />
     );
+  } else if (state.status !== "ready") {
+    body = <PublicStateMessage status={state.status} />;
+  } else {
+    const { catalogue, artworks } = state.value;
+
+    if (artworks.length === 0) {
+      // A skin with an empty stage and a title in the nav would look like a
+      // loading failure. Saying so plainly is the kinder read, and it is what
+      // this page has always done.
+      body = (
+        <Container size="xl" py="2rem">
+          <Text>This catalogue has no artworks yet.</Text>
+        </Container>
+      );
+    } else {
+      const cataloguePath = `/catalogue/${catalogueSlug(
+        catalogue.name,
+        catalogue.id,
+      )}`;
+
+      body = (
+        <SkinHost
+          view="home"
+          subject={{ name: catalogue.name, description: catalogue.description }}
+          catalogue={catalogue}
+          artworks={artworks}
+          cataloguePath={cataloguePath}
+          artworkPath={(artwork) =>
+            `${cataloguePath}/artwork/${artworkSlug(artwork.title, artwork.id)}`
+          }
+        />
+      );
+    }
   }
-
-  if (state.status !== "ready") {
-    return <PublicStateMessage status={state.status} />;
-  }
-
-  const { catalogue, artworks } = state.value;
-
-  if (artworks.length === 0) {
-    // A skin with an empty stage and a title in the nav would look like a
-    // loading failure. Saying so plainly is the kinder read, and it is what
-    // this page has always done.
-    return (
-      <Container size="xl" py="2rem">
-        <Text>This catalogue has no artworks yet.</Text>
-      </Container>
-    );
-  }
-
-  const cataloguePath = `/catalogue/${catalogueSlug(
-    catalogue.name,
-    catalogue.id,
-  )}`;
 
   return (
-    <SkinHost
-      view="home"
-      subject={{ name: catalogue.name, description: catalogue.description }}
-      catalogue={catalogue}
-      artworks={artworks}
-      cataloguePath={cataloguePath}
-      artworkPath={(artwork) =>
-        `${cataloguePath}/artwork/${artworkSlug(artwork.title, artwork.id)}`
-      }
-    />
+    <>
+      <PageHead
+        title={meta.title}
+        description={meta.description}
+        og={meta.og}
+      />
+      {body}
+    </>
   );
 };
 
