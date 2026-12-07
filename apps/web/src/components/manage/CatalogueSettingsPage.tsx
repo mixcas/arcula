@@ -22,6 +22,7 @@ import React, { useEffect, useState } from "react";
 import {
   Alert,
   Button,
+  Center,
   Container,
   Group,
   Loader,
@@ -160,7 +161,9 @@ const CatalogueSettingsPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <Center mih="50vh">
+          <Loader aria-label="Loading catalogue settings" />
+        </Center>
       </>
     );
   }
@@ -184,7 +187,9 @@ const CatalogueSettingsPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <Center mih="50vh">
+          <Loader aria-label="Loading catalogue settings" />
+        </Center>
       </>
     );
   }

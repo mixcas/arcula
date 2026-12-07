@@ -22,6 +22,7 @@ import {
   Box,
   Button,
   Card,
+  Center,
   Divider,
   Grid,
   Group,
@@ -531,7 +532,9 @@ const SelectionPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <Center mih="50vh">
+          <Loader aria-label="Loading selection" />
+        </Center>
       </>
     );
   }
@@ -551,7 +554,9 @@ const SelectionPage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader />
+        <Center mih="50vh">
+          <Loader aria-label="Loading selection" />
+        </Center>
       </>
     );
   }

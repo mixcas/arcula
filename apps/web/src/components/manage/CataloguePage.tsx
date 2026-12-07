@@ -3,6 +3,7 @@ import debounce from "lodash/debounce";
 import {
   ActionIcon,
   Button,
+  Center,
   CloseButton,
   Group,
   Loader,
@@ -256,7 +257,9 @@ const CataloguePage: React.FC = () => {
     return (
       <>
         {head}
-        <Loader aria-label="Loading catalogue" />
+        <Center mih="50vh">
+          <Loader aria-label="Loading catalogue" />
+        </Center>
       </>
     );
   }
