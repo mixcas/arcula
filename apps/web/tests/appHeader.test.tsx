@@ -21,10 +21,11 @@ import type { ReturnState } from "@/utils/returnPath";
  * The manage cases pin where the wordmark leads, which name the menu trigger
  * announces, which items the menu offers, and that the manage header does not
  * offer a second way to the page it is already on. The public cases pin the
- * same shape on the anonymous side of the app: the auth doors a signed-out
- * visitor gets, the account menu a signed-in one gets, the page the header
- * refuses to link to because the visitor is already there, and the one page
- * (an invitation) whose path the doors carry through authentication.
+ * same shape on the anonymous side of the app, including that it carries no
+ * manage trail: the auth doors a signed-out visitor gets, the account menu a
+ * signed-in one gets, the page the header refuses to link to because the
+ * visitor is already there, and the one page (an invitation) whose path the
+ * doors carry through authentication.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -216,6 +217,17 @@ describe("the public header signed out", () => {
     // No session, so no account control.
     expect(
       screen.queryByRole("button", { name: /account menu/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("the public header's chrome", () => {
+  it("carries no manage breadcrumb trail", () => {
+    authState.currentUser = null;
+    renderInApp(<PublicNavBar />, "/login");
+
+    expect(
+      screen.queryByRole("navigation", { name: "Breadcrumb" }),
     ).not.toBeInTheDocument();
   });
 });
