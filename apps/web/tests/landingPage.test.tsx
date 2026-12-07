@@ -3,10 +3,10 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import App from "@/App";
+import { routes } from "@/routes";
 
 /**
  * The landing page at the route seam: the app rendered at `/` with the real
@@ -77,9 +77,9 @@ Object.defineProperty(window, "matchMedia", {
 const renderLanding = () =>
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={["/"]}>
-        <App />
-      </MemoryRouter>
+      <RouterProvider
+        router={createMemoryRouter(routes, { initialEntries: ["/"] })}
+      />
     </MantineProvider>,
   );
 
