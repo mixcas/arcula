@@ -1,7 +1,8 @@
 /**
  * The public Selection address's data layer.
  *
- * It is `usePublicCatalogue.ts` with the noun changed, and deliberately so:
+ * It is the Catalogue's public data layer with the noun changed, and
+ * deliberately so:
  * the union, the reload mechanism and the two failure folds are the same
  * shapes, because the page's render is the same switch. What differs is the
  * decision the read makes and the order it makes it in.
@@ -55,7 +56,7 @@ import { ApiRequestError } from "@/services/api";
 import { selectionService } from "@/services/selectionService";
 import type { Artwork, SelectionPublicRead } from "@arcula/shared";
 
-import type { PublicStatus } from "./usePublicCatalogue";
+import type { PublicStatus } from "@/public/publicState";
 
 export type PublicSelectionState<T> =
   | { status: "locked"; selectionName?: string }

@@ -21,7 +21,7 @@ Three tiers, and the first is where nearly everything belongs:
    `sortPhotos` / `reindexPhotos` (`packages/shared/src/artworkPhotos.ts`),
    `catalogueLimitForTier` (`packages/shared/src/limits.ts`),
    `publicCatalogueState` / `publicFailure`
-   (`apps/web/src/components/catalogue/usePublicCatalogue.ts`),
+   (`apps/web/src/public/publicState.ts`),
    `catalogueSurface` (`apps/web/src/catalogueSurface.ts`),
    `resolveSkinOptions` (`apps/web/src/skins/registry.ts`), and the access
    verdict (`apps/api/src/access.ts`). Ours end to end, and where a real

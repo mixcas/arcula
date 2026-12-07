@@ -11,7 +11,7 @@ import {
 import type {
   PublicArtworkData,
   PublicCatalogueData,
-} from "@/components/catalogue/usePublicCatalogue";
+} from "@/public/publicState";
 import type {
   PublicSelectionArtworkData,
   PublicSelectionData,

@@ -1,0 +1,94 @@
+/**
+ * Fake API answers for the public document suites.
+ *
+ * The loaders reach the API through the injected transport, so a test drives
+ * the real services, the real wire schemas and the real folds by answering at
+ * the HTTP boundary instead of stubbing the services. These fixtures are the
+ * minimum a read schema accepts; a test that cares about a field names it.
+ */
+
+import type { ApiTransport } from "@/appBootstrap";
+
+export const PUBLIC_CATALOGUE_ID = "AAAAAAAAAAAAAAAAAAAA";
+export const PUBLIC_ARTWORK_ID = "BBBBBBBBBBBBBBBBBBBB";
+export const PUBLIC_ARTWORK_ID_2 = "CCCCCCCCCCCCCCCCCCCC";
+
+const STAMP = { seconds: 1_700_000_000, nanoseconds: 0 };
+
+export const catalogueWire = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  id: PUBLIC_CATALOGUE_ID,
+  name: "Flores Solares",
+  kind: "collection",
+  userId: "owner-1",
+  isPublic: true,
+  createdAt: STAMP,
+  updatedAt: STAMP,
+  ...overrides,
+});
+
+export const artworkWire = (
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  id: PUBLIC_ARTWORK_ID,
+  userId: "owner-1",
+  catalogueId: PUBLIC_CATALOGUE_ID,
+  title: "Bodegón",
+  artistName: "María López",
+  status: "published",
+  photos: [],
+  documents: [],
+  deletedAt: null,
+  createdAt: STAMP,
+  updatedAt: STAMP,
+  ...overrides,
+});
+
+export const artworkPageWire = (
+  artworks: Record<string, unknown>[],
+): Record<string, unknown> => ({
+  artworks,
+  total: artworks.length,
+  limit: null,
+  offset: 0,
+});
+
+export const jsonResponse = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+
+export const apiErrorResponse = (
+  status: number,
+  code: string,
+  message: string,
+  details?: Record<string, unknown>,
+): Response =>
+  jsonResponse(
+    { error: { code, message, ...(details === undefined ? {} : { details }) } },
+    status,
+  );
+
+export interface RecordedCall {
+  path: string;
+  init: RequestInit | undefined;
+}
+
+export interface RecordingTransport {
+  transport: ApiTransport;
+  calls: RecordedCall[];
+}
+
+/** A transport that records every read and answers through `answer`. */
+export const recordingTransport = (
+  answer: (path: string, init?: RequestInit) => Response | Promise<Response>,
+): RecordingTransport => {
+  const calls: RecordedCall[] = [];
+  const transport: ApiTransport = async (path, init) => {
+    calls.push({ path, init });
+    return answer(path, init);
+  };
+  return { transport, calls };
+};

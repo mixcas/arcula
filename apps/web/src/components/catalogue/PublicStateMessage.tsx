@@ -12,7 +12,7 @@
 import React from "react";
 import { Alert, Container, Group, Loader, Text } from "@mantine/core";
 
-import type { PublicStatus } from "./usePublicCatalogue";
+import type { PublicStatus } from "@/public/publicState";
 
 /** The statuses that are not `ready` — what this component can be given.
  *  `locked` is not among them: it is a prompt with a form, rendered by the

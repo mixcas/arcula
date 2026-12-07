@@ -5,7 +5,7 @@ import {
   selectionPdfBarView,
   type PdfBarRun,
 } from "@/components/pdf/pdfBarView";
-import type { PublicState } from "@/components/catalogue/usePublicCatalogue";
+import type { PublicState } from "@/public/publicState";
 import type { PublicSelectionState } from "@/components/catalogue/usePublicSelection";
 import type { Catalogue, SelectionPublicRead } from "@arcula/shared";
 

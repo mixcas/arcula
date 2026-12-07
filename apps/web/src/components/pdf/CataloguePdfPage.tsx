@@ -47,10 +47,7 @@ import { APP_HEADER_HEIGHT } from "@/components/layout/HeaderBar";
 import CataloguePdfBar from "./CataloguePdfBar";
 import PdfFileActions from "./PdfFileActions";
 import { pdfBarView, pdfFileSummary, type PdfBarRun } from "./pdfBarView";
-import {
-  publicFailure,
-  type PublicState,
-} from "@/components/catalogue/usePublicCatalogue";
+import { publicFailure, type PublicState } from "@/public/publicState";
 import { CataloguePdfAccessError } from "./cataloguePdfAccess";
 import { buildCataloguePdfPlan, photoPageCount } from "./cataloguePdfPlan";
 import {

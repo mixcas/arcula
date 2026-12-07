@@ -6,7 +6,7 @@ import PageHead from "@/metadata/PageHead";
 import { publicArtworkMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicArtwork } from "./usePublicCatalogue";
+import { usePublicArtwork } from "./usePublicArtwork";
 import { artworkSlug, catalogueSlug, parseId } from "@arcula/shared";
 import { catalogueService } from "@/services/catalogueService";
 

@@ -5,10 +5,11 @@ import * as rtl from "@testing-library/react";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicCataloguePage from "@/components/catalogue/PublicCataloguePage";
+import { catalogueLoader } from "@/public/publicLoaders";
 import { ApiRequestError } from "@/services/api";
 import type { Artwork, Catalogue } from "@arcula/shared";
 
@@ -95,21 +96,23 @@ const artwork = (
   photos: [],
 });
 
-const renderPage = () =>
-  rtl.render(
+const renderPage = () => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/catalogue/:catalogueId",
+        loader: catalogueLoader,
+        element: <PublicCataloguePage />,
+      },
+    ],
+    { initialEntries: [`/catalogue/flores-solares-${CATALOGUE_ID}`] },
+  );
+  return rtl.render(
     <MantineProvider>
-      <MemoryRouter
-        initialEntries={[`/catalogue/flores-solares-${CATALOGUE_ID}`]}
-      >
-        <Routes>
-          <Route
-            path="/catalogue/:catalogueId"
-            element={<PublicCataloguePage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+};
 
 beforeEach(() => {
   getCatalogue.mockReset();
