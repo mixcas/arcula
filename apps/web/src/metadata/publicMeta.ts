@@ -3,13 +3,11 @@ import { artworkSlug, catalogueSlug, selectionSlug } from "@arcula/shared";
 import type {
   PublicArtworkData,
   PublicCatalogueData,
-  PublicState,
-} from "@/public/publicState";
-import type {
   PublicSelectionArtworkData,
   PublicSelectionData,
   PublicSelectionState,
-} from "@/components/catalogue/usePublicSelection";
+  PublicState,
+} from "@/public/publicState";
 
 import type { PageMeta } from "./PageHead";
 import { pageTitle } from "./pageTitle";

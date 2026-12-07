@@ -24,6 +24,7 @@ import PublicArtworkPage from "./components/catalogue/PublicArtworkPage";
 import PublicSelectionPage from "./components/catalogue/PublicSelectionPage";
 import PublicSelectionArtworkPage from "./components/catalogue/PublicSelectionArtworkPage";
 import { artworkLoader, catalogueLoader } from "./public/publicLoaders";
+import { selectionLoader } from "./public/publicSelectionLoaders";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
@@ -247,6 +248,7 @@ export const routes: RouteObject[] = [
       // lock screen or the not-found state rather than /login.
       {
         path: "/selection/:selectionId",
+        loader: selectionLoader,
         element: <PublicSelectionPage />,
       },
       {

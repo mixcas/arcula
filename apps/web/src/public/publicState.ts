@@ -3,16 +3,19 @@
  *
  * A public read ends in exactly one status, and the page renders it as a
  * switch. The decisions are pure functions over already-fetched values —
- * `publicCatalogueState`, `publicArtworkState`, `publicFailure` — so both the
- * server loader and the browser hook reach the same verdict from the same
- * answer, and the verdict is testable without a server.
+ * `publicCatalogueState`, `publicArtworkState`, `publicFailure`, and the
+ * Selection's own `publicSelectionState` / `publicSelectionArtworkState` /
+ * `publicSelectionFailure` — so both the server loader and any browser caller
+ * reach the same verdict from the same answer, and the verdict is testable
+ * without a server.
  *
- * The sequencing that produces those answers lives in `publicLoaders.ts`; this
- * module deliberately knows nothing about transports, React or the router.
+ * The sequencing that produces those answers lives in `publicLoaders.ts` and
+ * `publicSelectionLoaders.ts`; this module deliberately knows nothing about
+ * transports, React or the router.
  */
 
 import { ApiRequestError } from "@/services/api";
-import type { Artwork, Catalogue } from "@arcula/shared";
+import type { Artwork, Catalogue, SelectionPublicRead } from "@arcula/shared";
 import { z } from "zod";
 
 import type { PublicArtwork } from "./publicArtworkProjection";
@@ -49,11 +52,46 @@ export interface PublicArtworkData {
 }
 
 /**
+ * The Selection page's state: the same statuses as the Catalogue's, but a lock
+ * names the Selection instead of the Catalogue.
+ */
+export type PublicSelectionState<T> =
+  | { status: "ready"; value: T }
+  | { status: "locked"; selectionName?: string }
+  | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> }
+  | { status: "loading" };
+
+/** A Selection state a loader can return: a read has finished. */
+export type SettledPublicSelectionState<T> = Exclude<
+  PublicSelectionState<T>,
+  { status: "loading" }
+>;
+
+/** A Selection read that ended without a document: the refusals and failures. */
+export type PublicSelectionRefusal =
+  | { status: "locked"; selectionName?: string }
+  | { status: Exclude<PublicStatus, "ready" | "locked" | "loading"> };
+
+export interface PublicSelectionData {
+  /** The Selection document: its own name, description and presentation. */
+  selection: SelectionPublicRead;
+  /** Its works, in the curator's order, Drafts included, projected. */
+  artworks: PublicArtwork[];
+}
+
+export interface PublicSelectionArtworkData {
+  /** The Selection the work belongs to — the page's subject and credit line. */
+  selection: SelectionPublicRead;
+  /** The one work. #466 projects it at its own loader. */
+  artwork: Artwork;
+}
+
+/**
  * What a `password-required` refusal carries: the name the lock screen puts on
  * screen. Parsed rather than read loosely, so a reshaped detail leaves the
  * screen with its generic line instead of the string "undefined".
  */
-const lockDetails = z.object({ catalogueName: z.string().min(1) });
+const catalogueLockDetails = z.object({ catalogueName: z.string().min(1) });
 
 /**
  * A read that was refused, or that failed for any other reason.
@@ -71,7 +109,7 @@ export const publicFailure = (error: unknown): PublicRefusal => {
   if (error.code !== "password-required") {
     return { status: "private" };
   }
-  const details = lockDetails.safeParse(error.details);
+  const details = catalogueLockDetails.safeParse(error.details);
   return details.success
     ? { status: "locked", catalogueName: details.data.catalogueName }
     : { status: "locked" };
@@ -138,3 +176,68 @@ export const publicArtworkState = (
   }
   return { status: "ready", value: { catalogue, artwork } };
 };
+
+/**
+ * What a Selection's `password-required` refusal carries: the name the lock
+ * screen puts on screen. Parsed for the same reason as the Catalogue's.
+ */
+const selectionLockDetails = z.object({ selectionName: z.string().min(1) });
+
+/**
+ * A refused Selection read, or a failure that is not a refusal.
+ *
+ * A 403 is the API doing its job. `password-required` is a challenge the lock
+ * screen can pass, and it names the Selection; a plain `forbidden` would be the
+ * private state. **The API does not answer `forbidden` for a private Selection**
+ * — it folds a private or hidden Selection into the same `404` a deleted one
+ * gets, so the visitor sees `notFound` (see `loadSelection`). The `private`
+ * branch stays for the shape's sake and for a future API that changes its mind;
+ * it is not a licence to add a client-side `isPublic` gate.
+ */
+export const publicSelectionFailure = (
+  error: unknown,
+): PublicSelectionRefusal => {
+  if (!(error instanceof ApiRequestError) || error.status !== 403) {
+    return { status: "error" };
+  }
+  if (error.code !== "password-required") {
+    return { status: "private" };
+  }
+  const details = selectionLockDetails.safeParse(error.details);
+  return details.success
+    ? { status: "locked", selectionName: details.data.selectionName }
+    : { status: "locked" };
+};
+
+/**
+ * Fold the public Selection read and its works into a state.
+ *
+ * A document is ready whatever its `isPublic` says: the API answers a private
+ * Selection only to a member, and a member's preview should render the truth.
+ * `null` is the one absence — missing, deleted, or hidden by the API — and it
+ * is the visitor's not-found either way. The works are carried in the server's
+ * order, already projected by the loader.
+ */
+export const publicSelectionState = (
+  document: SelectionPublicRead | null,
+  artworks: PublicArtwork[],
+): SettledPublicSelectionState<PublicSelectionData> =>
+  document === null
+    ? { status: "notFound" }
+    : { status: "ready", value: { selection: document, artworks } };
+
+/**
+ * Fold the Selection and one work into a state.
+ *
+ * There is no parenthood check to add: unlike the Catalogue's flat artwork
+ * read, the Selection's single-work route refuses a work that is not curated.
+ * Both `null`s are the same not-found, which is what keeps the address from
+ * confirming what is hidden.
+ */
+export const publicSelectionArtworkState = (
+  document: SelectionPublicRead | null,
+  artwork: Artwork | null,
+): SettledPublicSelectionState<PublicSelectionArtworkData> =>
+  document === null || artwork === null
+    ? { status: "notFound" }
+    : { status: "ready", value: { selection: document, artwork } };

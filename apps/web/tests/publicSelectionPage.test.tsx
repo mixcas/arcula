@@ -5,10 +5,15 @@ import * as rtl from "@testing-library/react";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicSelectionPage from "@/components/catalogue/PublicSelectionPage";
+import { selectionLoader } from "@/public/publicSelectionLoaders";
 import { ApiRequestError } from "@/services/api";
 import type { Artwork, SelectionPublicRead } from "@arcula/shared";
 
@@ -101,20 +106,28 @@ const AddressProbe: React.FC = () => {
 
 const canonicalPath = `/selection/winter-shortlist-${SELECTION_ID}`;
 
-const renderPage = (entry = canonicalPath) =>
-  rtl.render(
+const renderPage = (entry = canonicalPath) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/selection/:selectionId",
+        loader: selectionLoader,
+        element: (
+          <>
+            <AddressProbe />
+            <PublicSelectionPage />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [entry] },
+  );
+  return rtl.render(
     <MantineProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <AddressProbe />
-        <Routes>
-          <Route
-            path="/selection/:selectionId"
-            element={<PublicSelectionPage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+};
 
 beforeEach(() => {
   getPublicSelection.mockReset();

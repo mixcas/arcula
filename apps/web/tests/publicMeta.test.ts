@@ -11,11 +11,9 @@ import {
 import type {
   PublicArtworkData,
   PublicCatalogueData,
-} from "@/public/publicState";
-import type {
   PublicSelectionArtworkData,
   PublicSelectionData,
-} from "@/components/catalogue/usePublicSelection";
+} from "@/public/publicState";
 
 const CATALOGUE_ID = "AAAAAAAAAAAAAAAAAAAA";
 const ARTWORK_ID = "BBBBBBBBBBBBBBBBBBBB";

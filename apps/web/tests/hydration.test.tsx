@@ -16,11 +16,14 @@ import type { Root } from "react-dom/client";
 import {
   PUBLIC_ARTWORK_ID,
   PUBLIC_CATALOGUE_ID,
+  PUBLIC_SELECTION_ID,
   artworkPageWire,
   artworkWire,
   catalogueWire,
   jsonResponse,
   recordingTransport,
+  selectionWire,
+  selectionWorksWire,
 } from "./helpers/publicApi";
 
 // embla measures real rects, which jsdom has none of; the skin's carousel is
@@ -232,6 +235,68 @@ describe("hydrating the server document", () => {
         .querySelector('meta[name="description"]')
         ?.getAttribute("content"),
     ).toBe("A handful of sunscapes.");
+    expect(
+      document.head
+        .querySelector('meta[property="og:url"]')
+        ?.getAttribute("content"),
+    ).toBe(`${ORIGIN}${address}`);
+    expect(document.body.textContent).toContain("Bodegón");
+
+    consoleError.mockRestore();
+  });
+
+  it("hydrates a server-rendered Selection with its head and works intact", async () => {
+    const address = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}`;
+    window.history.pushState({}, "", address);
+    const selectionPath = `/api/v1/selections/${PUBLIC_SELECTION_ID}`;
+    const { transport } = recordingTransport((path) => {
+      if (path === selectionPath) {
+        return jsonResponse(selectionWire());
+      }
+      return jsonResponse(selectionWorksWire([artworkWire()]));
+    });
+    const rendered = await render({
+      url: address,
+      cookies: "",
+      session: SESSION,
+      origin: ORIGIN,
+      assets: BOOTSTRAP.assets,
+      transport,
+    });
+    expect(rendered.html).not.toBeNull();
+
+    installDocument(rendered.html!);
+    const embedded = rendered.html!.match(
+      /<script data-arcula-bootstrap="true">window\.__ARCULA__=([\s\S]*?);<\/script>/,
+    )?.[1];
+    expect(embedded).toBeDefined();
+    (window as unknown as Record<string, unknown>)[APP_BOOTSTRAP_GLOBAL] =
+      JSON.parse(embedded!) as AppBootstrap;
+
+    const recoverable: unknown[] = [];
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    root = hydrateApp({
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(recoverable).toEqual([]);
+    const renderErrors = consoleError.mock.calls.filter(
+      ([message]) =>
+        typeof message === "string" && !message.includes("not wrapped in act"),
+    );
+    expect(renderErrors).toEqual([]);
+    expect(document.querySelectorAll("title")).toHaveLength(1);
+    expect(document.title).toBe("Winter shortlist — Flores Solares — Árcula");
+    expect(
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content"),
+    ).toBe("Twelve works for the fair.");
     expect(
       document.head
         .querySelector('meta[property="og:url"]')
