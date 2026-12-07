@@ -139,8 +139,11 @@ const ArtworkCardItem: React.FC<{
  *
  * The columns are read through `useMediaQuery` rather than a stylesheet: there
  * are no CSS modules in this app, and a media query that lives in the same
- * place as the unit and the spans is one thing to read. jsdom answers every
- * query `false` (the test stub), so tests always see the one-column case.
+ * place as the unit and the spans is one thing to read. Its placeholder value
+ * is the server-safe one: the server has no viewport, so the first render is
+ * one column and the measured count arrives in an effect after mount. Reading
+ * the viewport during the first render would make hydration disagree with the
+ * server's markup.
  */
 const ArtworksGrid: React.FC<ArtworksGridProps> = ({
   records,
@@ -158,12 +161,8 @@ const ArtworksGrid: React.FC<ArtworksGridProps> = ({
   recordsPerPage,
   onRecordsPerPageChange,
 }) => {
-  const threeAcross = useMediaQuery("(min-width: 62em)", true, {
-    getInitialValueInEffect: false,
-  });
-  const twoAcross = useMediaQuery("(min-width: 48em)", true, {
-    getInitialValueInEffect: false,
-  });
+  const threeAcross = useMediaQuery("(min-width: 62em)");
+  const twoAcross = useMediaQuery("(min-width: 48em)");
   const columns = threeAcross ? 3 : twoAcross ? 2 : 1;
   const pageCount = Math.max(1, Math.ceil(totalRecords / recordsPerPage));
 

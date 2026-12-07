@@ -107,7 +107,11 @@ const LocationProbe: React.FC = () => {
 
 const renderInApp = (element: React.ReactElement, path = "/manage") =>
   render(
-    <MantineProvider>
+    // Mantine's test environment keeps the account menu inline, untransitioned
+    // and unmeasured: jsdom has no layout, and floating-ui can otherwise mark
+    // the open menu's reference detached and hide the dropdown with
+    // `display: none`, which `getByRole` ignores. See cataloguePage.test.tsx.
+    <MantineProvider env="test">
       <MemoryRouter initialEntries={[path]}>
         <LocationProbe />
         {element}
@@ -133,9 +137,9 @@ const openAccountMenu = async (accessibleName: string) => {
 /**
  * The menu's items, read in one snapshot.
  *
- * Mantine portals the dropdown and its transition can hide it again between
- * separate lookups in jsdom, so every item is taken together — the same
- * precaution `cataloguePage.test.tsx` takes with its actions menu.
+ * The items render together; taking them from a single lookup keeps the
+ * assertions about the set rather than racing several queries against a
+ * re-render.
  */
 const menuItems = async () => {
   const items = await screen.findAllByRole("menuitem");

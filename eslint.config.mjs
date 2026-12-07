@@ -17,6 +17,8 @@ export default tseslint.config(
   globalIgnores([
     // Unanchored: build output and node_modules now live under apps/* too.
     "**/dist/**",
+    // The separate SSR build sits beside the client build.
+    "**/dist-server/**",
     "**/node_modules/**",
     // CDK synth output (generated template + the 13 MB asset copy).
     "**/cdk.out/**",

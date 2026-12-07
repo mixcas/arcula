@@ -16,6 +16,8 @@
  * does not exist".
  */
 
+import type { ApiTransport } from "@/appBootstrap";
+
 /** The API's error envelope, thrown instead of returned. */
 export class ApiRequestError extends Error {
   constructor(
@@ -46,12 +48,23 @@ interface ApiRequestOptions {
 }
 
 /**
+ * The browser's read path: the ordinary `fetch`.
+ *
+ * It is the default for every service call. A route loader passes the host's
+ * transport instead, which is the only thing that lets the same read happen
+ * in-process on the Lambda.
+ */
+export const browserTransport: ApiTransport = (path, init) => fetch(path, init);
+
+/**
  * One /api request. Resolves to the parsed JSON body; rejects with an
- * `ApiRequestError` on any non-2xx.
+ * `ApiRequestError` on any non-2xx. `transport` is the host's read path; a
+ * service called from a component leaves it at the browser default.
  */
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
+  transport: ApiTransport = browserTransport,
 ): Promise<T> {
   const { method = "GET", body } = options;
   const init: RequestInit = { method };
@@ -60,7 +73,7 @@ export async function apiRequest<T>(
     init.body = JSON.stringify(body);
   }
 
-  const res = await fetch(path, init);
+  const res = await transport(path, init);
   if (!res.ok) {
     throw await toRequestError(res);
   }

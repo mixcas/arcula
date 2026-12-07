@@ -110,7 +110,7 @@ rule.
    Collaborator, published only for a Visitor).
 
 The page reuses `publicFailure` from
-`apps/web/src/components/catalogue/usePublicCatalogue.ts` for the
+`apps/web/src/public/publicState.ts` for the
 `locked`/`private`/`error` decision rather than re-deriving it. On unlock, the
 lock screen's `onUnlocked` runs the same load again; the grant cookie is now
 set, and the export restarts from the beginning.
@@ -652,7 +652,7 @@ For example `flores-solares.pdf`. A name with nothing ASCII-urlizable
 
 ## The viewer
 
-`apps/web/src/App.tsx` mounts the route lazily:
+`apps/web/src/routes.tsx` mounts the route lazily:
 
 ```tsx
 const CollectionPdfPage = React.lazy(

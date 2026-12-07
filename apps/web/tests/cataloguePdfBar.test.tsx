@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import CataloguePdfBar from "@/components/pdf/CataloguePdfBar";
 import { pdfBarView } from "@/components/pdf/pdfBarView";
 import type { PdfBarView } from "@/components/pdf/pdfBarView";
-import type { PublicState } from "@/components/catalogue/usePublicCatalogue";
+import type { PublicState } from "@/public/publicState";
 
 /**
  * The bar's document structure, which no screenshot settles: the name is the

@@ -17,22 +17,16 @@
  */
 
 import React, { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Group,
-  Loader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Button, Group, Paper, Stack, Text, Title } from "@mantine/core";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { catalogueSlug, type InvitationPreview } from "@arcula/shared";
 import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError, isNotFound } from "@/services/api";
 import { invitationService } from "@/services/invitationService";
 import { invitationAudience } from "@/utils/invitation";
@@ -108,6 +102,9 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
     : invitationAudience(invitedEmail, currentUser);
   const returnState = returnStateFor(`/invite/${token}`);
   const expiresAt = preview ? new Date(preview.expiresAt.seconds * 1000) : null;
+  const head = (
+    <PageHead title={pageTitle("Invitation", preview?.catalogue.name)} />
+  );
 
   const handleAccept = async () => {
     if (!preview) return;
@@ -182,11 +179,8 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
 
   return (
     <>
-      {state.status === "loading" && (
-        <Group justify="center" py="xl">
-          <Loader role="status" aria-label="Loading invitation" />
-        </Group>
-      )}
+      {head}
+      {state.status === "loading" && <PageLoader label="Loading invitation" />}
 
       {state.status === "not-found" && (
         <Paper withBorder p="xl" data-testid="invitation-not-found">

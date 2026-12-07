@@ -5,8 +5,9 @@ node_modules
 # testing
 /coverage
 
-# build (any level — apps/web/dist, future api dists)
+# build (any level — apps/web/dist, apps/web/dist-server, future api dists)
 dist
+dist-server
 build
 # CDK synth output (generated template + the asset copy)
 cdk.out

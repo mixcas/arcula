@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Group, Loader, Stepper, Text } from "@mantine/core";
+import { Alert, Button, Group, Stepper, Text } from "@mantine/core";
 import { useNavigate, useParams } from "react-router-dom";
+import PageHead from "@/metadata/PageHead";
+import PageLoader from "@/components/PageLoader";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { catalogueSlug, parseId, resolveArtworkFields } from "@arcula/shared";
 import type { Catalogue } from "@arcula/shared";
@@ -224,14 +227,33 @@ const CsvImportPage: React.FC = () => {
 
   // --- guards ---------------------------------------------------------------
 
+  const head = (
+    <PageHead title={pageTitle("Import artworks from CSV", catalogue?.name)} />
+  );
+
   if (!catalogueId) {
-    return <Alert color="red">Invalid catalogue id</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Invalid catalogue id</Alert>
+      </>
+    );
   }
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
   if (loadedName === null || enabledFields === null) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <PageLoader label="Loading import" />
+      </>
+    );
   }
 
   const step0Ready = canStartMapping;
@@ -239,6 +261,7 @@ const CsvImportPage: React.FC = () => {
 
   return (
     <>
+      {head}
       <Text size="h2" mb="xl">
         Import artworks from CSV
       </Text>

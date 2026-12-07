@@ -17,10 +17,15 @@ media pipeline, and — in production — serving the built SPA.
   `GET /api/health`, and the mounts (`/api/auth` → Better Auth; `/.well-known/*`
   → OAuth discovery; `/api/mcp` → the agent guard; `/api/v1` → the resource
   routes; then the SPA).
-- `src/spa.ts` — serves the built SPA for every non-`/api`, non-`/.well-known`
-  path (deep links included): `index.html` is never cached, hashed assets are
-  immutable, and a missing dist tree leaves the middleware inert (Vite is the
-  SPA in dev).
+- `src/spa.ts` — serves the built app for every non-`/api`, non-`/.well-known`
+  path (deep links included): the client build's files come from `WEB_DIST`
+  (hashed assets are immutable, other statics short-lived), and every other
+  page address is rendered by the lazily imported web server entry staged
+  beside it (`web/server` next to `web/dist`), with the public reads done
+  in-process, the session refreshed and the origin and asset URLs supplied by
+  this host. A rendered page is `private, no-cache`; a render failure answers
+  the brand error page. With no dist tree the middleware is inert (Vite is the
+  app origin in dev).
 - `src/mcp/` — the agent surface: `guard.ts` verifies the access token and the
   Connection's consent row, `server.ts` is the per-request MCP transport,
   `dispatcher.ts` runs a tool by name with a verified subject, `tool.ts`

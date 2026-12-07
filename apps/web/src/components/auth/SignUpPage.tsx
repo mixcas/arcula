@@ -11,6 +11,8 @@ import { schemaResolver, useForm } from "@mantine/form";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { trackEvent } from "@/telemetry/logRocket";
 import { returnPathFrom, returnStateFor } from "@/utils/returnPath";
 import {
@@ -103,6 +105,7 @@ const SignUpPage: React.FC = () => {
 
   return (
     <>
+      <PageHead title={pageTitle("Create your account")} />
       <Text size="h2">Create your account</Text>
 
       {error && (

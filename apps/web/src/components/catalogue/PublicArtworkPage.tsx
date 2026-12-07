@@ -1,10 +1,17 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 
 import LockScreen from "@/components/LockScreen";
+import PageHead from "@/metadata/PageHead";
+import { publicArtworkMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicArtwork } from "./usePublicCatalogue";
+import type { ArtworkLoaderData } from "@/public/publicLoaders";
 import { artworkSlug, catalogueSlug, parseId } from "@arcula/shared";
 import { catalogueService } from "@/services/catalogueService";
 
@@ -31,12 +38,13 @@ const PublicArtworkPage: React.FC = () => {
     artworkId: string;
   }>();
   // Both segments are parsed independently: the catalogue and artwork parts of
-  // a nested route each carry their own "{slug}-{id}".
+  // a nested route each carry their own "{slug}-{id}". The Catalogue id is what
+  // the lock screen's attempt names; the work is already in the loader data.
   const catalogueId = parseId(catalogueParam ?? "");
-  const artworkId = parseId(artworkParam ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicArtwork(catalogueId, artworkId);
+  const state = useLoaderData<ArtworkLoaderData>();
   // See PublicCataloguePage: read once so the effect and the render share an
   // object, and so the identity is stable across re-renders.
   const ready = state.status === "ready" ? state.value : null;
@@ -60,24 +68,28 @@ const PublicArtworkPage: React.FC = () => {
     );
   }, [ready, catalogueParam, artworkParam, navigate]);
 
+  // The head sits outside the status branches: a locked page names the
+  // Catalogue (the gate the work is behind), and every refusal names only the
+  // brand.
+  const meta = publicArtworkMeta(state);
+
+  let body: React.ReactNode;
   if (state.status === "locked") {
     // The same challenge as the catalogue page, because a work's own link is
     // not a way around the catalogue's lock (ADR-0005). The attempt and the
     // reload are this page's; the screen only asks.
-    return (
+    body = (
       <LockScreen
         noun="catalogue"
         name={state.catalogueName}
         onUnlock={async (password) => {
           await catalogueService.unlockCatalogue(catalogueId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );
-  }
-
-  if (state.status !== "ready") {
-    return (
+  } else if (state.status !== "ready") {
+    body = (
       <PublicStateMessage
         status={state.status}
         labels={{
@@ -86,25 +98,36 @@ const PublicArtworkPage: React.FC = () => {
         }}
       />
     );
+  } else {
+    const { catalogue, artwork } = state.value;
+    const cataloguePath = `/catalogue/${catalogueSlug(
+      catalogue.name,
+      catalogue.id,
+    )}`;
+
+    body = (
+      <SkinHost
+        view="artwork"
+        subject={{ name: catalogue.name, description: catalogue.description }}
+        catalogue={catalogue}
+        artworks={[artwork]}
+        cataloguePath={cataloguePath}
+        artworkPath={(other) =>
+          `${cataloguePath}/artwork/${artworkSlug(other.title, other.id)}`
+        }
+      />
+    );
   }
 
-  const { catalogue, artwork } = state.value;
-  const cataloguePath = `/catalogue/${catalogueSlug(
-    catalogue.name,
-    catalogue.id,
-  )}`;
-
   return (
-    <SkinHost
-      view="artwork"
-      subject={{ name: catalogue.name, description: catalogue.description }}
-      catalogue={catalogue}
-      artworks={[artwork]}
-      cataloguePath={cataloguePath}
-      artworkPath={(other) =>
-        `${cataloguePath}/artwork/${artworkSlug(other.title, other.id)}`
-      }
-    />
+    <>
+      <PageHead
+        title={meta.title}
+        description={meta.description}
+        og={meta.og}
+      />
+      {body}
+    </>
   );
 };
 

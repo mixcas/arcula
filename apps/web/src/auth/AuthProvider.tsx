@@ -1,6 +1,5 @@
 // The app-wide auth provider: the value shape (currentUser with the `uid`
-// alias, login, logout) and the gate (children render only once the session
-// is known).
+// alias, login, logout) and the seeded session the first paint uses.
 //
 // The session needs no manual refetch after login/logout: the client's
 // session atom listens to its own signal, which the fetch proxy bumps on
@@ -9,6 +8,7 @@
 import React, { createContext, ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { type SessionUserRead } from "@arcula/shared";
+import { useAppBootstrap } from "../appContext";
 import { meService } from "../services/meService";
 import { authClient } from "./client";
 import { toAuthError } from "./errors";
@@ -38,8 +38,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 }) => {
   const navigate = useNavigate();
   const { data, isPending } = authClient.useSession();
+  // The host rendered the page with a session it had already resolved, so the
+  // first paint — server and hydrated client alike — must use that user until
+  // the client's own session read settles. The token never crosses this seam;
+  // `appBootstrap` copies the core fields only.
+  const seeded = useAppBootstrap()?.session ?? null;
+  const seededUser = seeded ? toArculaUser(seeded) : null;
 
-  const currentUser = data?.user ? toArculaUser(data.user) : null;
+  const resolvedUser = data?.user ? toArculaUser(data.user) : null;
+  const currentUser = resolvedUser ?? (isPending ? seededUser : null);
   const [me, setMe] = useState<SessionUserRead | null>(null);
 
   // The session decides whose profile this is; the custom fields ride /me
@@ -101,9 +108,5 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     logout,
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {!isPending && children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

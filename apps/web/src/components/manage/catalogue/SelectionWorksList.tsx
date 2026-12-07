@@ -25,13 +25,13 @@ import {
   Checkbox,
   Group,
   Image,
-  Loader,
   Modal,
   Paper,
   ScrollArea,
   Stack,
   Text,
 } from "@mantine/core";
+import InlineLoader from "@/components/InlineLoader";
 import { notifications } from "@mantine/notifications";
 import {
   IconGripVertical,
@@ -287,7 +287,7 @@ const AddWorksBody: React.FC<AddWorksModalProps> = ({
       </Text>
       {error ? <Alert color="red">{error}</Alert> : null}
       {loading ? (
-        <Loader />
+        <InlineLoader label="Loading artworks" />
       ) : options.length === 0 ? (
         <Text>
           Every artwork in this catalogue is already in the selection.

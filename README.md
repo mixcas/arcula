@@ -210,8 +210,8 @@ browser → API Gateway (custom domain) → Lambda (Hono) → Postgres / S3
 ```
 
 Because the API and the SPA live in the same function, the app is same-origin in
-production and there is no CORS to configure. A non-`/api` path returns the
-built `index.html` (deep links included); `/api/*` runs the routes.
+production and there is no CORS to configure. A non-`/api` path is answered by the page
+renderer (deep links included); `/api/*` runs the routes.
 
 ## Tech stack
 
@@ -229,7 +229,7 @@ built `index.html` (deep links included); `/api/*` runs the routes.
 - **Typography**: [Darker Grotesque](https://fonts.google.com/specimen/Darker+Grotesque)
   for body text and [Syne](https://fonts.google.com/specimen/Syne) at weight 800
   for headings, set in caps to keep the look the previous display font had —
-  loaded via `<link>` in `index.html` and applied in `apps/web/src/theme.ts`
+  loaded via `<link>` in `apps/web/src/Html.tsx` and applied in `apps/web/src/theme.ts`
 
 Validation lives in the shared Zod schemas (`packages/shared/src/schemas/`), used
 by the API and the forms alike, so both sides accept and reject the same input.

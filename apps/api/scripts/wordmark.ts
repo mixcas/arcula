@@ -39,7 +39,7 @@ const WORDMARK_SCALE = 3;
 const FONT_WEIGHT = 800;
 
 /** Syne's variable file, vendored so the drawing needs no network. It is the
- *  same face `apps/web/index.html` loads from Google Fonts for `headings`; a
+ *  same face `apps/web/src/Html.tsx` loads from Google Fonts for `headings`; a
  *  CDN is not an input a committed asset may depend on.
  *
  *  Deliberately not under `src/assets/fonts/`: that directory is copied into

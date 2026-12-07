@@ -45,6 +45,8 @@ import {
 import LockScreen from "@/components/LockScreen";
 import PublicStateMessage from "@/components/catalogue/PublicStateMessage";
 import ManageLayout from "@/components/manage/layout/ManageLayout";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { APP_HEADER_HEIGHT } from "@/components/layout/HeaderBar";
 import CataloguePdfBar from "./CataloguePdfBar";
 import PdfFileActions from "./PdfFileActions";
@@ -57,7 +59,7 @@ import {
 import {
   publicSelectionFailure,
   type PublicSelectionState,
-} from "@/components/catalogue/usePublicSelection";
+} from "@/public/publicState";
 import { CataloguePdfAccessError } from "./cataloguePdfAccess";
 import { photoPageCount } from "./cataloguePdfPlan";
 import { buildSelectionPdfPlan } from "./selectionPdfPlan";
@@ -440,22 +442,37 @@ const SelectionPdfPage: React.FC = () => {
   }, [runKey, beginExport]);
 
   /**
+   * The page's title: the static subject before the document is known, and the
+   * Selection's name once it is read or named by the lock. The head sits in
+   * the shell because every state renders through it.
+   */
+  const selectionName =
+    effectiveState.status === "locked"
+      ? effectiveState.selectionName
+      : effectiveState.status === "ready"
+        ? effectiveState.value.selection.selection.name
+        : undefined;
+
+  /**
    * The one shell every state renders in: the app's fixed header carrying the
    * viewer's bar, and a fluid body so each state's own container decides its
    * measure.
    */
   const shell = (body: React.ReactNode) => (
-    <ManageLayout
-      header={
-        <CataloguePdfBar
-          view={selectionPdfBarView(barState, currentRun, mobile)}
-          onCancel={cancelExport}
-        />
-      }
-      containerProps={{ fluid: true }}
-    >
-      {body}
-    </ManageLayout>
+    <>
+      <PageHead title={pageTitle("Selection PDF", selectionName)} />
+      <ManageLayout
+        header={
+          <CataloguePdfBar
+            view={selectionPdfBarView(barState, currentRun, mobile)}
+            onCancel={cancelExport}
+          />
+        }
+        containerProps={{ fluid: true }}
+      >
+        {body}
+      </ManageLayout>
+    </>
   );
 
   if (effectiveState.status === "locked") {

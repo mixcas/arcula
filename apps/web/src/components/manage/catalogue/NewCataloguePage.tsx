@@ -29,6 +29,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import { CheckIcon } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueSlug, type CatalogueKind } from "@arcula/shared";
 import { KIND_ICONS } from "@/catalogueKindIcons";
 import {
@@ -202,6 +204,7 @@ const NewCataloguePage: React.FC = () => {
 
   return (
     <>
+      <PageHead title={pageTitle("New catalogue")} />
       {error && (
         <Alert color="red" mb="md">
           {error}
@@ -257,7 +260,11 @@ const NewCataloguePage: React.FC = () => {
 
         <Group mt="md">
           <Button type="submit" disabled={loading || kind === null}>
-            {loading ? <Loader size="sm" /> : "Create catalogue"}
+            {loading ? (
+              <Loader size="sm" aria-hidden="true" />
+            ) : (
+              "Create catalogue"
+            )}
           </Button>
         </Group>
       </form>
