@@ -21,7 +21,7 @@ Two access facts shape the states below: a Catalogue is the visitor gate
 ([ADR-0003](../adr/0003-the-collection-gates.md)), and a password is a second
 condition on a public Catalogue or Selection, never a third visibility state
 ([ADR-0005](../adr/0005-a-password-is-a-second-condition-on-a-public-collection.md)).
-The public pages' status union is `apps/web/src/components/catalogue/usePublicCatalogue.ts`;
+The public pages' status union is `apps/web/src/public/publicState.ts`;
 a Selection's is the same shape in `usePublicSelection.ts`.
 
 ## What it is

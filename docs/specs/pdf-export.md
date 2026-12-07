@@ -110,7 +110,7 @@ rule.
    Collaborator, published only for a Visitor).
 
 The page reuses `publicFailure` from
-`apps/web/src/components/catalogue/usePublicCatalogue.ts` for the
+`apps/web/src/public/publicState.ts` for the
 `locked`/`private`/`error` decision rather than re-deriving it. On unlock, the
 lock screen's `onUnlocked` runs the same load again; the grant cookie is now
 set, and the export restarts from the beginning.

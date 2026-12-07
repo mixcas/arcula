@@ -20,7 +20,8 @@ import {
   type ArtworkImportOutcome,
   type ArtworkUpdatePayload,
 } from "@arcula/shared";
-import { ApiRequestError, apiRequest } from "./api";
+import type { ApiTransport } from "@/appBootstrap";
+import { ApiRequestError, apiRequest, browserTransport } from "./api";
 
 const base = (catalogueId: string) =>
   `/api/v1/catalogues/${catalogueId}/artworks`;
@@ -40,10 +41,15 @@ export const artworkService = {
   async getCatalogueArtworks(
     catalogueId: string,
     query = "",
+    transport: ApiTransport = browserTransport,
   ): Promise<Artwork[]> {
     const trimmed = query.trim();
     const suffix = artworkSearchSuffix(trimmed);
-    const page = await apiRequest<unknown>(`${base(catalogueId)}${suffix}`);
+    const page = await apiRequest<unknown>(
+      `${base(catalogueId)}${suffix}`,
+      {},
+      transport,
+    );
     return artworkPageSchema.parse(page).artworks;
   },
 
@@ -55,10 +61,13 @@ export const artworkService = {
   async getArtwork(
     catalogueId: string,
     artworkId: string,
+    transport: ApiTransport = browserTransport,
   ): Promise<Artwork | null> {
     try {
       const row = await apiRequest<unknown>(
         `${base(catalogueId)}/${artworkId}`,
+        {},
+        transport,
       );
       return artworkReadSchema.parse(row);
     } catch (err) {

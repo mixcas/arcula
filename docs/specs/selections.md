@@ -332,7 +332,7 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
   on a single Selection to `null`. No react-query; components call it in effects
   and handlers, as `catalogueService` and `artworkService` do.
 - **The public data layer** is a `usePublicSelection.ts` beside
-  `usePublicCatalogue.ts`, with the same discriminated union
+  `publicState.ts`, with the same discriminated union
   (`invalid | loading | error | private | locked | notFound | ready`), the same
   two-call order — Selection first, works second — and the same `publicFailure`
   fold, with `password-required` bubble

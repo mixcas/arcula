@@ -1,5 +1,10 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 import { Container, Text } from "@mantine/core";
 
 import LockScreen from "@/components/LockScreen";
@@ -7,7 +12,7 @@ import PageHead from "@/metadata/PageHead";
 import { publicCatalogueMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicCatalogue } from "./usePublicCatalogue";
+import type { CatalogueLoaderData } from "@/public/publicLoaders";
 import { artworkSlug, catalogueSlug, parseId } from "@arcula/shared";
 import { catalogueService } from "@/services/catalogueService";
 
@@ -31,8 +36,9 @@ const PublicCataloguePage: React.FC = () => {
   // Routes carry "{slug}-{id}" but the API only ever knows the id.
   const catalogueId = parseId(param ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicCatalogue(catalogueId);
+  const state = useLoaderData<CatalogueLoaderData>();
   // Read once so the effect below and the render agree on the same object.
   // `state.value` only changes identity when the load completes, so this is
   // stable across re-renders and safe as an effect dependency.
@@ -60,7 +66,7 @@ const PublicCataloguePage: React.FC = () => {
 
   let body: React.ReactNode;
   if (state.status === "locked") {
-    // App chrome, and the same load on success: the catalogue read is still
+    // App chrome, and the same loader on success: the catalogue read is still
     // the first thing requested, and the artwork list follows it. The attempt
     // is this page's — the screen itself calls nothing.
     body = (
@@ -69,7 +75,7 @@ const PublicCataloguePage: React.FC = () => {
         name={state.catalogueName}
         onUnlock={async (password) => {
           await catalogueService.unlockCatalogue(catalogueId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );

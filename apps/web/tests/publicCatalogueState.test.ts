@@ -4,7 +4,7 @@ import {
   publicArtworkState,
   publicCatalogueState,
   publicFailure,
-} from "@/components/catalogue/usePublicCatalogue";
+} from "@/public/publicState";
 import { ApiRequestError } from "@/services/api";
 import type { Artwork, Catalogue } from "@arcula/shared";
 

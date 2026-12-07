@@ -8,7 +8,8 @@
 // the address that was requested.
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -244,6 +245,28 @@ describe("the page head at the route seam", () => {
     expect(metaContent('meta[name="description"]')).toBe(
       "Estudio en rojo by María López — from the catalogue Flores Solares.",
     );
+    expect(metaContent('meta[property="og:url"]')).toBe(
+      `${ORIGIN}/catalogue/flores-solares-${CATALOGUE_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`,
+    );
+    expect(metaContent('meta[property="og:type"]')).toBe("article");
+  });
+
+  it("keeps the head current across a client navigation from a Catalogue to its Artwork", async () => {
+    getCatalogue.mockResolvedValue(catalogue());
+    getCatalogueArtworks.mockResolvedValue([artwork()]);
+    getArtwork.mockResolvedValue(artwork());
+
+    renderAt(`/catalogue/flores-solares-${CATALOGUE_ID}`);
+    await waitFor(() => expect(document.title).toBe("Flores Solares — Árcula"));
+
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Estudio en rojo" }),
+    );
+
+    await waitFor(() =>
+      expect(document.title).toBe("Estudio en rojo — Flores Solares — Árcula"),
+    );
+    expect(titles()).toHaveLength(1);
     expect(metaContent('meta[property="og:url"]')).toBe(
       `${ORIGIN}/catalogue/flores-solares-${CATALOGUE_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`,
     );
