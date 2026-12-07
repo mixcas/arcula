@@ -421,15 +421,13 @@ const SelectionWorksList: React.FC<SelectionWorksListProps> = ({
               </Text>
             ) : null}
           </Group>
-          {works.length > 0 ? (
-            <Button
-              variant="light"
-              leftSection={<IconLibraryPlus size={16} />}
-              onClick={() => setPickerOpen(true)}
-            >
-              Add artworks
-            </Button>
-          ) : null}
+          <Button
+            variant="light"
+            leftSection={<IconLibraryPlus size={16} />}
+            onClick={() => setPickerOpen(true)}
+          >
+            Add artworks
+          </Button>
         </Group>
 
         {draftCount > 0 ? (
@@ -445,15 +443,6 @@ const SelectionWorksList: React.FC<SelectionWorksListProps> = ({
               Add the artworks this selection should show. The order here is the
               order a reader sees.
             </Text>
-            <Group>
-              <Button
-                variant="default"
-                leftSection={<IconLibraryPlus size={16} />}
-                onClick={() => setPickerOpen(true)}
-              >
-                Add artworks
-              </Button>
-            </Group>
           </Stack>
         ) : (
           <DndContext
