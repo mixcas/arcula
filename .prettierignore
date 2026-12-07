@@ -5,10 +5,13 @@
 # explicit path rather than a directory walk.
 node_modules
 dist
-dist-server
+apps/web/server
 build
 coverage
 .pnp
+# Local tooling environments and their generated trees, not repo content.
+.venv
+graphify-out
 # CDK synth output (generated CloudFormation template + asset copies).
 cdk.out
 

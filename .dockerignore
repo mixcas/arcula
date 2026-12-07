@@ -2,10 +2,11 @@
 # secret-free.
 .git
 dist
-dist-server
 **/node_modules
 apps/web/dist
-apps/web/dist-server
+apps/web/server
+.venv
+graphify-out
 .env
 .env.*
 .agents
