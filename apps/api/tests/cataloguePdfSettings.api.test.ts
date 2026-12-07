@@ -69,12 +69,8 @@ describe("PUT /catalogues — the PDF settings write", () => {
 
     const body = await json<CataloguePdfSettingsResponse>(saved);
     expect(body.pdfSettings).toEqual(settings);
-    expect(body.updatedAt).toEqual(
-      expect.objectContaining({
-        seconds: expect.any(Number),
-        nanoseconds: expect.any(Number),
-      }),
-    );
+    expect(typeof body.updatedAt.seconds).toBe("number");
+    expect(typeof body.updatedAt.nanoseconds).toBe("number");
 
     // The response's stamp is the row's, which is what the builder's baseline
     // is compared against.
