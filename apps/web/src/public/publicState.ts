@@ -82,8 +82,8 @@ export interface PublicSelectionData {
 export interface PublicSelectionArtworkData {
   /** The Selection the work belongs to — the page's subject and credit line. */
   selection: SelectionPublicRead;
-  /** The one work. #466 projects it at its own loader. */
-  artwork: Artwork;
+  /** The one work, already projected by its loader. */
+  artwork: PublicArtwork;
 }
 
 /**
@@ -236,7 +236,7 @@ export const publicSelectionState = (
  */
 export const publicSelectionArtworkState = (
   document: SelectionPublicRead | null,
-  artwork: Artwork | null,
+  artwork: PublicArtwork | null,
 ): SettledPublicSelectionState<PublicSelectionArtworkData> =>
   document === null || artwork === null
     ? { status: "notFound" }

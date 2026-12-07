@@ -25,11 +25,11 @@
  * `publicSelectionFailure` can still produce is therefore not reachable from
  * the API today; it is kept as the union's shape, never as a client-side gate.
  *
- * ## #466
- *
- * The single-work route adds `loadSelectionArtwork` here: the same Selection
- * read first (its lock is the gate), then one work through
- * `selectionService.getArtwork(..., transport)` — never the works list.
+ * Among the public routes it serves two addresses: the Selection's own page
+ * (`loadSelection`) and one work under it (`loadSelectionArtwork`). Both read
+ * the Selection first, because its lock is the gate; only then does the page's
+ * content follow — the works list, or the one work through
+ * `selectionService.getArtwork(..., transport)`.
  */
 
 import { type LoaderFunctionArgs } from "react-router-dom";
@@ -41,14 +41,18 @@ import { parseId } from "@arcula/shared";
 import { projectPublicArtwork } from "./publicArtworkProjection";
 import { respond, transportOf } from "./publicLoaders";
 import {
+  publicSelectionArtworkState,
   publicSelectionFailure,
   publicSelectionState,
+  type PublicSelectionArtworkData,
   type PublicSelectionData,
   type SettledPublicSelectionState,
 } from "./publicState";
 
 export type SelectionLoaderData =
   SettledPublicSelectionState<PublicSelectionData>;
+export type SelectionArtworkLoaderData =
+  SettledPublicSelectionState<PublicSelectionArtworkData>;
 
 /**
  * Read one Selection and its works for this caller.
@@ -80,6 +84,45 @@ export const loadSelection = async (
 };
 
 /**
+ * Read the Selection and one work it curates for this caller.
+ *
+ * The same gate as `loadSelection`, with the single-work read behind it: the
+ * Selection is read first because its lock is what stands in front of the work,
+ * and a refused Selection never issues the second read. That read already folds
+ * every refusal — a work outside the Selection, one deleted in its Catalogue, a
+ * private or stamped Selection — into one 404, so there is no parenthood check
+ * to add and the service's `null` is the visitor's not-found. The work is
+ * projected before it can enter a state, and therefore before it enters the
+ * document or the browser.
+ */
+export const loadSelectionArtwork = async (
+  transport: ApiTransport,
+  selectionId: string,
+  artworkId: string,
+): Promise<SelectionArtworkLoaderData> => {
+  try {
+    const selection = await selectionService.getPublicSelection(
+      selectionId,
+      transport,
+    );
+    if (selection === null) {
+      return { status: "notFound" };
+    }
+    const artwork = await selectionService.getArtwork(
+      selectionId,
+      artworkId,
+      transport,
+    );
+    return publicSelectionArtworkState(
+      selection,
+      artwork === null ? null : projectPublicArtwork(artwork),
+    );
+  } catch (error) {
+    return publicSelectionFailure(error);
+  }
+};
+
+/**
  * The Selection route's loader.
  *
  * The route carries `{slug}-{id}`; the API only ever knows the id. An empty
@@ -94,4 +137,25 @@ export const selectionLoader = async ({
     return respond({ status: "invalid" });
   }
   return respond(await loadSelection(transportOf(context), selectionId));
+};
+
+/**
+ * The Selection-artwork route's loader.
+ *
+ * Both segments carry `{slug}-{id}` and are parsed independently: the API only
+ * ever knows the two ids. An empty address is `invalid`/`404` rather than a read
+ * for an impossible document.
+ */
+export const selectionArtworkLoader = async ({
+  params,
+  context,
+}: LoaderFunctionArgs) => {
+  const selectionId = parseId(params.selectionId ?? "");
+  const artworkId = parseId(params.artworkId ?? "");
+  if (selectionId === "" || artworkId === "") {
+    return respond({ status: "invalid" });
+  }
+  return respond(
+    await loadSelectionArtwork(transportOf(context), selectionId, artworkId),
+  );
 };

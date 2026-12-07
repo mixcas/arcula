@@ -309,8 +309,8 @@ status union and the pure folds (Catalogue, artwork and Selection),
 `publicArtworkProjection.ts` strips the visitor-private artwork fields,
 `publicLoaders.ts` owns the injected transport, the Catalogue read sequencing
 and the `data(state, { status })` map, and `publicSelectionLoaders.ts` is the
-Selection's own sequencing (its gate, then its works) — so a public page reads
-through its loader, never a service on the server;
+Selection's own sequencing (its gate, then its works or its one work) — so a
+public page reads through its loader, never a service on the server;
 `auth/` is the Better Auth React client, and `auth/oauthResume.ts` decides that
 a signed authorize query survives sign-in;
 `components/auth/ConsentPage.tsx` is the Connection approval screen, and
@@ -362,16 +362,17 @@ Selection is public. Both return `null` when there is nothing to say, so the
 warning never depends on the public read, which carries no Catalogue state. A
 Selection's
 public address is `components/catalogue/PublicSelectionPage.tsx` over
-`usePublicSelection.ts`: the same state union as the Catalogue's, a
+`publicSelectionLoaders.ts`: the same state union as the Catalogue's, a
 `password-required` refusal folded to the shared `LockScreen`, the Selection
 read before the works read (so a refusal never issues the second round trip),
 the works passed through in the curator's order with Drafts included and no
 badge or availability, and the skin rendered with the Selection's subject and
 the source Catalogue's resolved options — never a link to the Catalogue.
 `PublicSelectionArtworkPage.tsx` is the same shell for one work at
-`/selection/{sid}/artwork/{aid}`: both segments parsed and canonicalised, one
-not-found for a refused Selection or an uncurated work, and the skin's
-`selection` view with a one-element `artworks` array.
+`/selection/{sid}/artwork/{aid}`, loaded by `selectionArtworkLoader`: both
+segments parsed and canonicalised, one not-found for a refused Selection or an
+uncurated work, and the skin's `selection` view with a one-element `artworks`
+array.
 
 `components/manage/import/pdf/` is the PDF import: `PdfImportPage.tsx` is the
 lazy four-stage stepper (select a PDF, read it, review, import) at

@@ -22,7 +22,8 @@ Two access facts shape the states below: a Catalogue is the visitor gate
 condition on a public Catalogue or Selection, never a third visibility state
 ([ADR-0005](../adr/0005-a-password-is-a-second-condition-on-a-public-collection.md)).
 The public pages' status union is `apps/web/src/public/publicState.ts`;
-a Selection's is the same shape in `usePublicSelection.ts`.
+a Selection's is the same union and folds there, with its reads in
+`apps/web/src/public/publicSelectionLoaders.ts`.
 
 ## What it is
 

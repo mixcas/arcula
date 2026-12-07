@@ -1,12 +1,17 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 
 import LockScreen from "@/components/LockScreen";
 import PageHead from "@/metadata/PageHead";
 import { publicSelectionArtworkMeta } from "@/metadata/publicMeta";
+import type { SelectionArtworkLoaderData } from "@/public/publicSelectionLoaders";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicSelectionArtwork } from "./usePublicSelection";
 import { artworkSlug, parseId, selectionSlug } from "@arcula/shared";
 import { selectionService } from "@/services/selectionService";
 
@@ -17,7 +22,7 @@ import { selectionService } from "@/services/selectionService";
  * behind it: the Selection supplies the subject, the credit line and the
  * presentation it inherits from its source Catalogue, and the works array is
  * the one work. Nothing here fetches the Selection's list — the single-work
- * read already refuses a work the Selection does not curate.
+ * load already refuses a work the Selection does not curate.
  *
  * **One not-found.** A work outside the Selection, a work deleted in its
  * Catalogue, a private Selection and a stamped one all answer the same 404, so
@@ -35,17 +40,18 @@ const PublicSelectionArtworkPage: React.FC = () => {
     artworkId: string;
   }>();
   // Both segments are parsed independently: the Selection and artwork parts of
-  // a nested route each carry their own "{slug}-{id}".
+  // a nested route each carry their own "{slug}-{id}". The Selection id is what
+  // the lock screen's attempt names; the work is already in the loader data.
   const selectionId = parseId(selectionParam ?? "");
-  const artworkId = parseId(artworkParam ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicSelectionArtwork(selectionId, artworkId);
+  const state = useLoaderData<SelectionArtworkLoaderData>();
   // Read once so the effect below and the render agree on the same object.
   const ready = state.status === "ready" ? state.value : null;
 
   useEffect(() => {
-    if (!ready) {
+    if (!selectionParam || !artworkParam || !ready) {
       return;
     }
     const { selection, artwork } = ready;
@@ -81,7 +87,7 @@ const PublicSelectionArtworkPage: React.FC = () => {
         name={state.selectionName}
         onUnlock={async (password) => {
           await selectionService.unlockSelection(selectionId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );
