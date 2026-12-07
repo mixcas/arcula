@@ -1,12 +1,17 @@
 import React, { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  useLoaderData,
+  useNavigate,
+  useParams,
+  useRevalidator,
+} from "react-router-dom";
 
 import LockScreen from "@/components/LockScreen";
 import PageHead from "@/metadata/PageHead";
 import { publicArtworkMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
-import { usePublicArtwork } from "./usePublicArtwork";
+import type { ArtworkLoaderData } from "@/public/publicLoaders";
 import { artworkSlug, catalogueSlug, parseId } from "@arcula/shared";
 import { catalogueService } from "@/services/catalogueService";
 
@@ -33,12 +38,13 @@ const PublicArtworkPage: React.FC = () => {
     artworkId: string;
   }>();
   // Both segments are parsed independently: the catalogue and artwork parts of
-  // a nested route each carry their own "{slug}-{id}".
+  // a nested route each carry their own "{slug}-{id}". The Catalogue id is what
+  // the lock screen's attempt names; the work is already in the loader data.
   const catalogueId = parseId(catalogueParam ?? "");
-  const artworkId = parseId(artworkParam ?? "");
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
 
-  const { state, reload } = usePublicArtwork(catalogueId, artworkId);
+  const state = useLoaderData<ArtworkLoaderData>();
   // See PublicCataloguePage: read once so the effect and the render share an
   // object, and so the identity is stable across re-renders.
   const ready = state.status === "ready" ? state.value : null;
@@ -78,7 +84,7 @@ const PublicArtworkPage: React.FC = () => {
         name={state.catalogueName}
         onUnlock={async (password) => {
           await catalogueService.unlockCatalogue(catalogueId, password);
-          reload();
+          await revalidator.revalidate();
         }}
       />
     );

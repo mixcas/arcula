@@ -5,10 +5,11 @@ import * as rtl from "@testing-library/react";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicArtworkPage from "@/components/catalogue/PublicArtworkPage";
+import { artworkLoader } from "@/public/publicLoaders";
 import { ApiRequestError } from "@/services/api";
 import type { Artwork, Catalogue } from "@arcula/shared";
 
@@ -121,23 +122,26 @@ const artwork = (overrides: Partial<Artwork> = {}): Artwork => ({
   ...overrides,
 });
 
-const renderPage = () =>
-  rtl.render(
+const CANONICAL_ADDRESS = `/catalogue/flores-solares-${CATALOGUE_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`;
+
+const renderPage = (address = CANONICAL_ADDRESS) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/catalogue/:catalogueId/artwork/:artworkId",
+        loader: artworkLoader,
+        element: <PublicArtworkPage />,
+      },
+    ],
+    { initialEntries: [address] },
+  );
+  const view = rtl.render(
     <MantineProvider>
-      <MemoryRouter
-        initialEntries={[
-          `/catalogue/flores-solares-${CATALOGUE_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`,
-        ]}
-      >
-        <Routes>
-          <Route
-            path="/catalogue/:catalogueId/artwork/:artworkId"
-            element={<PublicArtworkPage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+  return { router, ...view };
+};
 
 beforeEach(() => {
   getCatalogue.mockReset();
@@ -255,6 +259,19 @@ describe("PublicArtworkPage — the reachable states", () => {
     // needs a neighbour — the page offers a link back to the catalogue and
     // nothing else.
     expect(getCatalogueArtworks).not.toHaveBeenCalled();
+  });
+
+  it("rewrites a bare-id address to the canonical slug after the load", async () => {
+    getCatalogue.mockResolvedValue(catalogue());
+    getArtwork.mockResolvedValue(artwork());
+
+    const { router } = renderPage(
+      `/catalogue/${CATALOGUE_ID}/artwork/${ARTWORK_ID}`,
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(CANONICAL_ADDRESS),
+    );
   });
 });
 
