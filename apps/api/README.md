@@ -57,8 +57,10 @@ too, before the transport reads the body.
 | `GET`                      | `/media?key=&selection=` — the object proxy (re-checks visibility per request; `selection` is the photo scope) |
 | `GET` / `POST`             | `/catalogues`                                                                                                  |
 | `GET` / `PATCH` / `DELETE` | `/catalogues/:catalogueId`                                                                                     |
+| `PUT`                      | `/catalogues/:catalogueId/pdf-settings`                                                                        |
 | `GET` / `POST`             | `/catalogues/:catalogueId/selections`                                                                          |
 | `GET` / `PATCH` / `DELETE` | `/catalogues/:catalogueId/selections/:selectionId`                                                             |
+| `PUT`                      | `/catalogues/:catalogueId/selections/:selectionId/pdf-settings`                                                |
 | `POST` / `PUT`             | `/catalogues/:catalogueId/selections/:selectionId/works`                                                       |
 | `GET`                      | `/selections/:selectionId`                                                                                     |
 | `GET`                      | `/selections/:selectionId/artworks`                                                                            |

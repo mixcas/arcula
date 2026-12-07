@@ -42,6 +42,15 @@ re-enables it. Title and Artist Name are not togglable and always print. All
 thirteen registry fields are printable, in registry order, with Title and
 Artist Name leading.
 
+**Availability rides every works read.** A visitor's public PDF prints the
+saved field set, so a field stripped from the visitor's read would silently
+vanish from a document the builder previewed and saved. `availability` is
+therefore on every Catalogue and Selection works read, `null` when unset; the
+public pages still do not display it. This amends
+[ADR-0015](0015-a-selection-is-a-second-gate-over-its-catalogue.md)'s
+"member-only on the wire" rule for that one field, without widening what a
+public page shows.
+
 **Money is off unless a member turns it on.** `acquisitionPrice` and
 `currentValue` are the two money fields. A public PDF is forwardable, so a
 recorded value must be printed on purpose; the builder raises a warning when a
