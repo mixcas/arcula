@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
@@ -24,6 +24,7 @@ import {
   type SortState,
 } from "@/components/manage/catalogue/artworksSort";
 import {
+  DEFAULT_USER_SETTINGS,
   fromArtworksSort,
   readUserSettings,
   toArtworksSort,
@@ -145,15 +146,41 @@ const ArtworksList: React.FC<ArtworksListProps> = ({
     RECORDS_PER_PAGE_OPTIONS[0],
   );
   // The view and the sort are remembered for every catalogue, in one browser
-  // key. They are seeded once from a `useState` initialiser rather than an
-  // effect: the first paint is then the remembered view, and a storage read
-  // that throws has already degraded to the defaults inside `readUserSettings`.
+  // key. The first render is the server's too, and the server has no browser
+  // storage: seeding them from it in a `useState` initialiser would make the
+  // browser's first render disagree with the server's. They start from the
+  // defaults and take the stored preference in the effect below, after mount.
   const [view, setView] = useState<ArtworksView>(
-    () => readUserSettings().artworksView,
+    DEFAULT_USER_SETTINGS.artworksView,
   );
-  const [sort, setSort] = useState<SortState>(() =>
-    fromArtworksSort(readUserSettings().artworksSort),
+  const [sort, setSort] = useState<SortState>(
+    fromArtworksSort(DEFAULT_USER_SETTINGS.artworksSort),
   );
+
+  // Apply what this browser remembered, once it exists. Reading in an effect
+  // is what keeps the first paint identical on both sides. Each updater keeps
+  // the current value when the stored one already equals it, so a first visit
+  // changes nothing and does not re-render. A storage read that throws has
+  // already degraded to the defaults inside `readUserSettings`.
+  //
+  // The compiler's `set-state-in-effect` rule exists to catch derived state and
+  // pretend subscriptions. This is neither: a preference is deliberately not a
+  // store to subscribe to (`userSettings.ts`), so the read is one-off, and
+  // `useSyncExternalStore` would re-read browser storage on every render for a
+  // value that cannot change until this user changes it.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const settings = readUserSettings();
+    setView((current) =>
+      current === settings.artworksView ? current : settings.artworksView,
+    );
+    setSort((current) =>
+      toArtworksSort(current) === settings.artworksSort
+        ? current
+        : fromArtworksSort(settings.artworksSort),
+    );
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Both controls write through here: the Grid's select, and the Table's
   // headers. Persisting at the one write point is what keeps the two from
