@@ -83,10 +83,10 @@ const gridWorksOf = (plan: readonly CataloguePdfPage[]): Artwork[] =>
 /**
  * Resolve one document.
  *
- * The Catalogue prints published, live works in artist-then-title order; the
- * Selection keeps the curator's order and includes Drafts, dropping only a
- * work deleted in its Catalogue. Both rules live in the plans; this function
- * chooses between them and never re-decides either.
+ * The Catalogue prints published, live works in its saved order (artist then
+ * title by default); the Selection keeps the curator's order and includes
+ * Drafts, dropping only a work deleted in its Catalogue. Both rules live in
+ * the plans; this function chooses between them and never re-decides either.
  *
  * The grid capacity is derived from the resolved field set's height after the
  * plan has named its works: one pass to collect them, one to group them. A
@@ -99,9 +99,12 @@ export function resolvePdfDocument(
   const enabledFields = resolvePdfFields(facts.sourceEnabled, settings);
   const fields = printedArtworkFields(enabledFields);
   const geometry = pdfPageMetrics(settings.pageSize);
+  // `resolvePdfSettings` has already removed the Selection-only `position`
+  // order from a Catalogue, so the plan only ever sees a Catalogue order.
+  const sort = settings.sort === "position" ? "artist-title" : settings.sort;
   const buildPlan = (gridCapacity?: number): CataloguePdfPage[] =>
     facts.kind === "catalogue"
-      ? buildCataloguePdfPlan(facts.works, { gridCapacity })
+      ? buildCataloguePdfPlan(facts.works, { sort, gridCapacity })
       : buildSelectionPdfPlan(facts.works, { gridCapacity });
 
   const nominated = buildPlan();
@@ -111,7 +114,6 @@ export function resolvePdfDocument(
     fields,
   );
   const plan = buildPlan(gridCapacity);
-
   // The cover is name and description only, and it exists whether or not the
   // description does: the setting means what it says.
   const cover: PdfCover | null = settings.cover

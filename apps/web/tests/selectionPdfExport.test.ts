@@ -218,6 +218,33 @@ describe("the shared export run", () => {
     expect(lines).not.toContain("Oil");
   });
 
+  it("prints the Catalogue's works in the saved sort order", async () => {
+    pdfMock.mockImplementation(() => ({
+      toBlob: () => Promise.resolve(new Blob(["pdf"])),
+    }));
+
+    await exportCatalogue(
+      {
+        ...catalogue,
+        pdfSettings: {
+          ...resolvePdfSettings("catalogue", null),
+          sort: "date-asc",
+        },
+      },
+      [
+        artwork("new", { artistName: "Bea", dateOfCreation: "1992" }),
+        artwork("old", { artistName: "Ana", dateOfCreation: "1889" }),
+      ],
+    );
+
+    const pages = firstDocument().props.pages as {
+      artworks?: Artwork[];
+    }[];
+    expect(
+      pages.flatMap((page) => page.artworks?.map((work) => work.id) ?? []),
+    ).toEqual(["old", "new"]);
+  });
+
   it("prints only what the Selection PDF settings leave enabled", async () => {
     pdfMock.mockImplementation(() => ({
       toBlob: () => Promise.resolve(new Blob(["pdf"])),

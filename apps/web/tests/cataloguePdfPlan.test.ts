@@ -6,7 +6,11 @@ import {
   photoPageCount,
   type CataloguePdfPage,
 } from "@/components/pdf/cataloguePdfPlan";
-import type { Artwork, ArtworkPhoto } from "@arcula/shared";
+import {
+  PDF_CATALOGUE_SORTS,
+  type Artwork,
+  type ArtworkPhoto,
+} from "@arcula/shared";
 
 const photo = (id: string, order: number): ArtworkPhoto => ({
   id,
@@ -135,6 +139,161 @@ describe("buildCataloguePdfPlan ordering", () => {
     ]);
 
     expect(plannedArtworkIds(plan)).toEqual(["a", "b", "p02", "p2"]);
+  });
+});
+
+describe("buildCataloguePdfPlan sort orders", () => {
+  const works = [
+    artwork({
+      id: "undated",
+      artistName: "Zoe",
+      title: "Beta",
+    }),
+    artwork({
+      id: "old",
+      artistName: "Ana",
+      title: "Zulu",
+      dateOfCreation: "circa 1889",
+    }),
+    artwork({
+      id: "new",
+      artistName: "Bea",
+      title: "Alpha",
+      dateOfCreation: "1992",
+    }),
+    artwork({
+      id: "middle",
+      artistName: "Cara",
+      title: "Mike",
+      dateOfCreation: "1950",
+    }),
+    artwork({
+      id: "draft",
+      artistName: "Ada",
+      title: "Draft",
+      dateOfCreation: "2000",
+      status: "draft",
+    }),
+    artwork({
+      id: "deleted",
+      artistName: "Ada",
+      title: "Gone",
+      dateOfCreation: "2001",
+      deletedAt: { seconds: 1, nanoseconds: 0 },
+    }),
+  ];
+
+  it("keeps artist then title as the default", () => {
+    expect(plannedArtworkIds(buildCataloguePdfPlan(works))).toEqual([
+      "old",
+      "new",
+      "middle",
+      "undated",
+    ]);
+  });
+
+  it("orders by title", () => {
+    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "title"))).toEqual([
+      "new",
+      "undated",
+      "middle",
+      "old",
+    ]);
+  });
+
+  it("puts the newest dated work first for date-desc", () => {
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+    ).toEqual(["new", "middle", "old", "undated"]);
+  });
+
+  it("puts the oldest dated work first for date-asc", () => {
+    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "date-asc"))).toEqual(
+      ["old", "middle", "new", "undated"],
+    );
+  });
+
+  it("reads the first four-digit year from free text and leaves undated last both ways", () => {
+    const works = [
+      artwork({ id: "circa", artistName: "A", dateOfCreation: "circa 1889" }),
+      artwork({ id: "range", artistName: "B", dateOfCreation: "1888–1890" }),
+      artwork({ id: "spring", artistName: "C", dateOfCreation: "Spring 1890" }),
+      artwork({ id: "unknown", artistName: "D", dateOfCreation: "n.d." }),
+      artwork({ id: "empty", artistName: "E", dateOfCreation: "" }),
+    ];
+
+    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "date-asc"))).toEqual(
+      ["range", "circa", "spring", "unknown", "empty"],
+    );
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+    ).toEqual(["spring", "circa", "range", "unknown", "empty"]);
+  });
+
+  it("breaks a date tie by artist, then title, then raw id", () => {
+    const works = [
+      artwork({
+        id: "b",
+        artistName: "Beta",
+        title: "Same",
+        dateOfCreation: "1900",
+      }),
+      artwork({
+        id: "p2",
+        artistName: "Alpha",
+        title: "Zulu",
+        dateOfCreation: "1900",
+      }),
+      artwork({
+        id: "p02",
+        artistName: "Alpha",
+        title: "Zulu",
+        dateOfCreation: "1900",
+      }),
+      artwork({
+        id: "a",
+        artistName: "Alpha",
+        title: "Alpha",
+        dateOfCreation: "1900",
+      }),
+    ];
+
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+    ).toEqual(["a", "p02", "p2", "b"]);
+  });
+
+  it("breaks a title tie by artist, then raw id", () => {
+    const works = [
+      artwork({ id: "b", artistName: "Beta", title: "Same" }),
+      artwork({ id: "z", artistName: "Alpha", title: "Same" }),
+      artwork({ id: "a", artistName: "Alpha", title: "Same" }),
+    ];
+
+    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "title"))).toEqual([
+      "a",
+      "z",
+      "b",
+    ]);
+  });
+
+  it.each(PDF_CATALOGUE_SORTS)(
+    "prints only published, live works under %s",
+    (sort) => {
+      const ids = plannedArtworkIds(buildCataloguePdfPlan(works, sort));
+
+      expect(ids).not.toContain("draft");
+      expect(ids).not.toContain("deleted");
+      expect(ids).toHaveLength(4);
+    },
+  );
+
+  it("does not reorder the works it was handed", () => {
+    const storedOrder = works.map((work) => work.id);
+
+    buildCataloguePdfPlan(works, "date-desc");
+
+    expect(works.map((work) => work.id)).toEqual(storedOrder);
   });
 });
 

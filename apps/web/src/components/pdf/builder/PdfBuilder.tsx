@@ -22,6 +22,7 @@ import {
 } from "../pdfDocumentResolver";
 import PdfBuilderPanel, { type PdfBuilderPanelLabels } from "./PdfBuilderPanel";
 import PdfBuilderPreview from "./PdfBuilderPreview";
+import SortOption from "./options/SortOption";
 import {
   samePdfSettings,
   usePdfBuilder,
@@ -176,7 +177,11 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
       labels={labels}
       onSave={() => void save()}
       onReset={reset}
-    />
+    >
+      {kind === "catalogue" ? (
+        <SortOption settings={draft} onChange={updateDraft} />
+      ) : null}
+    </PdfBuilderPanel>
   );
   const viewer = (
     <PdfBuilderPreview
