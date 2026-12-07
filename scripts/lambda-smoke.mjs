@@ -22,7 +22,8 @@
  * the package cannot know which environment it was built for, and dev's
  * mapping chain gets an assertion that production must not have.
  */
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import process from "node:process";
 import { join } from "node:path";
 
@@ -111,9 +112,7 @@ console.log("sign-up + /me: ok");
 //    page rather than a blank document. The page request is the first one
 //    after health, so it also measures the renderer's cold-start import.
 const dist = join(process.cwd(), "web/dist");
-const server = join(process.cwd(), "web/server");
 process.env.WEB_DIST = dist;
-process.env.WEB_SERVER = server;
 
 t = Date.now();
 const page = await handler(gw("/"));
@@ -142,9 +141,14 @@ if (asset.headers["cache-control"] !== "public, max-age=31536000, immutable")
   fail("a hashed asset lost its immutable cache header");
 if (!asset.body) fail("the hashed asset answered no bytes");
 
-process.env.WEB_SERVER = join(process.cwd(), "web/missing-server");
+// The server root is derived from the dist tree's sibling, so a dist tree
+// whose sibling `server` does not exist is the broken deploy. It lives
+// outside the package so the staged artifact stays exactly the deploy.
+const brokenDist = join(tmpdir(), "arcula-smoke", "missing-server", "dist");
+await mkdir(brokenDist, { recursive: true });
+process.env.WEB_DIST = brokenDist;
 const failed = await handler(gw("/"));
-process.env.WEB_SERVER = server;
+process.env.WEB_DIST = dist;
 expectStatus("missing server entry", failed, 500);
 if (failed.headers["cache-control"] !== "private, no-cache")
   fail("the error page must be private, no-cache");
