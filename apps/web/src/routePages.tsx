@@ -34,6 +34,18 @@ const PdfImportPage = React.lazy(
   () => import("./components/manage/import/pdf/PdfImportPage"),
 );
 
+/**
+ * The importer is a manage page, so it renders inside the authenticated
+ * shell. The PDF viewers bring their own branded `ManageLayout`; the importer
+ * does not, and without this wrapper the mounted page would replace the
+ * fallback's frame with bare content.
+ */
+const PdfImportWithLayout: React.FC = () => (
+  <ManageLayout containerProps={{ fluid: true }}>
+    <PdfImportPage />
+  </ManageLayout>
+);
+
 /** What both halves of the boundary render until the viewer is in the browser. */
 const PdfFallback: React.FC<{ containerProps?: ContainerProps }> = ({
   containerProps,
@@ -104,6 +116,6 @@ export const PdfImportRoute: React.FC = () => (
     title={pageTitle("Import artworks from PDF")!}
     containerProps={{ fluid: true }}
   >
-    <PdfImportPage />
+    <PdfImportWithLayout />
   </PdfRoute>
 );
