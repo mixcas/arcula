@@ -2,6 +2,8 @@ import React, { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import LockScreen from "@/components/LockScreen";
+import PageHead from "@/metadata/PageHead";
+import { publicArtworkMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
 import { usePublicArtwork } from "./usePublicCatalogue";
@@ -60,11 +62,17 @@ const PublicArtworkPage: React.FC = () => {
     );
   }, [ready, catalogueParam, artworkParam, navigate]);
 
+  // The head sits outside the status branches: a locked page names the
+  // Catalogue (the gate the work is behind), and every refusal names only the
+  // brand.
+  const meta = publicArtworkMeta(state);
+
+  let body: React.ReactNode;
   if (state.status === "locked") {
     // The same challenge as the catalogue page, because a work's own link is
     // not a way around the catalogue's lock (ADR-0005). The attempt and the
     // reload are this page's; the screen only asks.
-    return (
+    body = (
       <LockScreen
         noun="catalogue"
         name={state.catalogueName}
@@ -74,10 +82,8 @@ const PublicArtworkPage: React.FC = () => {
         }}
       />
     );
-  }
-
-  if (state.status !== "ready") {
-    return (
+  } else if (state.status !== "ready") {
+    body = (
       <PublicStateMessage
         status={state.status}
         labels={{
@@ -86,25 +92,36 @@ const PublicArtworkPage: React.FC = () => {
         }}
       />
     );
+  } else {
+    const { catalogue, artwork } = state.value;
+    const cataloguePath = `/catalogue/${catalogueSlug(
+      catalogue.name,
+      catalogue.id,
+    )}`;
+
+    body = (
+      <SkinHost
+        view="artwork"
+        subject={{ name: catalogue.name, description: catalogue.description }}
+        catalogue={catalogue}
+        artworks={[artwork]}
+        cataloguePath={cataloguePath}
+        artworkPath={(other) =>
+          `${cataloguePath}/artwork/${artworkSlug(other.title, other.id)}`
+        }
+      />
+    );
   }
 
-  const { catalogue, artwork } = state.value;
-  const cataloguePath = `/catalogue/${catalogueSlug(
-    catalogue.name,
-    catalogue.id,
-  )}`;
-
   return (
-    <SkinHost
-      view="artwork"
-      subject={{ name: catalogue.name, description: catalogue.description }}
-      catalogue={catalogue}
-      artworks={[artwork]}
-      cataloguePath={cataloguePath}
-      artworkPath={(other) =>
-        `${cataloguePath}/artwork/${artworkSlug(other.title, other.id)}`
-      }
-    />
+    <>
+      <PageHead
+        title={meta.title}
+        description={meta.description}
+        og={meta.og}
+      />
+      {body}
+    </>
   );
 };
 

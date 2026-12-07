@@ -293,14 +293,15 @@ export const LANDING_GETTING_STARTED: LandingGettingStartedContent = {
  * The page's head metadata.
  *
  * The description is the hero's promise in one sentence: what a search result
- * and a shared link show before anyone has seen the page. No Open Graph image
- * is declared, because none exists.
+ * and a shared link show before anyone has seen the page. The URL is not a
+ * string here: the head builds it from the configured origin and the
+ * canonical path, so a self-hosted instance publishes its own address. No Open
+ * Graph image is declared, because none exists.
  */
 export const LANDING_METADATA = {
   title: "Árcula — Art catalogue management",
   description:
     "Árcula is catalogue management for people who own, make and sell art — keep the work, the details that make it singular, and the people you share it with in one place.",
-  url: "https://arcula.art/",
   type: "website",
 } as const;
 

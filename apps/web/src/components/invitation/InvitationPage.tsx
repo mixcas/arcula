@@ -33,6 +33,8 @@ import { catalogueSlug, type InvitationPreview } from "@arcula/shared";
 import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError, isNotFound } from "@/services/api";
 import { invitationService } from "@/services/invitationService";
 import { invitationAudience } from "@/utils/invitation";
@@ -108,6 +110,9 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
     : invitationAudience(invitedEmail, currentUser);
   const returnState = returnStateFor(`/invite/${token}`);
   const expiresAt = preview ? new Date(preview.expiresAt.seconds * 1000) : null;
+  const head = (
+    <PageHead title={pageTitle("Invitation", preview?.catalogue.name)} />
+  );
 
   const handleAccept = async () => {
     if (!preview) return;
@@ -182,6 +187,7 @@ const InvitationView: React.FC<{ token: string }> = ({ token }) => {
 
   return (
     <>
+      {head}
       {state.status === "loading" && (
         <Group justify="center" py="xl">
           <Loader role="status" aria-label="Loading invitation" />

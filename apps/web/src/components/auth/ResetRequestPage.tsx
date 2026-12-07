@@ -3,6 +3,8 @@ import { Alert, Button, Group, Text, TextInput, Title } from "@mantine/core";
 import { Link, useLocation } from "react-router-dom";
 import { authClient } from "@/auth/client";
 import { toAuthError } from "@/auth/errors";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { resetRequestEmailFrom } from "@/utils/resetRequest";
 
 /**
@@ -56,6 +58,7 @@ const ResetRequestPage: React.FC = () => {
 
   return (
     <>
+      <PageHead title={pageTitle("Reset your password")} />
       <Title order={2}>Reset your password</Title>
 
       {error && (

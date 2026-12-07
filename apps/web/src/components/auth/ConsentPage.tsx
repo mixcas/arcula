@@ -26,6 +26,8 @@ import {
 import { Navigate, useLocation } from "react-router-dom";
 import type { ConnectionRequestRead } from "@arcula/shared";
 import { useAuth } from "@/hooks/useAuth";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { connectionService } from "@/services/connectionService";
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -68,10 +70,23 @@ const ConsentPage: React.FC = () => {
     };
   }, [currentUser, search]);
 
+  const head = (
+    <PageHead
+      title={pageTitle(
+        request ? `Connect ${request.client.name}` : "Connect an app",
+      )}
+    />
+  );
+
   // Arriving signed out (a session that ended in another tab): the provider's
   // login page is where the query survives, so send it back there.
   if (!currentUser) {
-    return <Navigate to={`/login${search}`} replace />;
+    return (
+      <>
+        {head}
+        <Navigate to={`/login${search}`} replace />
+      </>
+    );
   }
 
   const decide = async (accept: boolean) => {
@@ -95,6 +110,7 @@ const ConsentPage: React.FC = () => {
 
   return (
     <>
+      {head}
       {error && (
         <Alert color="red" mb="md">
           {error}

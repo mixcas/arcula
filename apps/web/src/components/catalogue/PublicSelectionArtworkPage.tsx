@@ -2,6 +2,8 @@ import React, { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import LockScreen from "@/components/LockScreen";
+import PageHead from "@/metadata/PageHead";
+import { publicSelectionArtworkMeta } from "@/metadata/publicMeta";
 import SkinHost from "./SkinHost";
 import PublicStateMessage from "./PublicStateMessage";
 import { usePublicSelectionArtwork } from "./usePublicSelection";
@@ -64,11 +66,16 @@ const PublicSelectionArtworkPage: React.FC = () => {
     );
   }, [ready, selectionParam, artworkParam, navigate]);
 
+  // The head sits outside the status branches: a locked page names the
+  // Selection, and every refusal names only the brand.
+  const meta = publicSelectionArtworkMeta(state);
+
+  let body: React.ReactNode;
   if (state.status === "locked") {
     // The same challenge as the Selection's page: a work's own link is not a
     // way around the Selection's lock. The attempt and the reload are this
     // page's; the screen only asks, and it names the Selection.
-    return (
+    body = (
       <LockScreen
         noun="selection"
         name={state.selectionName}
@@ -78,10 +85,8 @@ const PublicSelectionArtworkPage: React.FC = () => {
         }}
       />
     );
-  }
-
-  if (state.status !== "ready") {
-    return (
+  } else if (state.status !== "ready") {
+    body = (
       <PublicStateMessage
         status={state.status}
         labels={{
@@ -92,31 +97,42 @@ const PublicSelectionArtworkPage: React.FC = () => {
         }}
       />
     );
+  } else {
+    const { selection: selectionDocument, artwork } = state.value;
+    const { selection, catalogueName, skin, skinOptions } = selectionDocument;
+    const selectionPath = `/selection/${selectionSlug(
+      selection.name,
+      selection.id,
+    )}`;
+
+    body = (
+      <SkinHost
+        view="selection"
+        subject={{
+          name: selection.name,
+          description: selection.description,
+          catalogueName,
+        }}
+        artworks={[artwork]}
+        selectionPath={selectionPath}
+        artworkPath={(other) =>
+          `${selectionPath}/artwork/${artworkSlug(other.title, other.id)}`
+        }
+        skin={skin}
+        skinOptions={skinOptions}
+      />
+    );
   }
 
-  const { selection: selectionDocument, artwork } = state.value;
-  const { selection, catalogueName, skin, skinOptions } = selectionDocument;
-  const selectionPath = `/selection/${selectionSlug(
-    selection.name,
-    selection.id,
-  )}`;
-
   return (
-    <SkinHost
-      view="selection"
-      subject={{
-        name: selection.name,
-        description: selection.description,
-        catalogueName,
-      }}
-      artworks={[artwork]}
-      selectionPath={selectionPath}
-      artworkPath={(other) =>
-        `${selectionPath}/artwork/${artworkSlug(other.title, other.id)}`
-      }
-      skin={skin}
-      skinOptions={skinOptions}
-    />
+    <>
+      <PageHead
+        title={meta.title}
+        description={meta.description}
+        og={meta.og}
+      />
+      {body}
+    </>
   );
 };
 

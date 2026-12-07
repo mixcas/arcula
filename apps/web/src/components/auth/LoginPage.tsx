@@ -11,6 +11,8 @@ import {
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { isOAuthResume, loginReturnPath } from "@/auth/oauthResume";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { returnPathFrom, returnStateFor } from "@/utils/returnPath";
 import { resetRequestStateFor } from "@/utils/resetRequest";
 
@@ -37,6 +39,8 @@ const LoginPage: React.FC = () => {
       ? returnStateFor(destination)
       : undefined;
 
+  const head = <PageHead title={pageTitle("Log in")} />;
+
   // Leave on the session, not on the sign-in call. The client's session atom
   // refetches only after its own signal fires (a tick after the successful
   // POST), so `await login()` resolves while `currentUser` is still null.
@@ -47,7 +51,12 @@ const LoginPage: React.FC = () => {
   // guard actually reads, whatever the ordering. It also means an already
   // signed-in visitor never sees the form.
   if (currentUser) {
-    return <Navigate to={destination} replace />;
+    return (
+      <>
+        {head}
+        <Navigate to={destination} replace />
+      </>
+    );
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -90,6 +99,7 @@ const LoginPage: React.FC = () => {
 
   return (
     <>
+      {head}
       <Text size="h2">Log in to Árcula</Text>
 
       {error && <Alert mt="md">{error}</Alert>}

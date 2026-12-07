@@ -20,6 +20,8 @@ import {
   type PdfImportRead,
   type PdfImportRow,
 } from "@arcula/shared";
+import PageHead from "@/metadata/PageHead";
+import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { pdfImportService } from "@/services/pdfImportService";
 import { ApiRequestError } from "@/services/api";
@@ -930,36 +932,58 @@ const PdfImportPage: React.FC = () => {
 
   // --- guards ---------------------------------------------------------------
 
+  const head = (
+    <PageHead title={pageTitle("Import artworks from PDF", catalogue?.name)} />
+  );
+
   if (!catalogueId || (rawJobId !== undefined && jobId === null)) {
-    return <Alert color="red">Invalid import address</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">Invalid import address</Alert>
+      </>
+    );
   }
   if (notFound) {
     return (
-      <Alert color="red" title="Could not open this import">
-        <Text size="sm">
-          This import does not exist, or it belongs to someone else. Nothing was
-          imported — return to the catalogue to start again.
-        </Text>
-        <Button
-          component={Link}
-          to={
-            loadedName === null
-              ? `/manage/catalogue/${param ?? ""}`
-              : `/manage/catalogue/${catalogueSlug(loadedName, catalogueId)}`
-          }
-          variant="default"
-          mt="sm"
-        >
-          Back to catalogue
-        </Button>
-      </Alert>
+      <>
+        {head}
+        <Alert color="red" title="Could not open this import">
+          <Text size="sm">
+            This import does not exist, or it belongs to someone else. Nothing
+            was imported — return to the catalogue to start again.
+          </Text>
+          <Button
+            component={Link}
+            to={
+              loadedName === null
+                ? `/manage/catalogue/${param ?? ""}`
+                : `/manage/catalogue/${catalogueSlug(loadedName, catalogueId)}`
+            }
+            variant="default"
+            mt="sm"
+          >
+            Back to catalogue
+          </Button>
+        </Alert>
+      </>
     );
   }
   if (loadError) {
-    return <Alert color="red">{loadError}</Alert>;
+    return (
+      <>
+        {head}
+        <Alert color="red">{loadError}</Alert>
+      </>
+    );
   }
   if (loadedName === null) {
-    return <Loader />;
+    return (
+      <>
+        {head}
+        <Loader />
+      </>
+    );
   }
 
   const fileName = file?.name ?? job?.fileName ?? null;
@@ -975,6 +999,7 @@ const PdfImportPage: React.FC = () => {
 
   return (
     <>
+      {head}
       <Text size="h2" mb="xl">
         Import artworks from PDF
       </Text>
