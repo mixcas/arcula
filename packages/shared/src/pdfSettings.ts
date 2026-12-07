@@ -2,18 +2,218 @@
  * The configuration a Catalogue's or a Selection's PDF is printed with.
  *
  * Stored whole on the entity and nullable: `null` means "never configured" and
- * resolves to the shipped defaults at read time. Defaults, enum vocabularies,
- * validation and the field ceiling are the resolver's job, not this type's.
+ * resolves to the shipped defaults at read time. This module owns the whole
+ * contract — the enum vocabularies, the defaults, the validator and the field
+ * ceiling — so the builder, the write route and the public reads cannot
+ * disagree about what a stored value means.
+ *
+ * Pure by construction: no React, no database, no API. The one entity-shaped
+ * question is which default sort applies, and the caller answers it by naming
+ * the document kind.
  */
-import type { ArtworkFieldKey } from "./artworkFields";
+
+import { z } from "zod";
+
+import {
+  ARTWORK_FIELD_KEYS,
+  type ArtworkFieldKey,
+  type ArtworkFieldStates,
+} from "./artworkFields";
+
+/** The two documents a stored configuration can belong to. */
+export type PdfDocumentKind = "catalogue" | "selection";
 
 export type PdfSettings = {
   version: 1;
-  pageSize: "letter" | "a4";
+  pageSize: PdfPageSize;
   cover: boolean;
-  crop: "contain" | "cover";
+  crop: PdfCrop;
   // `position` is a Selection's curator order and is invalid for a Catalogue.
-  sort: "artist-title" | "title" | "date-desc" | "date-asc" | "position";
+  sort: PdfSort;
   // Sparse by design: an absent key follows the resolver's default.
   fields: Partial<Record<ArtworkFieldKey, boolean>>;
 };
+
+export const PDF_SETTINGS_VERSION = 1;
+
+export const PDF_PAGE_SIZES = ["letter", "a4"] as const;
+export type PdfPageSize = (typeof PDF_PAGE_SIZES)[number];
+
+export const PDF_CROPS = ["contain", "cover"] as const;
+export type PdfCrop = (typeof PDF_CROPS)[number];
+
+/** The four orders both documents share. */
+export const PDF_CATALOGUE_SORTS = [
+  "artist-title",
+  "title",
+  "date-desc",
+  "date-asc",
+] as const;
+
+/** A Selection adds its stored curator order. */
+export const PDF_SELECTION_SORTS = [
+  ...PDF_CATALOGUE_SORTS,
+  "position",
+] as const;
+
+export type PdfCatalogueSort = (typeof PDF_CATALOGUE_SORTS)[number];
+export type PdfSelectionSort = (typeof PDF_SELECTION_SORTS)[number];
+export type PdfSort = PdfCatalogueSort | PdfSelectionSort;
+
+/**
+ * Money is the only field whose default is off for a reason other than the
+ * source Catalogue: a public PDF is forwardable, so a recorded value must be
+ * printed on purpose. Acquisition date is not money, despite its name.
+ */
+export const PDF_MONEY_FIELDS = [
+  "acquisitionPrice",
+  "currentValue",
+] as const satisfies readonly ArtworkFieldKey[];
+
+export type PdfMoneyField = (typeof PDF_MONEY_FIELDS)[number];
+
+const moneyFields: ReadonlySet<ArtworkFieldKey> = new Set(PDF_MONEY_FIELDS);
+
+export const isPdfMoneyField = (field: ArtworkFieldKey): boolean =>
+  moneyFields.has(field);
+
+const defaultSortFor = (kind: PdfDocumentKind): PdfSort =>
+  kind === "catalogue" ? "artist-title" : "position";
+
+/**
+ * The configuration an entity that never saved one prints with.
+ *
+ * `fields` is an empty sparse map rather than a snapshot of the source
+ * Catalogue: the field ceiling is resolved at read time, so a later source
+ * change reaches an untouched PDF.
+ */
+export function defaultPdfSettings(kind: PdfDocumentKind): PdfSettings {
+  return {
+    version: PDF_SETTINGS_VERSION,
+    pageSize: "letter",
+    cover: true,
+    crop: "contain",
+    sort: defaultSortFor(kind),
+    fields: {},
+  };
+}
+
+const pdfFieldSettingsSchema = z
+  .object(
+    Object.fromEntries(
+      ARTWORK_FIELD_KEYS.map((field) => [field, z.boolean().optional()]),
+    ),
+  )
+  .strict();
+
+/**
+ * One stored shape per kind, because the sort vocabulary is not the same.
+ * `.strict()` makes an unknown key a refusal rather than a silently dropped
+ * write, and `.default()` turns an absent key into the shipped default.
+ */
+function pdfSettingsSchema(kind: PdfDocumentKind) {
+  return z
+    .object({
+      version: z.literal(PDF_SETTINGS_VERSION).default(PDF_SETTINGS_VERSION),
+      pageSize: z.enum(PDF_PAGE_SIZES).default("letter"),
+      cover: z.boolean().default(true),
+      crop: z.enum(PDF_CROPS).default("contain"),
+      sort: z
+        .enum(kind === "catalogue" ? PDF_CATALOGUE_SORTS : PDF_SELECTION_SORTS)
+        .default(defaultSortFor(kind)),
+      fields: pdfFieldSettingsSchema.default({}),
+    })
+    .strict();
+}
+
+export type PdfSettingsValidation =
+  { ok: true; settings: PdfSettings | null } | { ok: false; issues: string[] };
+
+/**
+ * The one validator both the write route and the public reads use.
+ *
+ * `null` is valid and means "reset to defaults". An object is accepted with
+ * absent keys filled from the defaults; anything else — an unknown key, an
+ * invalid enum, a non-boolean field value, a field outside the registry — is
+ * refused with the paths that failed. A `fields` entry for a field the source
+ * Catalogue disables is **not** refused: it is preserved, and resolution
+ * decides that it prints nothing until the source re-enables it.
+ */
+export function validatePdfSettings(
+  value: unknown,
+  kind: PdfDocumentKind,
+): PdfSettingsValidation {
+  if (value === null) {
+    return { ok: true, settings: null };
+  }
+
+  const parsed = pdfSettingsSchema(kind).safeParse(value);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((issue) =>
+        issue.path.length > 0
+          ? `${issue.path.join(".")}: ${issue.message}`
+          : issue.message,
+      ),
+    };
+  }
+
+  return { ok: true, settings: parsed.data };
+}
+
+/**
+ * The full settings an entity prints with, whatever its column holds.
+ *
+ * Absent keys follow the defaults even when the stored value predates a key,
+ * and a Catalogue can never be handed the Selection-only `position` order —
+ * a hand-edited row falls back to the Catalogue default rather than printing
+ * an order the entity cannot express.
+ */
+export function resolvePdfSettings(
+  kind: PdfDocumentKind,
+  stored: PdfSettings | null | undefined,
+): PdfSettings {
+  const fallback = defaultPdfSettings(kind);
+  const sort =
+    kind === "catalogue" && stored?.sort === "position"
+      ? fallback.sort
+      : (stored?.sort ?? fallback.sort);
+
+  return {
+    version: stored?.version ?? fallback.version,
+    pageSize: stored?.pageSize ?? fallback.pageSize,
+    cover: stored?.cover ?? fallback.cover,
+    crop: stored?.crop ?? fallback.crop,
+    sort,
+    fields: { ...stored?.fields },
+  };
+}
+
+/**
+ * The printed field set: the source Catalogue's resolved Artwork fields,
+ * narrowed by the PDF's own sparse choices.
+ *
+ * `enabled[key] = sourceEnabled[key] && (settings.fields[key] ?? !isMoneyField(key))`
+ *
+ * This makes three invariants true by construction: a PDF cannot print a field
+ * the source disables; a field the source enables later appears unless the PDF
+ * explicitly hid it; and money is off unless explicitly enabled. A stored
+ * `true` for a currently source-disabled field is kept in the settings and
+ * simply resolves to hidden, so a later re-enable restores it.
+ *
+ * Title and Artist Name are not in `ARTWORK_FIELD_KEYS`: they always print and
+ * are not togglable.
+ */
+export function resolvePdfFields(
+  sourceEnabled: ArtworkFieldStates,
+  settings: PdfSettings | null | undefined,
+): ArtworkFieldStates {
+  const enabled = {} as ArtworkFieldStates;
+  for (const field of ARTWORK_FIELD_KEYS) {
+    enabled[field] =
+      sourceEnabled[field] &&
+      (settings?.fields[field] ?? !isPdfMoneyField(field));
+  }
+  return enabled;
+}
