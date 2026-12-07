@@ -323,7 +323,30 @@ describe("hydrating the server document", () => {
         return jsonResponse(catalogueWire());
       }
       if (path === artworkPath) {
-        return jsonResponse(artworkWire());
+        return jsonResponse(
+          artworkWire({
+            // A work with a photo is the case the skin's mount gate sees:
+            // the server has no IntersectionObserver and mounts it, so the
+            // client's first render must mount it too.
+            photos: [
+              {
+                id: "photo-1",
+                order: 0,
+                name: "equipamiento.jpg",
+                size: 100,
+                contentType: "image/jpeg",
+                width: 10,
+                height: 10,
+                original: {
+                  url: "/api/v1/media?key=artworks%2Fphoto-1",
+                  size: 100,
+                  contentType: "image/jpeg",
+                },
+                variants: [],
+              },
+            ],
+          }),
+        );
       }
       throw new Error(`unexpected read: ${path}`);
     });
