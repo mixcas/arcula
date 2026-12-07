@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { render } from "@/entry-server";
 import { hydrateApp } from "@/hydrateApp";
+import { devClientAssets } from "@/server/devHost";
 import { APP_BOOTSTRAP_GLOBAL, type AppBootstrap } from "@/appBootstrap";
 import { LANDING_METADATA } from "@/components/landing/content";
 import type { Root } from "react-dom/client";
@@ -183,6 +184,54 @@ describe("hydrating the server document", () => {
     expect(seeded.origin).toBe(ORIGIN);
     expect(seeded.session).toEqual(SESSION);
     expect(seeded.router).toBeDefined();
+
+    consoleError.mockRestore();
+  });
+
+  it("hydrates the Vite dev document with its dev client and refresh preamble", async () => {
+    const rendered = await render({
+      url: "/",
+      cookies: "",
+      session: SESSION,
+      origin: ORIGIN,
+      assets: devClientAssets,
+      transport: () => Promise.reject(new Error("no loader reads yet")),
+    });
+    expect(rendered.html).not.toBeNull();
+    // The dev host's own assets: the Vite client and the app stylesheet it
+    // links before the client entry, plus the refresh preamble in `Html`.
+    expect(rendered.html).toContain("/@vite/client");
+    expect(rendered.html).toContain("/src/app.css?direct");
+
+    installDocument(rendered.html!);
+    const embedded = rendered.html!.match(
+      /<script data-arcula-bootstrap="true">window\.__ARCULA__=([\s\S]*?);<\/script>/,
+    )?.[1];
+    expect(embedded).toBeDefined();
+    (window as unknown as Record<string, unknown>)[APP_BOOTSTRAP_GLOBAL] =
+      JSON.parse(embedded!) as AppBootstrap;
+
+    const recoverable: unknown[] = [];
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    root = hydrateApp({
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(recoverable).toEqual([]);
+    const renderErrors = consoleError.mock.calls.filter(
+      ([message]) =>
+        typeof message === "string" && !message.includes("not wrapped in act"),
+    );
+    expect(renderErrors).toEqual([]);
+    expect(document.querySelectorAll("title")).toHaveLength(1);
+    expect(
+      document.querySelector('script[src="/@vite/client"]'),
+    ).not.toBeNull();
 
     consoleError.mockRestore();
   });

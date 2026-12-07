@@ -1,14 +1,17 @@
 # dependencies (any level — workspaces get their own node_modules)
 node_modules
 .pnp
+# A local Python environment (graphify, tooling) is not repo content.
+.venv
 
 # testing
 /coverage
 
-# build (any level — apps/web/dist, apps/web/dist-server, future api dists)
+# build (any level — apps/web/dist, apps/web/server, future api dists)
 dist
-dist-server
 build
+# The SSR build sits beside the client build; `src/server` stays tracked.
+apps/web/server/
 # CDK synth output (generated template + the asset copy)
 cdk.out
 
