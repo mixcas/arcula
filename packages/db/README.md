@@ -116,7 +116,9 @@ exist`. `0012_account_write_windows` repeats that append for the one table that
   contrast: both are pure `generate` output. `kind` is `NOT NULL` with a constant
   default, so the existing rows are already right and no backfill is owed;
   `availability` is nullable, so a work without a market state is the normal
-  state rather than a gap to tighten. Nothing else is edited by hand.
+  state rather than a gap to tighten. `0016_pdf_settings` is the same shape: two
+  plain add-nullable columns, one on `collections` and one on `selections`, with
+  no backfill. Nothing else is edited by hand.
 - `tests/` — the structural contract: the in-memory schema and the committed
   migration are asserted against each other's ground truth (the table shapes,
   the CHECKs, the indexes behind the artwork lists, the collaborator `userId`
@@ -144,6 +146,11 @@ and `artworks.availability` is nullable (`available`, `reserved`, `sold`,
 nullable jsonb map of a catalogue's deviations from its Kind's defaults, with
 `null` and `{}` both meaning pure defaults; the registry that names the keys
 ships with the feature that reads it.
+`collections.pdfSettings` and `selections.pdfSettings` are nullable jsonb maps
+of a PDF's whole configuration, with `null` meaning never configured and
+resolving to the shipped defaults at read time; the resolver ships with the
+feature that reads them. Both columns shipped alone as `0016_pdf_settings`,
+ahead of that code, on the same rule.
 `artworks.userId` is a mirror of the catalogue owner, not an authorization
 fact. `collections.passwordHash` is nullable and holds a one-way hash with its
 salt and parameters in the string — there is no read-back and no default, and

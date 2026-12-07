@@ -231,6 +231,10 @@ const SELECTIONS_SQL = readMigration("0014_selections");
 // that reads it.
 const PDF_IMPORTS_SQL = readMigration("0015_pdf_imports");
 
+// The PDF settings: one nullable jsonb map on each entity, alone, ahead of the
+// resolver and the API that read it.
+const PDF_SETTINGS_SQL = readMigration("0016_pdf_settings");
+
 // The four market states, as the spec names them. Shared by the Drizzle check
 // assertion and the committed migration, so the two cannot disagree.
 const AVAILABILITY_CHECK = `"availability" in ('available', 'reserved', 'sold', 'on-consignment')`;
@@ -443,6 +447,17 @@ describe("the twenty-seven-table schema", () => {
     expect(c.artworkFields.hasDefault).toBe(false);
   });
 
+  it("catalogues carries a nullable PDF-settings map, with no default to hide a gap", () => {
+    const c = cols(catalogues);
+    // Nullable is the whole point: a catalogue nobody configured is the normal
+    // state, so every existing row already reads the intended `null` and no
+    // backfill or NOT NULL step is owed later. A default would store a
+    // configuration no member chose.
+    expect(c.pdfSettings.dataType).toBe("json");
+    expect(c.pdfSettings.notNull).toBe(false);
+    expect(c.pdfSettings.hasDefault).toBe(false);
+  });
+
   it("catalogue_access_grants keeps the token's hash, and indexes the catalogue for revocation", () => {
     const c = cols(catalogueAccessGrants);
     expect(Object.keys(c)).toEqual([
@@ -543,6 +558,7 @@ describe("the twenty-seven-table schema", () => {
       "description",
       "isPublic",
       "passwordHash",
+      "pdfSettings",
       "deletedAt",
       "createdAt",
       "updatedAt",
@@ -562,6 +578,11 @@ describe("the twenty-seven-table schema", () => {
     expect(c.passwordHash.dataType).toBe("string");
     expect(c.passwordHash.notNull).toBe(false);
     expect(c.passwordHash.hasDefault).toBe(false);
+    // Nullable as the Catalogue's: a Selection nobody configured is the normal
+    // state, so it reads back null and resolves to defaults at read time.
+    expect(c.pdfSettings.dataType).toBe("json");
+    expect(c.pdfSettings.notNull).toBe(false);
+    expect(c.pdfSettings.hasDefault).toBe(false);
     // NULL = live.
     expect(c.deletedAt.dataType).toBe("date");
     expect(c.deletedAt.notNull).toBe(false);
@@ -1327,6 +1348,36 @@ describe("the committed artwork-fields migration (as it will actually be applied
     expect(dataWrites(ARTWORK_FIELDS_SQL)).toEqual([]);
     expect(ARTWORK_FIELDS_SQL).not.toMatch(/\b(DROP|TRUNCATE)\b/);
     expect(ARTWORK_FIELDS_SQL).not.toMatch(/ALTER COLUMN/);
+  });
+});
+
+describe("the committed PDF-settings migration (as it will actually be applied)", () => {
+  it("adds one nullable jsonb column to each entity, with no default and no NOT NULL step", () => {
+    expect(PDF_SETTINGS_SQL).toContain(
+      'ALTER TABLE "collections" ADD COLUMN "pdfSettings" jsonb;',
+    );
+    expect(PDF_SETTINGS_SQL).toContain(
+      'ALTER TABLE "selections" ADD COLUMN "pdfSettings" jsonb;',
+    );
+    // Nullable is load-bearing: every existing Catalogue and Selection reads
+    // back null, which is the intended "never configured" state. A default
+    // would store a configuration no member made, and NOT NULL would fail on
+    // every existing row.
+    expect(PDF_SETTINGS_SQL).not.toMatch(
+      /ADD COLUMN "pdfSettings"[^;]*NOT NULL/,
+    );
+    expect(PDF_SETTINGS_SQL).not.toMatch(
+      /ADD COLUMN "pdfSettings"[^;]*DEFAULT/,
+    );
+  });
+
+  it("is additive and forward-only: no row write, no drop, no alter column", () => {
+    // The release ships alone, ahead of the code that reads it: null is already
+    // the truth for both entities, so there is nothing to backfill and nothing
+    // to reverse.
+    expect(dataWrites(PDF_SETTINGS_SQL)).toEqual([]);
+    expect(PDF_SETTINGS_SQL).not.toMatch(/\b(DROP|TRUNCATE)\b/);
+    expect(PDF_SETTINGS_SQL).not.toMatch(/ALTER COLUMN/);
   });
 });
 
