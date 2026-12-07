@@ -263,6 +263,31 @@ describe("resolvePdfFields", () => {
     expect(reEnabled.medium).toBe(true);
   });
 
+  it("keeps an explicit hide across a source disable and re-enable", () => {
+    const stored = {
+      ...defaultPdfSettings("catalogue"),
+      fields: { medium: false },
+    };
+
+    expect(
+      resolvePdfFields({ ...everyFieldOn(), medium: false }, stored).medium,
+    ).toBe(false);
+    expect(resolvePdfFields(everyFieldOn(), stored).medium).toBe(false);
+  });
+
+  it("keeps a stored true for a source-disabled field without printing it", () => {
+    const stored = {
+      ...defaultPdfSettings("catalogue"),
+      fields: { medium: true },
+    };
+
+    expect(
+      resolvePdfFields({ ...everyFieldOn(), medium: false }, stored).medium,
+    ).toBe(false);
+    // The same stored entry prints once the source records the field again.
+    expect(resolvePdfFields(everyFieldOn(), stored).medium).toBe(true);
+  });
+
   it("resolves every registry key and nothing outside it", () => {
     expect(Object.keys(resolvePdfFields(everyFieldOff(), null)).sort()).toEqual(
       [...ARTWORK_FIELD_KEYS].sort(),
