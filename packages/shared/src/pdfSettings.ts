@@ -30,6 +30,9 @@ export type PdfSettings = {
   crop: PdfCrop;
   // `position` is a Selection's curator order and is invalid for a Catalogue.
   sort: PdfSort;
+  // A Selection-only option: credit the source Catalogue's name on the cover
+  // and in every page header. A Catalogue always resolves it to false.
+  includeCatalogueName: boolean;
   // Sparse by design: an absent key follows the resolver's default.
   fields: Partial<Record<ArtworkFieldKey, boolean>>;
 };
@@ -94,6 +97,7 @@ export function defaultPdfSettings(kind: PdfDocumentKind): PdfSettings {
     cover: true,
     crop: "contain",
     sort: defaultSortFor(kind),
+    includeCatalogueName: false,
     fields: {},
   };
 }
@@ -125,6 +129,7 @@ function pdfSettingsSchema(kind: PdfDocumentKind) {
       sort: z
         .enum(kind === "catalogue" ? PDF_CATALOGUE_SORTS : PDF_SELECTION_SORTS)
         .default(defaults.sort),
+      includeCatalogueName: z.boolean().default(defaults.includeCatalogueName),
       fields: pdfFieldSettingsSchema.default(defaults.fields),
     })
     .strict();
@@ -210,6 +215,12 @@ export function resolvePdfSettings(
     cover: stored?.cover ?? fallback.cover,
     crop: stored?.crop ?? fallback.crop,
     sort: stored?.sort ?? fallback.sort,
+    // A Catalogue has no second name to credit; a stray stored `true` is
+    // ignored rather than printed.
+    includeCatalogueName:
+      kind === "selection"
+        ? (stored?.includeCatalogueName ?? fallback.includeCatalogueName)
+        : false,
     fields: { ...stored?.fields },
   };
 }

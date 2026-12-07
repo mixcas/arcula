@@ -261,6 +261,52 @@ describe("the page plan", () => {
     expect(renderedArtworkIds(resolved.pages)).toEqual(["zulu", "draft"]);
   });
 
+  it("credits the Catalogue's name only when a Selection asks for it", () => {
+    const facts = {
+      kind: "selection" as const,
+      title: "Winter shortlist",
+      catalogueName: "Flores Solares",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+    };
+
+    const off = resolvePdfDocument({ ...facts, settings: null });
+    expect(off.catalogueName).toBeUndefined();
+    expect(off.cover).toEqual({ name: "Winter shortlist" });
+    expect(off.texts).not.toContain("Flores Solares");
+
+    const on = resolvePdfDocument({
+      ...facts,
+      settings: {
+        ...resolvePdfSettings("selection", null),
+        includeCatalogueName: true,
+      },
+    });
+    expect(on.catalogueName).toBe("Flores Solares");
+    expect(on.cover).toEqual({
+      name: "Winter shortlist",
+      catalogueName: "Flores Solares",
+    });
+    expect(on.texts).toContain("Flores Solares");
+  });
+
+  it("never credits a name on a Catalogue, even with a stray stored flag", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Inventory",
+      catalogueName: "Someone else",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+      settings: {
+        ...resolvePdfSettings("catalogue", null),
+        includeCatalogueName: true,
+      },
+    });
+
+    expect(resolved.catalogueName).toBeUndefined();
+    expect(resolved.cover).toEqual({ name: "Inventory" });
+  });
+
   it("prints a Selection in its saved sort without changing the stored order", () => {
     const works = [
       artwork("zulu", {

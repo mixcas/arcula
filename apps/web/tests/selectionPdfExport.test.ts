@@ -77,16 +77,26 @@ const catalogue: Catalogue = {
 
 const firstDocument = (): ReactElement<{
   title: string;
+  catalogueName?: string;
   pageSize: string;
   crop: string;
-  cover?: { name: string; description?: string } | null;
+  cover?: {
+    name: string;
+    description?: string;
+    catalogueName?: string;
+  } | null;
   pages: PdfPageLayout[];
 }> =>
   pdfMock.mock.calls[0][0] as ReactElement<{
     title: string;
+    catalogueName?: string;
     pageSize: string;
     crop: string;
-    cover?: { name: string; description?: string } | null;
+    cover?: {
+      name: string;
+      description?: string;
+      catalogueName?: string;
+    } | null;
     pages: PdfPageLayout[];
   }>;
 
@@ -179,6 +189,26 @@ describe("the shared export run", () => {
     expect(firstDocument().props.cover).toEqual({
       name: "Winter shortlist",
       description: "Six works for the winter salon.",
+    });
+  });
+
+  it("credits the source Catalogue's name when the Selection asks for it", async () => {
+    pdfMock.mockImplementation(() => ({
+      toBlob: () => Promise.resolve(new Blob(["pdf"])),
+    }));
+    const read = selectionRead();
+    read.selection.pdfSettings = {
+      ...resolvePdfSettings("selection", null),
+      includeCatalogueName: true,
+    };
+
+    await exportSelection(read, [artwork("one")]);
+
+    const document = firstDocument();
+    expect(document.props.catalogueName).toBe("Flores Solares");
+    expect(document.props.cover).toEqual({
+      name: "Winter shortlist",
+      catalogueName: "Flores Solares",
     });
   });
 

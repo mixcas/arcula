@@ -39,6 +39,7 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
     () => (
       <CataloguePdf
         title={document.title}
+        catalogueName={document.catalogueName}
         cover={document.cover}
         pageSize={document.settings.pageSize}
         crop={document.settings.crop}
@@ -74,6 +75,7 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
         data-crop={document.settings.crop}
         data-sort={document.settings.sort}
         data-fields={document.fields.rows.join(" ")}
+        data-catalogue-name={document.catalogueName ?? ""}
         style={{ flex: 1, minHeight: 0, position: "relative" }}
       >
         <PdfCanvasPreview documentElement={documentElement} />

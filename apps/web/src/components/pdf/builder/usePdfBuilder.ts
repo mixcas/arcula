@@ -43,7 +43,8 @@ export function samePdfSettings(a: PdfSettings, b: PdfSettings): boolean {
     a.pageSize !== b.pageSize ||
     a.cover !== b.cover ||
     a.crop !== b.crop ||
-    a.sort !== b.sort
+    a.sort !== b.sort ||
+    a.includeCatalogueName !== b.includeCatalogueName
   ) {
     return false;
   }

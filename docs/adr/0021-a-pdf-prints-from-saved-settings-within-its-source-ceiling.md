@@ -14,18 +14,20 @@ prices for a serious client could not express both. The contract is
 
 **One whole settings object per entity, stored nullable.** A Catalogue and a
 Selection each carry an optional `pdfSettings` jsonb column. The object is
-`{ version, pageSize, cover, crop, sort, fields }`: Letter or A4, both portrait;
-a cover on by default; `contain` or `cover` photo fit; one of the orders the
-document kind allows; and a sparse map of field choices. `null` means never
-configured and resolves to the shipped defaults at read time, so no backfill
-and no snapshot of a state nobody chose.
+`{ version, pageSize, cover, crop, sort, includeCatalogueName, fields }`:
+Letter or A4, both portrait; a cover on by default; `contain` or `cover` photo
+fit; one of the orders the document kind allows; a Selection's optional credit
+of its source Catalogue's name; and a sparse map of field choices. `null` means
+never configured and resolves to the shipped defaults at read time, so no
+backfill and no snapshot of a state nobody chose.
 
 **The defaults are the shipped document.** `version: 1`, `pageSize: "letter"`,
-`cover: true`, `crop: "contain"`, `fields: {}`; `sort` is `artist-title` for a
-Catalogue and `position` for a Selection. `position` is a Selection's curator
-order and is invalid for a Catalogue. The four shared Catalogue orders are
-`artist-title`, `title`, `date-desc` (newest first) and `date-asc` (oldest
-first).
+`cover: true`, `crop: "contain"`, `includeCatalogueName: false`, `fields: {}`;
+`sort` is `artist-title` for a Catalogue and `position` for a Selection.
+`position` is a Selection's curator order and is invalid for a Catalogue. The
+four shared Catalogue orders are `artist-title`, `title`, `date-desc` (newest
+first) and `date-asc` (oldest first). `includeCatalogueName` is only meaningful
+for a Selection and always resolves false for a Catalogue.
 
 **The source Catalogue is the ceiling, resolved at read time.** The printed
 field set is never stored:

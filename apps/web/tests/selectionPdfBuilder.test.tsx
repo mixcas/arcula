@@ -293,7 +293,7 @@ describe("the Selection builder's reads and address", () => {
 
     await screen.findByRole("button", { name: "Save" });
     const sort = screen.getByRole("combobox", { name: "Sort order" });
-    expect(sort).toHaveValue("Curator's order");
+    expect(sort).toHaveValue("Selection's order");
     expect(coverSwitch()).not.toBeChecked();
     expect(saveButton()).toBeDisabled();
     expect(preview()).toHaveAttribute("data-sort", "position");
@@ -314,6 +314,34 @@ describe("the Selection builder's reads and address", () => {
       cover: false,
       sort: "date-desc",
     });
+  });
+
+  it("credits the Catalogue's name when the Selection asks for it", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    const credit = screen.getByRole("switch", {
+      name: /Catalogue's name/,
+    });
+    expect(credit).not.toBeChecked();
+    expect(preview()).toHaveAttribute("data-catalogue-name", "");
+
+    await user.click(screen.getByText("Catalogue's name"));
+
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute("data-catalogue-name", CATALOGUE_NAME),
+    );
+
+    await user.click(saveButton());
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [catalogueId, selectionId, payload] = putPdfSettings.mock
+      .calls[0] as [string, string, unknown];
+    expect(catalogueId).toBe(CATALOGUE_ID);
+    expect(selectionId).toBe(SELECTION_ID);
+    expect(payload).toMatchObject({ includeCatalogueName: true });
   });
 
   it("warns about prices because the Selection is public", async () => {

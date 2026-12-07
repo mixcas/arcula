@@ -253,6 +253,7 @@ describe("selectionPdfSettingsWriteSchema — PUT …/pdf-settings", () => {
       cover: false,
       crop: "contain",
       sort: "position",
+      includeCatalogueName: false,
       fields: {},
     });
   });
@@ -285,6 +286,7 @@ describe("selectionReadSchema — the member read", () => {
         cover: false,
         crop: "cover",
         sort: "position",
+        includeCatalogueName: false,
         fields: { acquisitionPrice: true },
       },
     });
@@ -353,6 +355,7 @@ describe("selectionPublicReadSchema — GET /selections/{sid}", () => {
       cover: false,
       crop: "cover" as const,
       sort: "position" as const,
+      includeCatalogueName: false,
       fields: { currentValue: true },
     };
 

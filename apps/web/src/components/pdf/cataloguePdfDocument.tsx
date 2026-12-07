@@ -61,6 +61,8 @@ type PdfFontFamily = string | string[];
 /** The four facts every page of one document shares. */
 interface PdfPageFrame {
   title: string;
+  /** The source Catalogue's name, printed beside the title when credited. */
+  catalogueName?: string;
   metrics: PdfPageMetrics;
   pageSize: PdfPageSize;
   fontFamily: PdfFontFamily;
@@ -114,8 +116,9 @@ const headerEllipsis = {
 
 const PageHeader: React.FC<{
   name: string;
+  catalogueName?: string;
   metrics: PdfPageMetrics;
-}> = ({ name, metrics }) => (
+}> = ({ name, catalogueName, metrics }) => (
   <Text
     style={[
       styles.header,
@@ -129,7 +132,7 @@ const PageHeader: React.FC<{
       headerEllipsis,
     ]}
   >
-    {name}
+    {catalogueName ? `${catalogueName} — ${name}` : name}
   </Text>
 );
 
@@ -208,14 +211,18 @@ const PhotoPage: React.FC<{
   source: ConvertedPhoto | undefined;
   crop: PdfCrop;
 }> = ({ frame, page, source, crop }) => {
-  const { title, metrics, pageSize, fontFamily } = frame;
+  const { title, catalogueName, metrics, pageSize, fontFamily } = frame;
   return (
     <Page
       size={REACT_PDF_PAGE_SIZE[pageSize]}
       wrap={false}
       style={[styles.page, { minHeight: metrics.height, fontFamily }]}
     >
-      <PageHeader name={title} metrics={metrics} />
+      <PageHeader
+        name={title}
+        catalogueName={catalogueName}
+        metrics={metrics}
+      />
       {/* A photo that failed has no source and draws the placeholder in the same
         box. The page itself is unaffected: the plan, not the image, decides
         how many pages the document has. */}
@@ -267,14 +274,18 @@ const MetadataPage: React.FC<{
   frame: PdfPageFrame;
   page: PdfMetadataPage;
 }> = ({ frame, page }) => {
-  const { title, metrics, pageSize, fontFamily } = frame;
+  const { title, catalogueName, metrics, pageSize, fontFamily } = frame;
   return (
     <Page
       size={REACT_PDF_PAGE_SIZE[pageSize]}
       wrap={false}
       style={[styles.page, { minHeight: metrics.height, fontFamily }]}
     >
-      <PageHeader name={title} metrics={metrics} />
+      <PageHeader
+        name={title}
+        catalogueName={catalogueName}
+        metrics={metrics}
+      />
       <MetadataColumns page={page} metrics={metrics} />
     </Page>
   );
@@ -284,14 +295,18 @@ const GridPage: React.FC<{
   frame: PdfPageFrame;
   page: PdfGridPage;
 }> = ({ frame, page }) => {
-  const { title, metrics, pageSize, fontFamily } = frame;
+  const { title, catalogueName, metrics, pageSize, fontFamily } = frame;
   return (
     <Page
       size={REACT_PDF_PAGE_SIZE[pageSize]}
       wrap={false}
       style={[styles.page, { minHeight: metrics.height, fontFamily }]}
     >
-      <PageHeader name={title} metrics={metrics} />
+      <PageHeader
+        name={title}
+        catalogueName={catalogueName}
+        metrics={metrics}
+      />
       {page.cells.map((cell) => (
         <MetadataLines
           key={cell.artwork.id}
@@ -307,14 +322,18 @@ const GridPage: React.FC<{
 };
 
 const EmptyPage: React.FC<{ frame: PdfPageFrame }> = ({ frame }) => {
-  const { title, metrics, pageSize, fontFamily } = frame;
+  const { title, catalogueName, metrics, pageSize, fontFamily } = frame;
   return (
     <Page
       size={REACT_PDF_PAGE_SIZE[pageSize]}
       wrap={false}
       style={[styles.page, { minHeight: metrics.height, fontFamily }]}
     >
-      <PageHeader name={title} metrics={metrics} />
+      <PageHeader
+        name={title}
+        catalogueName={catalogueName}
+        metrics={metrics}
+      />
     </Page>
   );
 };
@@ -345,6 +364,17 @@ const CoverPage: React.FC<{
           width: metrics.contentWidth,
         }}
       >
+        {cover.catalogueName ? (
+          <Text
+            style={{
+              marginBottom: 10,
+              fontSize: metrics.bodySize,
+              lineHeight: metrics.lineHeight / metrics.bodySize,
+            }}
+          >
+            {cover.catalogueName}
+          </Text>
+        ) : null}
         <Text
           style={{
             fontSize: 36,
@@ -374,6 +404,8 @@ const CoverPage: React.FC<{
 export interface CataloguePdfProps {
   /** The name the document and every page header print. */
   title: string;
+  /** The source Catalogue's name, printed beside the title when credited. */
+  catalogueName?: string;
   /** The cover page, or null when the saved settings switched it off. */
   cover?: PdfCover | null;
   /** The portrait page size the resolved settings name. */
@@ -396,6 +428,7 @@ export interface CataloguePdfProps {
  */
 export const CataloguePdf: React.FC<CataloguePdfProps> = ({
   title,
+  catalogueName,
   cover,
   pageSize,
   crop,
@@ -405,6 +438,7 @@ export const CataloguePdf: React.FC<CataloguePdfProps> = ({
 }) => {
   const frame: PdfPageFrame = {
     title,
+    ...(catalogueName ? { catalogueName } : {}),
     metrics: pdfPageMetrics(pageSize),
     pageSize,
     fontFamily: ["Darker Grotesque", ...fallbackFamilies],

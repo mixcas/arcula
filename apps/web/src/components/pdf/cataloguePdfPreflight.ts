@@ -160,6 +160,7 @@ export function pdfTexts(
   pages: CataloguePdfPage[],
   fields: PrintedArtworkFields,
   coverDescription?: string,
+  catalogueName?: string,
 ): string[] {
   const texts = new Set<string>();
 
@@ -171,6 +172,12 @@ export function pdfTexts(
   // belongs to no artwork's metadata.
   if (coverDescription) {
     texts.add(coverDescription);
+  }
+
+  // A Selection can credit its source Catalogue on the cover and in the
+  // header; that name is drawn copy like any other.
+  if (catalogueName) {
+    texts.add(catalogueName);
   }
 
   for (const page of pages) {

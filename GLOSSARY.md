@@ -353,7 +353,9 @@ _Avoid_: Catalogue, portfolio
 A Selection's works exported as one configured document under the Selection's
 own settings — its fields, page size, cover, photo fit and order — independent
 of its Catalogue PDF's choices, with Drafts included and the curator's order
-available. An export of the Selection, never a second presentation of it.
+available. It may also credit the source Catalogue by printing its name beside
+the Selection's on the cover and in every page header. An export of the
+Selection, never a second presentation of it.
 _Avoid_: Catalogue PDF, shortlist, fair catalogue
 
 ### Media

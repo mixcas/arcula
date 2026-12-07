@@ -64,6 +64,8 @@ type WorkListPdfDocument = Pick<
   ResolvedPdfDocument,
   "title" | "cover" | "pages" | "texts"
 > & {
+  /** The source Catalogue's name, when the Selection credits it. */
+  catalogueName?: string;
   /** The portrait page size the saved settings named. */
   pageSize: PdfPageSize;
   /** How the saved settings fit a photo to its box. */
@@ -87,8 +89,16 @@ export async function exportWorkList(
   document: WorkListPdfDocument,
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
-  const { title, cover, pageSize, crop, pages, texts, recheckAccess } =
-    document;
+  const {
+    title,
+    catalogueName,
+    cover,
+    pageSize,
+    crop,
+    pages,
+    texts,
+    recheckAccess,
+  } = document;
 
   const photoSources = await preparePhotos(scheduledPhotos(pages), {
     signal: options.signal,
@@ -109,6 +119,7 @@ export async function exportWorkList(
 
   const element = createElement(CataloguePdf, {
     title,
+    catalogueName,
     cover,
     pageSize,
     crop,

@@ -44,6 +44,7 @@ export async function exportSelection(
   const resolved = resolvePdfDocument({
     kind: "selection",
     title: selection.name,
+    catalogueName: selectionRead.catalogueName,
     description: selection.description,
     works,
     sourceEnabled: resolveArtworkFields(
@@ -56,6 +57,7 @@ export async function exportSelection(
   return exportWorkList(
     {
       title: resolved.title,
+      catalogueName: resolved.catalogueName,
       cover: resolved.cover,
       pageSize: resolved.settings.pageSize,
       crop: resolved.settings.crop,

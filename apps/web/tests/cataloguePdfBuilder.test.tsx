@@ -283,6 +283,15 @@ describe("the builder's draft", () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it("does not offer the Selection's Catalogue-name credit", async () => {
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(
+      screen.queryByRole("switch", { name: /Catalogue's name/ }),
+    ).toBeNull();
+  });
+
   it("offers only the Catalogue orders and previews the chosen one without writing", async () => {
     getCatalogue.mockResolvedValue({
       ...catalogue,

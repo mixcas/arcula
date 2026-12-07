@@ -24,6 +24,7 @@ import {
 import PdfBuilderPanel, { type PdfBuilderPanelLabels } from "./PdfBuilderPanel";
 import PdfBuilderPreview from "./PdfBuilderPreview";
 import FieldsOption from "./options/FieldsOption";
+import CatalogueNameOption from "./options/CatalogueNameOption";
 import PageSetupOption from "./options/PageSetupOption";
 import SortOption from "./options/SortOption";
 import {
@@ -45,6 +46,8 @@ export interface PdfBuilderProps {
   name: string;
   /** The entity's description, printed by the cover. */
   description?: string;
+  /** The source Catalogue's name, for a Selection that credits it. */
+  catalogueName?: string;
   works: Artwork[];
   /** What the source Catalogue records, already resolved from its Kind. */
   sourceEnabled: ArtworkFieldStates;
@@ -86,6 +89,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
   kind,
   name,
   description,
+  catalogueName,
   works,
   sourceEnabled,
   isPublic,
@@ -112,6 +116,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
       kind,
       title: name,
       description,
+      catalogueName,
       works,
       sourceEnabled,
       settings: draft,
@@ -130,6 +135,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
         kind,
         title: name,
         description,
+        catalogueName,
         works,
         sourceEnabled,
         settings: draft,
@@ -162,7 +168,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [draft, kind, name, description, works, sourceEnabled]);
+  }, [draft, kind, name, description, catalogueName, works, sourceEnabled]);
 
   // A draft that has not reached the preview yet is the rendering state; no
   // second flag can disagree with what is on screen.
@@ -183,6 +189,9 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
       onSave={() => void save()}
       onReset={reset}
     >
+      {kind === "selection" ? (
+        <CatalogueNameOption settings={draft} onChange={updateDraft} />
+      ) : null}
       <PageSetupOption settings={draft} onChange={updateDraft} />
       <FieldsOption
         settings={draft}
@@ -195,7 +204,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
         onChange={updateDraft}
         sorts={kind === "selection" ? PDF_SELECTION_SORTS : undefined}
         labels={
-          kind === "selection" ? { position: "Curator's order" } : undefined
+          kind === "selection" ? { position: "Selection's order" } : undefined
         }
       />
     </PdfBuilderPanel>

@@ -50,7 +50,9 @@ A **Selection PDF** is the same document over a Selection's works. It reads the
 Selection's own settings, so it is independent of its Catalogue PDF: the same
 record can print a discreet public document and a commercial curated one. It
 keeps the curator's order by default and includes Drafts, dropping only a work
-deleted in its Catalogue.
+deleted in its Catalogue. When the Selection asks for it, the source
+Catalogue's name is printed beside the Selection's on the cover and in every
+page header.
 
 Both documents are generated **in the browser**. There is no server-side PDF
 generation and no endpoint that answers `application/pdf`; the API's roles are
@@ -154,18 +156,24 @@ type PdfSettings = {
   cover: boolean;
   crop: "contain" | "cover";
   sort: "artist-title" | "title" | "date-desc" | "date-asc" | "position";
+  includeCatalogueName: boolean;
   fields: Partial<Record<ArtworkFieldKey, boolean>>;
 };
 ```
 
 The defaults apply when the stored value is `null` or a key is absent:
 `version: 1`, `pageSize: "letter"`, `cover: true`, `crop: "contain"`,
-`fields: {}`, and `sort` `"artist-title"` for a Catalogue or `"position"` for a
-Selection. `"position"` is a Selection's curator order and is invalid for a
-Catalogue: a stored value that names it fails validation and is ignored
-wholesale, so the read resolves the shipped defaults rather than repairing one
-key. The resolver only fills absent keys; validity is the validator's decision.
-Both page sizes are portrait.
+`includeCatalogueName: false`, `fields: {}`, and `sort` `"artist-title"` for a
+Catalogue or `"position"` for a Selection. `"position"` is a Selection's
+curator order and is invalid for a Catalogue: a stored value that names it
+fails validation and is ignored wholesale, so the read resolves the shipped
+defaults rather than repairing one key. The resolver only fills absent keys;
+validity is the validator's decision. Both page sizes are portrait.
+
+`includeCatalogueName` is a Selection-only credit: the source Catalogue's name
+prints beside the Selection's on the cover and in every page header. A
+Catalogue has no second name, so the flag always resolves false for it even
+when a stored value says otherwise.
 
 ### Field resolution
 

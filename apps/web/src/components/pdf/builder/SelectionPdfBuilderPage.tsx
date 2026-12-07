@@ -172,6 +172,7 @@ const SelectionPdfBuilderPage: React.FC = () => {
       kind="selection"
       name={selection.name}
       description={selection.description}
+      catalogueName={catalogue.name}
       works={works}
       sourceEnabled={sourceEnabled}
       isPublic={selection.isPublic ?? false}

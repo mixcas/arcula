@@ -16,7 +16,6 @@ const CoverOption: React.FC<PdfOptionGroupProps> = ({ settings, onChange }) => (
       onChange({ ...settings, cover: event.currentTarget.checked })
     }
     label="Cover page"
-    description="Print the name and description on a first page."
   />
 );
 

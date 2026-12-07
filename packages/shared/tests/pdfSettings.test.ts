@@ -46,6 +46,7 @@ describe("the shipped defaults", () => {
       cover: true,
       crop: "contain",
       sort: "artist-title",
+      includeCatalogueName: false,
       fields: {},
     });
   });
@@ -59,6 +60,7 @@ describe("the shipped defaults", () => {
       cover: true,
       crop: "contain",
       sort: "position",
+      includeCatalogueName: false,
       fields: {},
     });
   });
@@ -96,9 +98,10 @@ describe("validatePdfSettings", () => {
           cover: false,
           crop: "cover",
           sort: "title",
+          includeCatalogueName: true,
           fields: { medium: false },
         },
-        "catalogue",
+        "selection",
       ),
     ).toEqual({
       version: 1,
@@ -106,6 +109,7 @@ describe("validatePdfSettings", () => {
       cover: false,
       crop: "cover",
       sort: "title",
+      includeCatalogueName: true,
       fields: { medium: false },
     });
   });
@@ -182,8 +186,33 @@ describe("resolvePdfSettings", () => {
       cover: true,
       crop: "contain",
       sort: "artist-title",
+      includeCatalogueName: false,
       fields: { medium: false },
     });
+  });
+
+  it("keeps the Catalogue credit for a Selection and forces it off for a Catalogue", () => {
+    const credited: PdfSettings = {
+      ...defaultPdfSettings("selection"),
+      includeCatalogueName: true,
+    };
+
+    expect(resolvePdfSettings("selection", credited).includeCatalogueName).toBe(
+      true,
+    );
+    expect(resolvePdfSettings("catalogue", credited).includeCatalogueName).toBe(
+      false,
+    );
+    // A stored value without the key defaults off, so an older saved object
+    // still resolves.
+    const older = {
+      ...defaultPdfSettings("selection"),
+    } as Partial<PdfSettings>;
+    delete older.includeCatalogueName;
+    expect(
+      resolvePdfSettings("selection", older as PdfSettings)
+        .includeCatalogueName,
+    ).toBe(false);
   });
 });
 
