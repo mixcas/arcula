@@ -77,6 +77,7 @@ const getCatalogueArtworks = vi.fn<() => Promise<Artwork[]>>();
 const getArtwork = vi.fn<() => Promise<Artwork | null>>();
 const getPublicSelection = vi.fn<() => Promise<SelectionPublicRead | null>>();
 const getWorks = vi.fn<() => Promise<Artwork[]>>();
+const getSelectionArtwork = vi.fn<() => Promise<Artwork | null>>();
 
 vi.mock("@/services/catalogueService", () => ({
   catalogueService: {
@@ -104,6 +105,8 @@ vi.mock("@/services/selectionService", () => ({
       (getPublicSelection as unknown as (...a: unknown[]) => unknown)(...args),
     getWorks: (...args: unknown[]) =>
       (getWorks as unknown as (...a: unknown[]) => unknown)(...args),
+    getArtwork: (...args: unknown[]) =>
+      (getSelectionArtwork as unknown as (...a: unknown[]) => unknown)(...args),
   },
 }));
 
@@ -180,6 +183,7 @@ beforeEach(() => {
   getArtwork.mockReset();
   getPublicSelection.mockReset();
   getWorks.mockReset();
+  getSelectionArtwork.mockReset();
 });
 
 afterEach(() => {
@@ -291,6 +295,55 @@ describe("the page head at the route seam", () => {
       `${ORIGIN}/selection/winter-shortlist-${SELECTION_ID}`,
     );
     expect(metaContent('meta[property="og:type"]')).toBe("website");
+  });
+
+  it("names a Selection's Artwork with its Selection and uses the article type", async () => {
+    getPublicSelection.mockResolvedValue(selectionRead());
+    getSelectionArtwork.mockResolvedValue(artwork());
+
+    // The requested address is only the ids; the published URL is the slugs.
+    renderAt(`/selection/${SELECTION_ID}/artwork/${ARTWORK_ID}`);
+
+    await waitFor(() =>
+      expect(document.title).toBe(
+        "Estudio en rojo — Winter shortlist — Árcula",
+      ),
+    );
+
+    expect(titles()).toHaveLength(1);
+    expect(metaContent('meta[name="description"]')).toBe(
+      "Estudio en rojo by María López — from the selection Winter shortlist.",
+    );
+    expect(metaContent('meta[property="og:url"]')).toBe(
+      `${ORIGIN}/selection/winter-shortlist-${SELECTION_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`,
+    );
+    expect(metaContent('meta[property="og:type"]')).toBe("article");
+  });
+
+  it("keeps the head current across a client navigation from a Selection to its Artwork", async () => {
+    getPublicSelection.mockResolvedValue(selectionRead());
+    getWorks.mockResolvedValue([artwork()]);
+    getSelectionArtwork.mockResolvedValue(artwork());
+
+    renderAt(`/selection/winter-shortlist-${SELECTION_ID}`);
+    await waitFor(() =>
+      expect(document.title).toBe("Winter shortlist — Flores Solares — Árcula"),
+    );
+
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Estudio en rojo" }),
+    );
+
+    await waitFor(() =>
+      expect(document.title).toBe(
+        "Estudio en rojo — Winter shortlist — Árcula",
+      ),
+    );
+    expect(titles()).toHaveLength(1);
+    expect(metaContent('meta[property="og:url"]')).toBe(
+      `${ORIGIN}/selection/winter-shortlist-${SELECTION_ID}/artwork/estudio-en-rojo-${ARTWORK_ID}`,
+    );
+    expect(metaContent('meta[property="og:type"]')).toBe("article");
   });
 
   it("renders the brand, and no social tags, for a private Catalogue", async () => {

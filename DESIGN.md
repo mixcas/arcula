@@ -1323,8 +1323,8 @@ re-enters the same way: the next read is refused again and the reader lands back
 on the lock screen rather than on an error page.
 
 A Selection's public address is `PublicSelectionPage.tsx` over
-`usePublicSelection.ts`: the same state union and canonical-URL rewrite as the
-Catalogue's, a `password-required` refusal folded to the shared `LockScreen`
+`publicSelectionLoaders.ts`: the same state union and canonical-URL rewrite as
+the Catalogue's, a `password-required` refusal folded to the shared `LockScreen`
 (named for a selection), and the Selection read before the works read, so a
 refused Selection never issues the second round trip. The works arrive in the
 curator's order with Drafts included, and the page passes them untouched: a
@@ -1338,7 +1338,10 @@ Selection's own name and description, with the source Catalogue's
 private Catalogue. `options` are the source Catalogue's resolved skin options,
 so a Selection inherits the presentation without a picker. An empty Selection
 still renders its name and description through the skin, with one app-chrome
-line saying it has no works yet.
+line saying it has no works yet. `PublicSelectionArtworkPage.tsx` is the same
+shell for one work: `selectionArtworkLoader` reads the Selection first, then the
+one curated work (never the works list), canonicalises both segments and folds a
+refused Selection or an uncurated work into one not-found.
 
 The curation surfaces live under the Catalogue. `SelectionsPage.tsx` is the
 name-ordered list — each row's name, visibility, live-work count and last

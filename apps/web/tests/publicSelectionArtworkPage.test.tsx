@@ -5,10 +5,15 @@ import * as rtl from "@testing-library/react";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PublicSelectionArtworkPage from "@/components/catalogue/PublicSelectionArtworkPage";
+import { selectionArtworkLoader } from "@/public/publicSelectionLoaders";
 import { ApiRequestError } from "@/services/api";
 import type { Artwork, SelectionPublicRead } from "@arcula/shared";
 
@@ -95,20 +100,28 @@ const canonicalPath = `${selectionPath}/artwork/bright-field-${ARTWORK_ID}`;
 
 const renderPage = (
   entry = `/selection/${SELECTION_ID}/artwork/${ARTWORK_ID}`,
-) =>
-  rtl.render(
+) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/selection/:selectionId/artwork/:artworkId",
+        loader: selectionArtworkLoader,
+        element: (
+          <>
+            <AddressProbe />
+            <PublicSelectionArtworkPage />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [entry] },
+  );
+  return rtl.render(
     <MantineProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <AddressProbe />
-        <Routes>
-          <Route
-            path="/selection/:selectionId/artwork/:artworkId"
-            element={<PublicSelectionArtworkPage />}
-          />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </MantineProvider>,
   );
+};
 
 beforeEach(() => {
   getPublicSelection.mockReset();
@@ -135,7 +148,11 @@ describe("PublicSelectionArtworkPage — the work", () => {
       "Bright Field",
     ]);
     // One work, not the list: the page never fetches the works read.
-    expect(getArtwork).toHaveBeenCalledWith(SELECTION_ID, ARTWORK_ID);
+    expect(getArtwork).toHaveBeenCalledWith(
+      SELECTION_ID,
+      ARTWORK_ID,
+      expect.any(Function),
+    );
   });
 
   it("canonicalises both address segments in place", async () => {
@@ -254,6 +271,10 @@ describe("PublicSelectionArtworkPage — a protected Selection", () => {
 
     await screen.findByText("Bright Field");
     expect(unlockSelection).toHaveBeenCalledWith(SELECTION_ID, "open-sesame");
-    expect(getArtwork).toHaveBeenCalledWith(SELECTION_ID, ARTWORK_ID);
+    expect(getArtwork).toHaveBeenCalledWith(
+      SELECTION_ID,
+      ARTWORK_ID,
+      expect.any(Function),
+    );
   });
 });
