@@ -79,7 +79,7 @@ const LockScreen: React.FC<LockScreenProps> = ({ noun, name, onUnlock }) => {
   };
 
   return (
-    <Container size="xs" py="4rem">
+    <Container size="md" py="4rem">
       <Stack>
         <Title order={2}>This {noun} is protected</Title>
         {name ? <Text fw={500}>{name}</Text> : null}
