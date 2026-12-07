@@ -22,6 +22,7 @@ import {
 } from "../pdfDocumentResolver";
 import PdfBuilderPanel, { type PdfBuilderPanelLabels } from "./PdfBuilderPanel";
 import PdfBuilderPreview from "./PdfBuilderPreview";
+import FieldsOption from "./options/FieldsOption";
 import PageSetupOption from "./options/PageSetupOption";
 import SortOption from "./options/SortOption";
 import {
@@ -46,6 +47,8 @@ export interface PdfBuilderProps {
   works: Artwork[];
   /** What the source Catalogue records, already resolved from its Kind. */
   sourceEnabled: ArtworkFieldStates;
+  /** Whether the public PDF is reachable by anyone with the link. */
+  isPublic: boolean;
   savedSettings: PdfSettings | null;
   savedUpdatedAt?: Timestamp;
   onSave: (settings: PdfSettings | null) => Promise<PdfSettingsSaveResult>;
@@ -85,6 +88,7 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
   description,
   works,
   sourceEnabled,
+  isPublic,
   savedSettings,
   savedUpdatedAt,
   onSave,
@@ -180,6 +184,12 @@ const PdfBuilder: React.FC<PdfBuilderProps> = ({
       onReset={reset}
     >
       <PageSetupOption settings={draft} onChange={updateDraft} />
+      <FieldsOption
+        settings={draft}
+        onChange={updateDraft}
+        sourceEnabled={sourceEnabled}
+        isPublic={isPublic}
+      />
       {kind === "catalogue" ? (
         <SortOption settings={draft} onChange={updateDraft} />
       ) : null}

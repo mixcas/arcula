@@ -60,6 +60,7 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
       data-page-size={document.settings.pageSize}
       data-crop={document.settings.crop}
       data-sort={document.settings.sort}
+      data-fields={document.fields.rows.join(" ")}
       style={{ height: "70vh", minHeight: 360 }}
     >
       <PDFViewer

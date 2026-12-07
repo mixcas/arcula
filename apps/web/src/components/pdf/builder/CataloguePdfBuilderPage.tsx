@@ -156,6 +156,7 @@ const CataloguePdfBuilderPage: React.FC = () => {
         description={catalogue.description}
         works={works}
         sourceEnabled={sourceEnabled}
+        isPublic={catalogue.isPublic ?? false}
         savedSettings={catalogue.pdfSettings ?? null}
         onSave={onSave}
         labels={{

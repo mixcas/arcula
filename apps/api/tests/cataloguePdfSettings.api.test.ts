@@ -15,6 +15,8 @@ import {
 } from "@arcula/db";
 import {
   defaultPdfSettings,
+  resolveArtworkFields,
+  resolvePdfFields,
   type Catalogue,
   type CataloguePdfSettingsResponse,
   type PdfSettings,
@@ -195,6 +197,34 @@ describe("PUT /catalogues — the PDF settings write", () => {
     expect(unknownField.status).toBe(400);
 
     expect(await storedSettings(cid)).toBeNull();
+  });
+
+  it("accepts a stored entry for a field the source currently disables", async () => {
+    const owner = await freshUser("PdfSettingsSourceCeiling");
+    const cid = await makeCatalogue(owner.userId, {
+      kind: "collection",
+      artworkFields: { medium: false },
+      isPublic: true,
+    });
+    const settings = catalogueSettings({ fields: { medium: true } });
+
+    const saved = await writeAs(owner.cookies, cid, settings);
+    expect(saved.status).toBe(200);
+    expect(await storedSettings(cid)).toEqual(settings);
+    expect(
+      (await json<Catalogue>(await readAs(undefined, cid))).pdfSettings,
+    ).toEqual(settings);
+
+    // The wire keeps the choice; the resolver is what makes it print nothing
+    // until the source records the field again.
+    const source = resolveArtworkFields("collection", {
+      medium: false,
+    }).enabled;
+    expect(resolvePdfFields(source, settings).medium).toBe(false);
+    const reEnabled = resolveArtworkFields("collection", {
+      medium: true,
+    }).enabled;
+    expect(resolvePdfFields(reEnabled, settings).medium).toBe(true);
   });
 
   it("cannot be written through PATCH, which has no PDF key", async () => {
