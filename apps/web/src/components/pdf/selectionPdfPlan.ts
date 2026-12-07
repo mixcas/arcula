@@ -13,6 +13,7 @@ import type { Artwork } from "@arcula/shared";
 import {
   buildWorkListPdfPages,
   type CataloguePdfPage,
+  type WorkListPdfPlanOptions,
 } from "./cataloguePdfPlan";
 
 /** A work deleted in its Catalogue leaves the Selection's export. */
@@ -26,6 +27,9 @@ const isLiveArtwork = (artwork: Artwork): boolean => !artwork.deletedAt;
  * its place; only a deleted work is dropped. An empty Selection is one empty
  * page, as an empty Catalogue is.
  */
-export function buildSelectionPdfPlan(works: Artwork[]): CataloguePdfPage[] {
-  return buildWorkListPdfPages(works.filter(isLiveArtwork));
+export function buildSelectionPdfPlan(
+  works: Artwork[],
+  options: WorkListPdfPlanOptions = {},
+): CataloguePdfPage[] {
+  return buildWorkListPdfPages(works.filter(isLiveArtwork), options);
 }

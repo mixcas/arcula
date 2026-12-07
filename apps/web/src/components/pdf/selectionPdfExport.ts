@@ -70,7 +70,7 @@ export async function exportSelection(
     {
       title: resolved.title,
       cover: resolved.cover,
-      fields: resolved.fields,
+      pageSize: resolved.settings.pageSize,
       pages: resolved.pages,
       texts: resolved.texts,
       recheckAccess: () => recheckSelectionAccess(selection.id),

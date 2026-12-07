@@ -10,7 +10,9 @@
  */
 
 import {
+  ARTWORK_FIELD_KEYS,
   resolveArtworkFields,
+  resolvePdfFields,
   urlizeName,
   type Artwork,
   type ArtworkFieldDeviations,
@@ -23,6 +25,12 @@ import {
   buildCataloguePdfPlan,
   type CataloguePdfPage,
 } from "./cataloguePdfPlan";
+import {
+  artworkMetadata,
+  PDF_LEADING_FIELDS,
+  placeInBox,
+  type PdfMetadataFieldKey,
+} from "./pdfGeometry";
 
 /** The density the print box is measured at. */
 const PRINT_DPI = 300;
@@ -119,62 +127,35 @@ export interface PhotoPlacement extends PointSize {
  * and is never stretched to fill the box — and it is why a small source still
  * prints small rather than being blown up to a blurry full page.
  */
-export const placeInPhotoBox = (printed: PointSize): PhotoPlacement => {
-  const width = Math.min(printed.width, PHOTO_PRINT_BOX.width);
-  const height = Math.min(printed.height, PHOTO_PRINT_BOX.height);
-  return {
-    left: PHOTO_PRINT_BOX.left + (PHOTO_PRINT_BOX.width - width) / 2,
-    top: PHOTO_PRINT_BOX.top + (PHOTO_PRINT_BOX.height - height) / 2,
-    width,
-    height,
-  };
-};
+export const placeInPhotoBox = (printed: PointSize): PhotoPlacement =>
+  placeInBox(printed, PHOTO_PRINT_BOX);
 
 /** The copy a failed photo page draws instead of the image. */
 export const IMAGE_UNAVAILABLE = "Image unavailable";
 
-/** The metadata fields the document prints, in the design's order. */
-const ARTWORK_LEFT_FIELDS = ["artistName", "serie", "medium"] as const;
-
-const ARTWORK_RIGHT_FIELDS = [
-  "dimensions",
-  "editions",
-  "dateOfCreation",
-  "placeOfOrigin",
-] as const;
-
-export type ArtworkPdfField =
-  (typeof ARTWORK_LEFT_FIELDS)[number] | (typeof ARTWORK_RIGHT_FIELDS)[number];
-
-/** The two metadata columns a record prints on a photo page. */
+/** The metadata rows the document prints: Title and Artist Name lead. */
 export interface PrintedArtworkFields {
-  readonly left: readonly ArtworkPdfField[];
-  readonly right: readonly ArtworkPdfField[];
+  readonly rows: readonly PdfMetadataFieldKey[];
 }
 
 /**
- * Artist Name is never a Catalogue choice either: a work is named by it in
- * lists, addresses and this document. It sits in the left metadata column, so
- * this guard covers that column's filter only. Title is also always printed,
- * but it is drawn separately above the columns and never reaches this filter.
- */
-const alwaysPrintedMetadata = (field: ArtworkPdfField): field is "artistName" =>
-  field === "artistName";
-
-const prints = (field: ArtworkPdfField, enabled: ArtworkFieldStates): boolean =>
-  alwaysPrintedMetadata(field) || enabled[field];
-
-/**
- * The metadata columns the document prints, given the fields the Catalogue
- * records. The design's order is preserved and a disabled field's slot simply
- * disappears; the photo pages and the layout do not change.
+ * The metadata rows the document prints, given the fields the resolved PDF
+ * enables.
+ *
+ * Title and Artist Name are not in the registry and are never a choice: they
+ * lead every document. Every other row follows in the registry's own order
+ * (`ARTWORK_FIELD_KEYS`), so a member and a visitor read the same sequence and
+ * a field added to the registry cannot ship unprintable. A disabled field's
+ * row simply disappears; the layout is derived from what remains.
  */
 export function printedArtworkFields(
   enabled: ArtworkFieldStates,
 ): PrintedArtworkFields {
   return {
-    left: ARTWORK_LEFT_FIELDS.filter((field) => prints(field, enabled)),
-    right: ARTWORK_RIGHT_FIELDS.filter((field) => prints(field, enabled)),
+    rows: [
+      ...PDF_LEADING_FIELDS,
+      ...ARTWORK_FIELD_KEYS.filter((field) => enabled[field]),
+    ],
   };
 }
 
@@ -191,7 +172,7 @@ export function artworkPdfFields(
   artworkFields: ArtworkFieldDeviations | null | undefined,
 ): PrintedArtworkFields {
   return printedArtworkFields(
-    resolveArtworkFields(kind, artworkFields).enabled,
+    resolvePdfFields(resolveArtworkFields(kind, artworkFields).enabled, null),
   );
 }
 
@@ -206,19 +187,8 @@ export function cataloguePdfFields(
   return artworkPdfFields(catalogue.kind, catalogue.artworkFields);
 }
 
-const valuesFor = (
-  artwork: Artwork,
-  fields: PrintedArtworkFields,
-): string[] => {
-  const values = [artwork.title];
-  for (const field of [...fields.left, ...fields.right]) {
-    const value = artwork[field]?.trim();
-    if (value) {
-      values.push(value);
-    }
-  }
-  return values;
-};
+const valuesFor = (artwork: Artwork, fields: PrintedArtworkFields): string[] =>
+  artworkMetadata(artwork, fields.rows).map((row) => row.value);
 
 const artworksOnPage = (page: CataloguePdfPage): Artwork[] => {
   if (page.kind === "photo") return [page.artwork];

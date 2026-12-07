@@ -38,7 +38,6 @@ import {
   PRINT_BOX_PX,
   type PixelSize,
 } from "./cataloguePdfPreflight";
-import type { CataloguePdfPage } from "./cataloguePdfPlan";
 
 /** How many photos may be fetched and encoded at the same time. */
 const PHOTO_CONCURRENCY = 4;
@@ -98,16 +97,20 @@ export const scheduledPhotoSource = (
 };
 
 /**
- * The distinct photos the plan schedules, in document order.
+ * The distinct photos a plan or rendered page list schedules, in document order.
  *
  * One entry per photo, not per page: the plan already caps a work at three
- * photos.
+ * photos. The parameter is structural so both the plan's pages and the
+ * resolver's rendered pages (which may add metadata continuation pages) are
+ * accepted without a second scheduler.
  */
-export const scheduledPhotos = (pages: CataloguePdfPage[]): ArtworkPhoto[] => {
+export const scheduledPhotos = (
+  pages: readonly { kind: string; photo?: ArtworkPhoto }[],
+): ArtworkPhoto[] => {
   const seen = new Set<string>();
   const photos: ArtworkPhoto[] = [];
   for (const page of pages) {
-    if (page.kind !== "photo" || seen.has(page.photo.id)) {
+    if (page.kind !== "photo" || !page.photo || seen.has(page.photo.id)) {
       continue;
     }
     seen.add(page.photo.id);

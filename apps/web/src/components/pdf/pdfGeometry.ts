@@ -372,6 +372,30 @@ export interface PdfBox {
   readonly height: number;
 }
 
+/** A size in points, as a converted photo reports its own print size. */
+export interface PdfSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Place a photo of a known print size inside a box, centred and never enlarged.
+ *
+ * This is `contain`: the photo keeps its own proportions and a source smaller
+ * than the box keeps its own size. It is also the cap that stops a box-fitted
+ * conversion from printing a hair taller than the box.
+ */
+export function placeInBox(printed: PdfSize, box: PdfBox): PdfBox {
+  const width = Math.min(printed.width, box.width);
+  const height = Math.min(printed.height, box.height);
+  return {
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+    width,
+    height,
+  };
+}
+
 /**
  * The photo area above a metadata block that starts at `metadataTop`.
  *

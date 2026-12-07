@@ -12,13 +12,22 @@ import { sortPhotos, type Artwork, type ArtworkPhoto } from "@arcula/shared";
 /** At most three photos per Artwork, in stored order. */
 const PHOTOS_PER_ARTWORK = 3;
 
-/** Six no-photo works per grid page (2 columns × 3 rows). */
+/** Six no-photo works per grid page (2 columns × 3 rows) when nothing shrinks it. */
 const GRID_BLOCK_COUNT = 6;
 
 export type CataloguePdfPage =
   | { kind: "photo"; artwork: Artwork; photo: ArtworkPhoto }
   | { kind: "grid"; artworks: Artwork[] }
   | { kind: "empty" };
+
+/** How many no-photo works one grid page holds, as the geometry resolved it. */
+export interface WorkListPdfPlanOptions {
+  /** Defaults to the design's six; #474 derives it from the field set's height. */
+  gridCapacity?: number;
+}
+
+const gridCapacityOf = (options: WorkListPdfPlanOptions): number =>
+  Math.max(1, Math.floor(options.gridCapacity ?? GRID_BLOCK_COUNT));
 
 /** One collator for the whole document: case- and accent-insensitive, numeric. */
 const collator = new Intl.Collator(undefined, {
@@ -57,15 +66,19 @@ const compareArtworks = (a: Artwork, b: Artwork): number =>
  * (the Catalogue's published, sorted works; a Selection's live works in the
  * curator's order), so this is the one page-building rule both exports share.
  */
-export function buildWorkListPdfPages(works: Artwork[]): CataloguePdfPage[] {
+export function buildWorkListPdfPages(
+  works: Artwork[],
+  options: WorkListPdfPlanOptions = {},
+): CataloguePdfPage[] {
   const pages: CataloguePdfPage[] = [];
+  const capacity = gridCapacityOf(options);
   let gridRun: Artwork[] = [];
 
   const flushGridRun = (): void => {
-    for (let index = 0; index < gridRun.length; index += GRID_BLOCK_COUNT) {
+    for (let index = 0; index < gridRun.length; index += capacity) {
       pages.push({
         kind: "grid",
-        artworks: gridRun.slice(index, index + GRID_BLOCK_COUNT),
+        artworks: gridRun.slice(index, index + capacity),
       });
     }
     gridRun = [];
@@ -96,9 +109,13 @@ export function buildWorkListPdfPages(works: Artwork[]): CataloguePdfPage[] {
  * that same order. A work belongs to exactly one of those groups. Nothing
  * exportable yields one empty page rather than an empty document.
  */
-export function buildCataloguePdfPlan(artworks: Artwork[]): CataloguePdfPage[] {
+export function buildCataloguePdfPlan(
+  artworks: Artwork[],
+  options: WorkListPdfPlanOptions = {},
+): CataloguePdfPage[] {
   return buildWorkListPdfPages(
     artworks.filter(isExportableArtwork).sort(compareArtworks),
+    options,
   );
 }
 
