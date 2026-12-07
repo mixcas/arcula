@@ -10,6 +10,7 @@ import HeroSection from "./HeroSection";
 import { LANDING_PALETTE } from "./palette";
 import QuestionsSection from "./QuestionsSection";
 import RecordSection from "./RecordSection";
+import SelectionsSection from "./SelectionsSection";
 import SiteFooter from "./SiteFooter";
 
 /**
@@ -19,9 +20,9 @@ import SiteFooter from "./SiteFooter";
  * nothing else. Every section is a band with its own surface, container and
  * rhythm, their copy lives in `content.ts`, and the page's own head metadata
  * is declared here so it unmounts with the route. The order is the argument —
- * the promise and an example, what a record holds, the three kinds, how to
- * begin, what the product does, the agent band, the questions, one last ask
- * and the footer.
+ * the promise and an example, what a record holds, the three kinds, the
+ * selections, how to begin, what the product does, the agent band, the
+ * questions, one last ask and the footer.
  *
  * The head metadata is rendered here rather than written to `document.head`
  * in an effect: React 19 hoists `<title>` and `<meta>` from the component tree
@@ -41,6 +42,7 @@ const LandingPage: React.FC = () => (
     <RecordSection />
 
     <CataloguesSection />
+    <SelectionsSection />
     <GettingStartedSection />
 
     <FeaturesSection />

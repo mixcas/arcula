@@ -125,9 +125,9 @@ export const LANDING_HERO_RECORD: LandingHeroRecord = {
     "Dates stay as written; what you paid and what it may be worth stay separate.",
 };
 
-/** One of the three things a catalogue holds at once, kept distinct. */
-export interface LandingRecordGroup {
-  /** The group's sub-heading, e.g. `The work`. */
+/** One titled block of prose under a hairline, used by the record and selections. */
+export interface LandingGroup {
+  /** The group's sub-heading. */
   title: string;
   body: string;
 }
@@ -137,7 +137,7 @@ export interface LandingRecordContent {
   label: string;
   heading: string;
   lede: string;
-  groups: LandingRecordGroup[];
+  groups: LandingGroup[];
 }
 
 /**
@@ -211,6 +211,43 @@ export const LANDING_CATALOGUES: LandingCataloguesContent = {
   closing: "One account can hold all three.",
 };
 
+export interface LandingSelectionsContent {
+  /** The small numbered label above the heading. */
+  label: string;
+  heading: string;
+  lede: string;
+  groups: LandingGroup[];
+}
+
+/**
+ * Selections: a second, independently gated view of the same artworks.
+ *
+ * The section follows the kinds because a selection is not a fourth kind: it
+ * is a curated subset of one catalogue's works with its own address and
+ * audience. The three groups are the argument — its own audience, its own
+ * order and its own PDF — so a visitor learns it is not a second catalogue and
+ * not a narrower window on the catalogue's own page.
+ */
+export const LANDING_SELECTIONS: LandingSelectionsContent = {
+  label: "03 — Selections",
+  heading: "A second view of the same artworks.",
+  lede: "A selection is a curated, ordered subset of one catalogue’s artworks, with an address and an audience of its own. The twelve artworks going to next year’s favorite art fair in Mexico City. One link, in the order you set, to the people you choose.",
+  groups: [
+    {
+      title: "Its own audience",
+      body: "Public, private, or protected by a password, independent of its catalogue. A private Inventory can have a public selection; a public catalogue can have a protected one.",
+    },
+    {
+      title: "Its own order",
+      body: "Drag the artworks into the order the story needs. A selection references the artworks: editing an artwork updates every selection that includes it, and removing one from a selection never deletes it.",
+    },
+    {
+      title: "Its own PDF",
+      body: "Export the selection in the order you set, so the PDF matches the page the link opens.",
+    },
+  ],
+};
+
 /** One move between an empty account and a catalogue with a decision on it. */
 export interface LandingGettingStartedStep {
   name: string;
@@ -231,7 +268,7 @@ export interface LandingGettingStartedContent {
  * what the person decides, not which control they click.
  */
 export const LANDING_GETTING_STARTED: LandingGettingStartedContent = {
-  label: "03 — Getting started",
+  label: "04 — Getting started",
   heading: "From an artwork to a record, in three moves.",
   steps: [
     {
@@ -247,7 +284,7 @@ export const LANDING_GETTING_STARTED: LandingGettingStartedContent = {
     {
       name: "Decide who sees it",
       detail:
-        "Publish a page, generate a catalogue PDF, invite collaborators, or keep it private.",
+        "Publish a page, curate a selection, invite collaborators, or keep it private.",
     },
   ],
 };
@@ -274,7 +311,7 @@ export interface LandingFeature {
 }
 
 export interface LandingFeaturesContent {
-  /** `04 — What it does`: the number keeps the page's sections countable. */
+  /** `05 — What it does`: the number keeps the page's sections countable. */
   label: string;
   heading: string;
   /** The anti-CRM sentence: what the product does not try to be. */
@@ -291,7 +328,7 @@ export interface LandingFeaturesContent {
  * never has to claim a feature the product does not have.
  */
 export const LANDING_FEATURES: LandingFeaturesContent = {
-  label: "04 — What it does",
+  label: "05 — What it does",
   heading: "Built around the record, not around a sales pipeline.",
   lede: "Árcula does the work of a catalogue. It is not a CRM, a website builder or an accounting system.",
   items: [
@@ -300,12 +337,12 @@ export const LANDING_FEATURES: LandingFeaturesContent = {
       body: "A full-bleed page, one work at a time, with its own address. No site to build, no theme to maintain.",
     },
     {
-      name: "A catalogue PDF",
-      body: "A document generated in the browser from the works you’ve published. Nothing is stored twice.",
+      name: "Send a link, download a PDF",
+      body: "Every catalogue and every selection has a link you can send. Download either as a PDF when a link won’t do — for a fair, a studio visit, or a collector who wants paper.",
     },
     {
       name: "Access on your terms",
-      body: "Public, Private, or Protected by a password. Visitors see published works; drafts, deleted works and documents never appear.",
+      body: "Public, private, or protected by a password. Every selection sets its own audience. You decide who sees what.",
     },
     {
       name: "Collaboration",
@@ -316,8 +353,8 @@ export const LANDING_FEATURES: LandingFeaturesContent = {
       body: "Search the fields a catalogue records, filter by values, and keep the query in the address so it can be linked.",
     },
     {
-      name: "CSV import",
-      body: "Map a CSV’s columns to the fields your catalogue records, review the rows, then import a body of work.",
+      name: "CSV and PDF import",
+      body: "Bring in a spreadsheet, or drop in a PDF — an exhibition catalogue, a studio portfolio, a dossier. Review the artworks and photos it finds, then import a body of work at once. Liberate yourself from your least favorite all-in-one.",
     },
   ],
 };
@@ -366,22 +403,22 @@ export interface LandingQuestion {
 }
 
 export interface LandingQuestionsContent {
-  /** `05 — Questions`: the agent band is unnumbered, so the count has no gap. */
+  /** `06 — Questions`: the agent band is unnumbered, so the count has no gap. */
   label: string;
   heading: string;
   items: LandingQuestion[];
 }
 
 /**
- * The six questions a visitor actually asks before trying the product.
+ * The seven questions a visitor actually asks before trying the product.
  *
- * The set is closed on purpose — audience, price, import, export, visibility
- * and deletion — and every answer is the product's current truth. The export
- * answer admits what is not built, because the page's argument is honesty and
- * the rest of it is only worth reading if this answer is.
+ * The set is closed on purpose — audience, price, selection, import, export,
+ * visibility and deletion — and every answer is the product's current truth.
+ * The export answer admits what is not built, because the page's argument is
+ * honesty and the rest of it is only worth reading if this answer is.
  */
 export const LANDING_QUESTIONS: LandingQuestionsContent = {
-  label: "05 — Questions",
+  label: "06 — Questions",
   heading: "A few honest answers.",
   items: [
     {
@@ -394,24 +431,29 @@ export const LANDING_QUESTIONS: LandingQuestionsContent = {
       answer: "Yes — Árcula is 100% free… for now.",
     },
     {
-      question: "Can I import my spreadsheet?",
+      question: "What is a selection?",
       answer:
-        "Yes. Import a CSV, map its columns to the fields your catalogue records, review the rows, and bring in a body of work at once.",
+        "A curated, ordered subset of one catalogue’s artworks, with its own address and audience. It can be public, private, or protected by a password independently of its catalogue, and it references the artworks rather than copying them: editing an artwork updates every selection that includes it.",
+    },
+    {
+      question: "Can I import artworks I already have?",
+      answer:
+        "Yes. Import a CSV and map its columns, or drop in a PDF. You review each artwork and photo before anything is confirmed, so a large body of work arrives in one go.",
     },
     {
       question: "Can I export my data?",
       answer:
-        "You can generate a catalogue PDF today. A portable CSV/JSON export is on the roadmap; it is not built yet.",
+        "You can generate a catalogue PDF, or a selection PDF in the order you set. A portable CSV/JSON export is on the roadmap; it is not built yet.",
     },
     {
       question: "Who can see my catalogue?",
       answer:
-        "A catalogue can be Public, Private, or Protected by a password. Visitors see published works only; drafts, deleted works and documents stay private.",
+        "A catalogue can be public, private, or protected by a password. On its own page, visitors see published artworks only; drafts, deleted artworks, and documents stay private.",
     },
     {
-      question: "What happens when I delete a work?",
+      question: "What happens when I delete an artwork?",
       answer:
-        "A slip costs nothing — a deleted work comes back whenever you want it, with its photographs and documents.",
+        "A slip costs nothing — a deleted artwork comes back whenever you want it, with its photographs and documents.",
     },
   ],
 };

@@ -148,8 +148,10 @@ the anonymous catalogue list excludes a Protected catalogue as it excludes a
 Private one, so it is reachable only by its direct link. A refused catalogue
 read answers `403 password-required` and folds to the Lock screen; unlock
 attempts are throttled per address and catalogue in a fixed ten-minute
-window, and changing the password revokes every outstanding grant. The
-decision, and the alternatives it rejected, are in
+window, and changing the password revokes every outstanding grant. A
+**Protected Selection** runs the same unlock sequence under its own cookie,
+grant table and throttle key, so the two gates share the code path but never
+admit each other. The decision, and the alternatives it rejected, are in
 [ADR-0005](docs/adr/0005-a-password-is-a-second-condition-on-a-public-collection.md).
 
 ## Use from an agent
@@ -502,7 +504,7 @@ apps/
       main.ts / lambda.ts    # the two entry points
       spa.ts                 # serves the built SPA in production
       access.ts authorize.ts artworkRead.ts auth.ts invitations.ts
-      cataloguePassword.ts catalogueGrants.ts unlockThrottle.ts
+      cataloguePassword.ts grants.ts unlock.ts unlockThrottle.ts
       session.ts clientAddress.ts
       routes/                # me, access, invitations, media, catalogues,
                              # artworkMedia, artworks, pdf

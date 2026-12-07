@@ -5,14 +5,14 @@ import { LANDING_PALETTE, LANDING_RULE } from "./palette";
 import LandingSection, { LandingSectionHeading } from "./Section";
 
 /**
- * The page's questions: six settled answers, read as a definition list rather
- * than as a stack of toggles.
+ * The page's questions: seven settled answers, read as a definition list
+ * rather than as a stack of toggles.
  *
  * A question is a term and its answer is the description, so the list says
- * what each pair is without a heading: the six questions are not `h2`s and not
- * `h3`s, and the page keeps one `h2` for this section. Nothing is hidden
+ * what each pair is without a heading: the seven questions are not `h2`s and
+ * not `h3`s, and the page keeps one `h2` for this section. Nothing is hidden
  * behind a disclosure — the answers are the section's value, and a reader
- * scanning the page should meet them, not six closed rows.
+ * scanning the page should meet them, not seven closed rows.
  *
  * Each pair is separated by the same hairline the record and the features
  * use, and the answer is capped at a readable measure. The set is closed in

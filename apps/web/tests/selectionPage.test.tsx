@@ -417,14 +417,46 @@ describe("SelectionPage", () => {
     // The count first, then the catalogue's state — the two facts the risk is.
     expect(
       within(modal).getByText(
-        /2 drafts in this selection will be readable at its address\./,
+        /2 drafts in this selection will be readable in this Selection\./,
       ),
     ).toBeInTheDocument();
     expect(
       within(modal).getByText(/“Flores Solares” is private\./),
     ).toBeInTheDocument();
+    expect(within(modal).getAllByRole("listitem")).toHaveLength(2);
     // The selection is private until the member confirms.
     expect(updateSelection).not.toHaveBeenCalled();
+  });
+
+  it("names one draft in the singular", async () => {
+    getWorks.mockResolvedValue([work("alpha", "Alpha", "draft")]);
+    updateSelection.mockResolvedValue(selection({ isPublic: true }));
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("radio", { name: "Public" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const modal = await screen.findByRole("dialog");
+    expect(
+      within(modal).getByText(
+        "1 draft in this selection will be readable in this Selection.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks before publishing a selection with no drafts, without a count", async () => {
+    updateSelection.mockResolvedValue(selection({ isPublic: true }));
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("radio", { name: "Public" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const modal = await screen.findByRole("dialog");
+    expect(
+      within(modal).getByText(/“Flores Solares” is private\./),
+    ).toBeInTheDocument();
+    expect(within(modal).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(modal).queryByText(/no drafts/i)).not.toBeInTheDocument();
   });
 
   it("leaves the selection private when the warning is cancelled", async () => {
@@ -555,7 +587,14 @@ describe("SelectionPage", () => {
         "bravo",
       ]),
     );
-    expect(await screen.findByText(/It has no drafts\./)).toBeInTheDocument();
+    // The count goes with the last Draft; only the standing fact is left.
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          /^This selection is public while “Flores Solares” is private\.$/,
+        ),
+      ).toBeInTheDocument(),
+    );
   });
 
   it("counts the drafts on a private selection, before anything is published", async () => {

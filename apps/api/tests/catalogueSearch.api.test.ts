@@ -21,7 +21,7 @@ import type {
   ArtworkPage,
   ArtworkRead,
 } from "@arcula/shared";
-import { grantCookieName } from "../src/catalogueGrants";
+import { grantCookieName } from "../src/grants";
 import { closeDb, db } from "../src/db";
 import { err, freshUser, json, listedArtworks, req, uuid } from "./helpers/api";
 
