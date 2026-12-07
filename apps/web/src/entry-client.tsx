@@ -1,11 +1,4 @@
-import "@mantine/core/styles.css";
-import "@mantine/dates/styles.css";
-import "@mantine/dropzone/styles.css";
-import "@mantine/carousel/styles.css";
-// No @mantine/modals/styles.css: the package ships none — Modal/Overlay styles
-// come from @mantine/core above.
-import "@mantine/notifications/styles.css";
-import "mantine-datatable/styles.css";
+import "./app.css";
 
 import { hydrateApp } from "./hydrateApp";
 

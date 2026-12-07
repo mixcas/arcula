@@ -5,6 +5,7 @@ import path from "path";
 import {
   createHttpTransport,
   createSsrMiddleware,
+  devClientAssets,
   resolveDevSession,
 } from "./src/server/devHost";
 import type { RenderPageInput, RenderResult } from "./src/entry-server";
@@ -39,16 +40,13 @@ const ssrDev = (origin: string, apiTarget: string): Plugin => ({
               cookies,
               session: session.user,
               origin,
-              assets: {
-                scripts: ["/src/entry-client.tsx"],
-                styles: [],
-              },
+              assets: devClientAssets,
               transport: createHttpTransport(apiTarget, cookies),
             })) as RenderResult;
-            const html =
-              result.html === null
-                ? null
-                : await server.transformIndexHtml(url, result.html, url);
+            // The dev client and React Refresh preamble are rendered by
+            // `Html` itself: injecting them with `transformIndexHtml` adds
+            // head nodes the client render does not have, which breaks
+            // full-document hydration.
             const headers = { ...result.headers };
             if (session.setCookie.length > 0) {
               const existing = headers["Set-Cookie"];
@@ -61,7 +59,7 @@ const ssrDev = (origin: string, apiTarget: string): Plugin => ({
                 ...session.setCookie,
               ];
             }
-            return { ...result, html, headers };
+            return { ...result, headers };
           },
         }),
       );

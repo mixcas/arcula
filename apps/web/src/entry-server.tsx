@@ -62,6 +62,22 @@ const headerName = (name: string): string =>
     return `${prefix}${letter.toUpperCase()}`;
   });
 
+/**
+ * Remove the image preloads React 19 adds while rendering on the server.
+ *
+ * The server promotes up to ten `<img>` elements into `<link rel="preload"
+ * as="image">` in `<head>`; the client renderer does not render those links.
+ * Because the whole document is the hydration root, the extra head nodes would
+ * make the client disagree with the server and regenerate the page. The
+ * document's own links (icons, fonts, styles) are unaffected, and an image
+ * still loads normally from its `<img>`.
+ */
+const stripAutomaticImagePreloads = (html: string): string =>
+  html.replace(
+    /<link\b(?=[^>]*\brel="preload")(?=[^>]*\bas="image")[^>]*>/g,
+    "",
+  );
+
 /** Copy a redirect's response headers onto the render result. */
 const headersOf = (response: Response): Record<string, string | string[]> => {
   const headers: Record<string, string | string[]> = {};
@@ -112,14 +128,16 @@ const renderDocument = async (
 
   const html =
     "<!doctype html>\n" +
-    renderToString(
-      <AppTree bootstrap={bootstrap}>
-        <StaticRouterProvider
-          router={router}
-          context={context}
-          hydrate={false}
-        />
-      </AppTree>,
+    stripAutomaticImagePreloads(
+      renderToString(
+        <AppTree bootstrap={bootstrap}>
+          <StaticRouterProvider
+            router={router}
+            context={context}
+            hydrate={false}
+          />
+        </AppTree>,
+      ),
     );
 
   return {

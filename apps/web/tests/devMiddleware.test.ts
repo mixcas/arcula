@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createSsrMiddleware,
+  devClientAssets,
   isDocumentRequest,
   type DocumentRequest,
 } from "@/server/devHost";
@@ -109,6 +110,14 @@ describe("the dev document-request rule", () => {
     expect(isDocumentRequest("POST", "/")).toBe(false);
     expect(isDocumentRequest("PUT", "/catalogue/x")).toBe(false);
     expect(isDocumentRequest("HEAD", "/catalogue/x")).toBe(true);
+  });
+
+  it("links the app stylesheet in the dev document", () => {
+    // Without this link the server-rendered first paint is unstyled until the
+    // client entry runs; `?direct` is what makes Vite answer with CSS.
+    expect(devClientAssets.styles).toEqual(["/src/app.css?direct"]);
+    expect(devClientAssets.scripts).toEqual(["/src/entry-client.tsx"]);
+    expect(devClientAssets.devScripts).toBe(true);
   });
 });
 

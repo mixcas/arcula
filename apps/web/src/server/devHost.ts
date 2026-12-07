@@ -3,9 +3,25 @@ import type { Connect } from "vite";
 import {
   coreSessionUser,
   type ApiTransport,
+  type ClientAssets,
   type CoreSessionUser,
 } from "../appBootstrap";
 import type { RenderResult } from "../entry-server";
+
+/**
+ * What the dev host renders into the page.
+ *
+ * The server-rendered first paint needs the app stylesheet as a `<link>`: the
+ * client entry imports it for the production build and its manifest, but in
+ * dev that CSS would otherwise arrive only after the script runs and the page
+ * would flash unstyled. `?direct` makes Vite answer with the CSS itself rather
+ * than the JS module that injects it.
+ */
+export const devClientAssets: ClientAssets = {
+  scripts: ["/src/entry-client.tsx"],
+  styles: ["/src/app.css?direct"],
+  devScripts: true,
+};
 
 /**
  * The document-request rule.

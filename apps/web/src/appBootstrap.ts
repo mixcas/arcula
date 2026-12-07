@@ -23,6 +23,13 @@ export interface CoreSessionUser {
 export interface ClientAssets {
   scripts: string[];
   styles: string[];
+  /**
+   * Whether the page should carry Vite's development client and the React
+   * Refresh preamble. The dev host sets it; the production manifest does not.
+   * It is a host fact, not a build-mode guess, so a local production build
+   * never ships the dev scripts.
+   */
+  devScripts?: boolean;
 }
 
 /**

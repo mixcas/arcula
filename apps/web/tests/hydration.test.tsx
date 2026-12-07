@@ -124,6 +124,11 @@ describe("hydrating the server document", () => {
       transport: () => Promise.reject(new Error("no loader reads yet")),
     });
     expect(rendered.html).not.toBeNull();
+    // React's server renderer promotes images into `<link rel="preload">`
+    // nodes in `<head>`, but its client renderer never renders them. Because
+    // the whole document is the hydration root, those nodes would make the
+    // page regenerate on the client; the render seam strips them.
+    expect(rendered.html).not.toMatch(/rel="preload"[^>]*as="image"/);
 
     installDocument(rendered.html!);
     // The inline script is the page's own copy of the inputs; a parsed

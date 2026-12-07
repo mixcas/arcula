@@ -76,6 +76,10 @@ describe("the server renderer's document", () => {
     expect(result.html).toContain("<noscript>");
     expect(result.html).toContain(ASSETS.scripts[0]);
     expect(result.html).toContain(ASSETS.styles[0]);
+    // A deploy carries neither the dev client nor React's server-only image
+    // preloads, which the client renderer never emits.
+    expect(result.html).not.toContain("/@vite/client");
+    expect(result.html).not.toMatch(/rel="preload"[^>]*as="image"/);
   });
 
   it("renders the landing page's content and its five head tags", async () => {

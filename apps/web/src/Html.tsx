@@ -60,6 +60,27 @@ const Html: React.FC<{ bootstrap: AppBootstrap; children: ReactNode }> = ({
             the system preference; the provider's default must stay in step. */}
         <ColorSchemeScript />
 
+        {/* In development the Vite client and React Refresh preamble are part
+            of the tree, not injected by `transformIndexHtml`: an injected head
+            node would be absent from the client render, and the full-document
+            hydration root would treat it as a mismatch. Both sides render
+            this block, so the server HTML and the first client render agree.
+            The host's `devScripts` flag is false for a deploy. */}
+        {bootstrap.assets.devScripts ? (
+          <>
+            <script
+              type="module"
+              dangerouslySetInnerHTML={{
+                __html: `import { injectIntoGlobalHook } from "/@react-refresh";
+injectIntoGlobalHook(window);
+window.$RefreshReg$ = () => {};
+window.$RefreshSig$ = () => (type) => type;`,
+              }}
+            />
+            <script type="module" src="/@vite/client" />
+          </>
+        ) : null}
+
         {bootstrap.assets.styles.map((href) => (
           <link key={href} rel="stylesheet" href={href} />
         ))}
