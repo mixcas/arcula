@@ -9,7 +9,6 @@ import "mantine-datatable/styles.css";
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter as Router } from "react-router-dom";
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { Notifications } from "@mantine/notifications";
@@ -33,9 +32,7 @@ root.render(
           where the delete-success toast lands. */}
       <ModalsProvider>
         <Notifications />
-        <Router>
-          <App />
-        </Router>
+        <App />
       </ModalsProvider>
     </MantineProvider>
   </React.StrictMode>,

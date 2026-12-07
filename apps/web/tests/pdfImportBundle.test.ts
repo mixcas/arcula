@@ -20,6 +20,9 @@ import { describe, expect, it } from "vitest";
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SRC = path.join(WEB_ROOT, "src");
 const APP = path.join(SRC, "App.tsx");
+// The route table's lazily-imported components live beside it; the route
+// table imports them, so App.tsx's eager graph still reaches this module.
+const ROUTE_PAGES = path.join(SRC, "routePages.tsx");
 const PDF_PAGE = path.join(
   SRC,
   "components/manage/import/pdf/PdfImportPage.tsx",
@@ -89,13 +92,13 @@ const eagerGraph = (): Map<string, string> => {
 
 describe("the PDF importer's bundle shape", () => {
   it("lazy-loads the import page and never statically imports it", () => {
-    const app = readFileSync(APP, "utf8");
+    const pages = readFileSync(ROUTE_PAGES, "utf8");
 
-    expect(app).toMatch(
+    expect(pages).toMatch(
       /React\.lazy\(\s*\(\)\s*=>\s*import\(\s*["']\.\/components\/manage\/import\/pdf\/PdfImportPage["']\s*\)\s*,?\s*\)/,
     );
-    expect(app).not.toMatch(/from\s+["'][^"']*PdfImportPage["']/);
-    expect(app).not.toMatch(/\bimport\s+["'][^"']*PdfImportPage["']/);
+    expect(pages).not.toMatch(/from\s+["'][^"']*PdfImportPage["']/);
+    expect(pages).not.toMatch(/\bimport\s+["'][^"']*PdfImportPage["']/);
   });
 
   it("has no eager edge from App.tsx to pdfjs-dist", () => {
