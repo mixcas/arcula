@@ -23,7 +23,7 @@ export interface UsePdfBuilderOptions {
   /** The stamp of that stored value, when the read carries one. */
   savedUpdatedAt?: Timestamp;
   /** The write. The builder owns the draft, the page owns the transport. */
-  onSave: (settings: PdfSettings) => Promise<PdfSettingsSaveResult>;
+  onSave: (settings: PdfSettings | null) => Promise<PdfSettingsSaveResult>;
 }
 
 /**
@@ -89,7 +89,13 @@ export function usePdfBuilder({
     setSaving(true);
     setError(null);
     try {
-      const result = await onSave(draft);
+      // Reset is a null write: the column goes back to "never configured",
+      // which is what keeps a later default change reaching an untouched PDF.
+      // Any other draft is written whole.
+      const payload = samePdfSettings(draft, defaultPdfSettings(kind))
+        ? null
+        : draft;
+      const result = await onSave(payload);
       // The server's answer is the new baseline. Applying it to the draft too
       // keeps the two identical after a write that filled or normalised a key.
       const next = resolvePdfSettings(kind, result.pdfSettings);

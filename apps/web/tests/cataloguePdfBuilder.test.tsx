@@ -253,6 +253,26 @@ describe("the builder's draft", () => {
     expect(putPdfSettings).not.toHaveBeenCalled();
   });
 
+  it("writes null when the draft is saved back at the defaults", async () => {
+    getCatalogue.mockResolvedValue({
+      ...catalogue,
+      pdfSettings: { ...defaultPdfSettings("catalogue"), cover: false },
+    });
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(coverSwitch()).toBeChecked();
+    expect(saveButton()).toBeEnabled();
+
+    await user.click(saveButton());
+
+    await waitFor(() =>
+      expect(putPdfSettings).toHaveBeenCalledWith(CATALOGUE_ID, null),
+    );
+  });
+
   it("keeps the draft and explains a failed Save", async () => {
     putPdfSettings.mockRejectedValue(new Error("offline"));
     const user = userEvent.setup();

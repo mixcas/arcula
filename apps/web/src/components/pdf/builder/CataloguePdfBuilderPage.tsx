@@ -100,7 +100,7 @@ const CataloguePdfBuilderPage: React.FC = () => {
   );
 
   const onSave = useCallback(
-    (settings: PdfSettings) => {
+    (settings: PdfSettings | null) => {
       if (!catalogue) {
         throw new Error("the catalogue is not loaded");
       }

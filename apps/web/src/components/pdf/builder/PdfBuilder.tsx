@@ -46,7 +46,7 @@ export interface PdfBuilderProps {
   sourceEnabled: ArtworkFieldStates;
   savedSettings: PdfSettings | null;
   savedUpdatedAt?: Timestamp;
-  onSave: (settings: PdfSettings) => Promise<PdfSettingsSaveResult>;
+  onSave: (settings: PdfSettings | null) => Promise<PdfSettingsSaveResult>;
   /** Copy this builder owns; the Catalogue and the Selection pass their own. */
   labels?: Partial<PdfBuilderLabels>;
 }
