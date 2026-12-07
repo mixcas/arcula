@@ -80,9 +80,10 @@ import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
 import { param, parseBody, safeTx } from "../http";
 import { parseMediaKey, stagedCataloguePrefix } from "../media/keys";
+import { writePdfSettings } from "../pdfSettingsWrite";
 import { deleteObject, listObjects } from "../storage";
 import { requireSession, resolveSession } from "../session";
-import { serializeCatalogue, wireTimestamp } from "../serialize";
+import { serializeCatalogue } from "../serialize";
 import { catalogueUnlockScope, unlockProtected } from "../unlock";
 
 export const catalogueRoutes = new Hono();
@@ -219,12 +220,7 @@ catalogueRoutes.put(
       c,
       cataloguePdfSettingsWriteSchema,
     );
-    const now = new Date();
-    await db
-      .update(cataloguesTable)
-      .set({ pdfSettings: settings, updatedAt: now })
-      .where(eq(cataloguesTable.id, catalogue.id));
-    return c.json({ pdfSettings: settings, updatedAt: wireTimestamp(now) });
+    return c.json(await writePdfSettings("catalogue", catalogue.id, settings));
   },
 );
 
