@@ -35,6 +35,7 @@ import {
   CataloguePdfBuilderRoute,
   CataloguePdfRoute,
   PdfImportRoute,
+  SelectionPdfBuilderRoute,
   SelectionPdfRoute,
 } from "./routePages";
 
@@ -189,6 +190,17 @@ export const routes: RouteObject[] = [
             <ManageLayout containerProps={{ size: "xl" }}>
               <SelectionPage />
             </ManageLayout>
+          </ProtectedRoute>
+        ),
+      },
+      // The Selection's PDF builder: nested under its Catalogue, the same lazy
+      // boundary as the Catalogue builder, and protected because it is a
+      // member's configuration surface.
+      {
+        path: "/manage/catalogue/:catalogueId/selection/:selectionId/pdf",
+        element: (
+          <ProtectedRoute>
+            <SelectionPdfBuilderRoute />
           </ProtectedRoute>
         ),
       },

@@ -1,0 +1,315 @@
+// @vitest-environment jsdom
+import React from "react";
+import "@testing-library/jest-dom/vitest";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MantineProvider } from "@mantine/core";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import SelectionPdfBuilderPage from "@/components/pdf/builder/SelectionPdfBuilderPage";
+import {
+  defaultPdfSettings,
+  resolvePdfSettings,
+  type Artwork,
+  type Catalogue,
+  type Selection,
+} from "@arcula/shared";
+
+/**
+ * The Selection builder at seam 3: the Catalogue adapter's twin. What is
+ * asserted is the Selection-specific wiring — both reads and the works read,
+ * both slug segments, the Selection's own visibility and saved settings, the
+ * Selection's sort vocabulary and its own write — never React-PDF's output.
+ */
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { getCatalogue, getSelection, getWorks, putPdfSettings } = vi.hoisted(
+  () => ({
+    getCatalogue: vi.fn(),
+    getSelection: vi.fn(),
+    getWorks: vi.fn(),
+    putPdfSettings: vi.fn(),
+  }),
+);
+
+vi.mock("@/services/catalogueService", () => ({
+  catalogueService: {
+    getCatalogue: (...args: unknown[]) =>
+      (getCatalogue as unknown as (...a: unknown[]) => unknown)(...args),
+  },
+}));
+
+vi.mock("@/services/selectionService", () => ({
+  selectionService: {
+    get: (...args: unknown[]) =>
+      (getSelection as unknown as (...a: unknown[]) => unknown)(...args),
+    getWorks: (...args: unknown[]) =>
+      (getWorks as unknown as (...a: unknown[]) => unknown)(...args),
+    putPdfSettings: (...args: unknown[]) =>
+      (putPdfSettings as unknown as (...a: unknown[]) => unknown)(...args),
+  },
+}));
+
+// The renderer is a separate chunk and nothing here is about its output.
+vi.mock("@react-pdf/renderer", () => {
+  const stub = () => null;
+  return {
+    PDFViewer: stub,
+    Document: stub,
+    Image: stub,
+    Page: stub,
+    Text: stub,
+    View: stub,
+    StyleSheet: { create: (styles: unknown) => styles },
+    Font: {
+      register: vi.fn(),
+      registerHyphenationCallback: vi.fn(),
+    },
+  };
+});
+
+const CATALOGUE_ID = "CCCCCCCCCCCCCCCCCCCC";
+const CATALOGUE_NAME = "Flores Solares";
+const CATALOGUE_PARAM = "flores-solares-CCCCCCCCCCCCCCCCCCCC";
+const SELECTION_ID = "SSSSSSSSSSSSSSSSSSSS";
+const SELECTION_NAME = "Winter shortlist";
+const SELECTION_PARAM = "winter-shortlist-SSSSSSSSSSSSSSSSSSSS";
+const CANONICAL_PATH = `/manage/catalogue/${CATALOGUE_PARAM}/selection/${SELECTION_PARAM}/pdf`;
+
+const catalogue: Catalogue = {
+  id: CATALOGUE_ID,
+  name: CATALOGUE_NAME,
+  kind: "collection",
+  userId: "u1",
+  isPublic: true,
+  artworkFields: { medium: true, serie: true, currentValue: true },
+  createdAt: { seconds: 1, nanoseconds: 0 },
+  updatedAt: { seconds: 1, nanoseconds: 0 },
+};
+
+const selection = (overrides: Partial<Selection> = {}): Selection => ({
+  id: SELECTION_ID,
+  catalogueId: CATALOGUE_ID,
+  name: SELECTION_NAME,
+  description: "Six works for the winter salon.",
+  isPublic: true,
+  createdAt: { seconds: 1, nanoseconds: 0 },
+  updatedAt: { seconds: 1, nanoseconds: 0 },
+  ...overrides,
+});
+
+const work = (
+  id: string,
+  status: "draft" | "published" = "published",
+): Artwork => ({
+  id,
+  userId: "u1",
+  catalogueId: CATALOGUE_ID,
+  title: id,
+  artistName: "Ana",
+  status,
+  photos: [],
+  documents: [],
+});
+
+const installMatchMedia = (mobile: boolean) => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: mobile && query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+};
+
+const LocationProbe: React.FC = () => {
+  const location = useLocation();
+  return (
+    <div data-testid="location">
+      {location.pathname}
+      {location.search}
+    </div>
+  );
+};
+
+const NavigateProbe: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => void navigate("/elsewhere")}>
+      Go elsewhere
+    </button>
+  );
+};
+
+const Harness: React.FC = () => (
+  <>
+    <LocationProbe />
+    <NavigateProbe />
+    <SelectionPdfBuilderPage />
+  </>
+);
+
+const renderBuilder = (entry = CANONICAL_PATH) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/manage/catalogue/:catalogueId/selection/:selectionId/pdf",
+        element: <Harness />,
+      },
+      { path: "/elsewhere", element: <div>Elsewhere</div> },
+    ],
+    { initialEntries: [entry] },
+  );
+  render(
+    <MantineProvider env="test">
+      <RouterProvider router={router} />
+    </MantineProvider>,
+  );
+  return router;
+};
+
+const saveButton = () => screen.getByRole("button", { name: "Save" });
+const coverSwitch = () => screen.getByRole("switch", { name: /cover page/i });
+const preview = () => screen.getByTestId("pdf-preview");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  installMatchMedia(false);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  getCatalogue.mockResolvedValue(catalogue);
+  getSelection.mockResolvedValue(selection());
+  getWorks.mockResolvedValue([work("draft", "draft"), work("published")]);
+  putPdfSettings.mockImplementation(
+    (_catalogueId: string, _selectionId: string, settings: unknown) =>
+      Promise.resolve({
+        pdfSettings: settings,
+        updatedAt: { seconds: 1_700_000_000, nanoseconds: 0 },
+      }),
+  );
+});
+
+afterEach(cleanup);
+
+describe("the Selection builder's reads and address", () => {
+  it("settles both slug segments and keeps the search", async () => {
+    const router = renderBuilder(
+      `/manage/catalogue/${CATALOGUE_ID}/selection/${SELECTION_ID}/pdf?q=picasso`,
+    );
+
+    await screen.findByRole("button", { name: "Save" });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(CANONICAL_PATH),
+    );
+    expect(router.state.location.search).toBe("?q=picasso");
+  });
+
+  it("reads the Catalogue, then the Selection and its works", async () => {
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+
+    expect(getCatalogue).toHaveBeenCalledWith(CATALOGUE_ID);
+    expect(getSelection).toHaveBeenCalledWith(CATALOGUE_ID, SELECTION_ID);
+    expect(getWorks).toHaveBeenCalledWith(SELECTION_ID);
+    // The source Catalogue's fields bound the panel, not the Catalogue PDF's.
+    expect(screen.getByRole("checkbox", { name: "Serie" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Current price" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the curator's order by default and saves the Selection's own settings", async () => {
+    getSelection.mockResolvedValue(
+      selection({
+        pdfSettings: {
+          ...defaultPdfSettings("selection"),
+          cover: false,
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    const sortGroup = screen.getByRole("radiogroup", { name: "Sort order" });
+    expect(within(sortGroup).getAllByRole("radio")).toHaveLength(5);
+    expect(
+      screen.getByRole("radio", { name: "Curator's order" }),
+    ).toBeChecked();
+    expect(coverSwitch()).not.toBeChecked();
+    expect(saveButton()).toBeDisabled();
+    expect(preview()).toHaveAttribute("data-sort", "position");
+
+    await user.click(screen.getByRole("radio", { name: /newest first/i }));
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute("data-sort", "date-desc"),
+    );
+
+    await user.click(saveButton());
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    expect(putPdfSettings).toHaveBeenCalledWith(CATALOGUE_ID, SELECTION_ID, {
+      ...resolvePdfSettings("selection", null),
+      cover: false,
+      sort: "date-desc",
+    });
+  });
+
+  it("warns about prices because the Selection is public", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(screen.getByRole("checkbox", { name: "Current price" }));
+
+    expect(await screen.findByTestId("pdf-price-warning")).toBeInTheDocument();
+  });
+
+  it("says when the Selection has no works to print", async () => {
+    getWorks.mockResolvedValue([]);
+    renderBuilder();
+
+    expect(
+      await screen.findByText(/this selection has no works to print yet/i),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the Selection builder's guard", () => {
+  it("blocks in-app navigation while the draft is dirty", async () => {
+    const user = userEvent.setup();
+    const router = renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    await user.click(coverSwitch());
+    await user.click(screen.getByRole("button", { name: "Go elsewhere" }));
+
+    expect(
+      await screen.findByText("Leave without saving?"),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(CANONICAL_PATH);
+  });
+});
