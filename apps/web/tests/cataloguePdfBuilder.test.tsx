@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import {
@@ -247,7 +253,8 @@ describe("the builder's draft", () => {
     renderBuilder();
 
     await screen.findByRole("button", { name: "Save" });
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    const sortGroup = screen.getByRole("radiogroup", { name: "Sort order" });
+    expect(within(sortGroup).getAllByRole("radio")).toHaveLength(4);
     expect(screen.getByRole("radio", { name: /oldest first/i })).toBeChecked();
     expect(preview()).toHaveAttribute("data-sort", "date-asc");
 
@@ -268,6 +275,41 @@ describe("the builder's draft", () => {
     expect(payload).toEqual({
       ...defaultPdfSettings("catalogue"),
       sort: "date-desc",
+    });
+  });
+
+  it("offers Letter or A4 and contain or cover, previewing the draft without writing", async () => {
+    const user = userEvent.setup();
+    renderBuilder();
+
+    await screen.findByRole("button", { name: "Save" });
+    expect(screen.getByRole("radio", { name: /^letter/i })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^contain/i })).toBeChecked();
+    expect(preview()).toHaveAttribute("data-page-size", "letter");
+    expect(preview()).toHaveAttribute("data-crop", "contain");
+
+    await user.click(screen.getByRole("radio", { name: /^a4/i }));
+    await user.click(screen.getByRole("radio", { name: /^cover/i }));
+
+    // The draft is what previews; nothing reached the service.
+    expect(saveButton()).toBeEnabled();
+    expect(putPdfSettings).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute("data-page-size", "a4"),
+    );
+    await waitFor(() =>
+      expect(preview()).toHaveAttribute("data-crop", "cover"),
+    );
+
+    await user.click(saveButton());
+
+    await waitFor(() => expect(putPdfSettings).toHaveBeenCalledTimes(1));
+    const [id, payload] = putPdfSettings.mock.calls[0] as [string, unknown];
+    expect(id).toBe(CATALOGUE_ID);
+    expect(payload).toEqual({
+      ...defaultPdfSettings("catalogue"),
+      pageSize: "a4",
+      crop: "cover",
     });
   });
 

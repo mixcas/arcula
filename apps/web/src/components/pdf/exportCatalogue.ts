@@ -27,6 +27,7 @@ import {
   resolveArtworkFields,
   type Artwork,
   type Catalogue,
+  type PdfCrop,
   type PdfPageSize,
 } from "@arcula/shared";
 
@@ -65,6 +66,8 @@ type WorkListPdfDocument = Pick<
 > & {
   /** The portrait page size the saved settings named. */
   pageSize: PdfPageSize;
+  /** How the saved settings fit a photo to its box. */
+  crop: PdfCrop;
   /**
    * Asked after a refused photo. Resolves `continue` when the object is truly
    * missing and a viewer state when the reader's access has changed.
@@ -84,7 +87,8 @@ export async function exportWorkList(
   document: WorkListPdfDocument,
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
-  const { title, cover, pageSize, pages, texts, recheckAccess } = document;
+  const { title, cover, pageSize, crop, pages, texts, recheckAccess } =
+    document;
 
   const photoSources = await preparePhotos(scheduledPhotos(pages), {
     signal: options.signal,
@@ -107,6 +111,7 @@ export async function exportWorkList(
     title,
     cover,
     pageSize,
+    crop,
     pages,
     fallbackFamilies,
     photoSources,
@@ -145,6 +150,7 @@ export async function exportCatalogue(
       title: resolved.title,
       cover: resolved.cover,
       pageSize: resolved.settings.pageSize,
+      crop: resolved.settings.crop,
       pages: resolved.pages,
       texts: resolved.texts,
       recheckAccess: () => recheckCatalogueAccess(catalogue.id),

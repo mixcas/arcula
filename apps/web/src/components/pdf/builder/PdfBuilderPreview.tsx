@@ -57,6 +57,8 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
     <div
       data-testid="pdf-preview"
       data-cover={document.cover ? "on" : "off"}
+      data-page-size={document.settings.pageSize}
+      data-crop={document.settings.crop}
       data-sort={document.settings.sort}
       style={{ height: "70vh", minHeight: 360 }}
     >
@@ -68,6 +70,7 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
           title={document.title}
           cover={document.cover}
           pageSize={document.settings.pageSize}
+          crop={document.settings.crop}
           pages={document.pages}
           fallbackFamilies={fallbackFamilies}
           photoSources={photoSources}

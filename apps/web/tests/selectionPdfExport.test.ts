@@ -78,11 +78,13 @@ const catalogue: Catalogue = {
 const firstDocument = (): ReactElement<{
   title: string;
   pageSize: string;
+  crop: string;
   pages: PdfPageLayout[];
 }> =>
   pdfMock.mock.calls[0][0] as ReactElement<{
     title: string;
     pageSize: string;
+    crop: string;
     pages: PdfPageLayout[];
   }>;
 
@@ -216,6 +218,28 @@ describe("the shared export run", () => {
     const lines = drawnLines(firstDocument());
     expect(lines).toContain("Rojo");
     expect(lines).not.toContain("Oil");
+  });
+
+  it("prints the saved page size and crop through the shared document", async () => {
+    pdfMock.mockImplementation(() => ({
+      toBlob: () => Promise.resolve(new Blob(["pdf"])),
+    }));
+
+    await exportCatalogue(
+      {
+        ...catalogue,
+        pdfSettings: {
+          ...resolvePdfSettings("catalogue", null),
+          pageSize: "a4",
+          crop: "cover",
+        },
+      },
+      [artwork("one")],
+    );
+
+    const document = firstDocument();
+    expect(document.props.pageSize).toBe("a4");
+    expect(document.props.crop).toBe("cover");
   });
 
   it("prints the Catalogue's works in the saved sort order", async () => {

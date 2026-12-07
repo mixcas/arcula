@@ -71,6 +71,7 @@ export async function exportSelection(
       title: resolved.title,
       cover: resolved.cover,
       pageSize: resolved.settings.pageSize,
+      crop: resolved.settings.crop,
       pages: resolved.pages,
       texts: resolved.texts,
       recheckAccess: () => recheckSelectionAccess(selection.id),

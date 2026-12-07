@@ -19,13 +19,14 @@ import {
   View,
 } from "@react-pdf/renderer";
 
-import type { PdfPageSize } from "@arcula/shared";
+import type { PdfCrop, PdfPageSize } from "@arcula/shared";
 
 import { IMAGE_UNAVAILABLE, printedSize } from "./cataloguePdfPreflight";
 import {
   PDF_COLUMN_GAP,
   placeInBox,
   pdfPageMetrics,
+  type PdfBox,
   type PdfMetadataLine,
   type PdfPageMetrics,
 } from "./pdfGeometry";
@@ -69,6 +70,19 @@ export type PdfPhotoSources = ReadonlyMap<string, ConvertedPhoto>;
  */
 const topForBaseline = (baseline: number, fontSize: number): number =>
   baseline - fontSize * 1.06;
+
+/**
+ * A placement measured from its clip box's top-left instead of the page's.
+ *
+ * The image is drawn inside a clipping View at the box, so a `cover` placement
+ * that overflows the box is expressed relative to it and the View crops it.
+ */
+const insideBox = (placement: PdfBox, box: PdfBox): PdfBox => ({
+  left: placement.left - box.left,
+  top: placement.top - box.top,
+  width: placement.width,
+  height: placement.height,
+});
 
 const styles = StyleSheet.create({
   page: {
@@ -186,8 +200,9 @@ const PhotoPage: React.FC<{
   title: string;
   metrics: PdfPageMetrics;
   pageSize: PdfPageSize;
+  crop: PdfCrop;
   fontFamily: PdfFontFamily;
-}> = ({ page, source, title, metrics, pageSize, fontFamily }) => (
+}> = ({ page, source, title, metrics, pageSize, crop, fontFamily }) => (
   <Page
     size={REACT_PDF_PAGE_SIZE[pageSize]}
     wrap={false}
@@ -198,13 +213,27 @@ const PhotoPage: React.FC<{
         box. The page itself is unaffected: the plan, not the image, decides
         how many pages the document has. */}
     {source ? (
-      <Image
-        src={source.blob}
+      // The clipping View is the photo's box: `contain` draws wholly inside
+      // it, while `cover` overflows and is cropped here rather than painting
+      // over the metadata or off the page.
+      <View
         style={{
           position: "absolute",
-          ...placeInBox(printedSize(source.pixels), page.imageBox),
+          ...page.imageBox,
+          overflow: "hidden",
         }}
-      />
+      >
+        <Image
+          src={source.blob}
+          style={{
+            position: "absolute",
+            ...insideBox(
+              placeInBox(printedSize(source.pixels), page.imageBox, crop),
+              page.imageBox,
+            ),
+          }}
+        />
+      </View>
     ) : (
       <View
         style={{
@@ -342,6 +371,8 @@ export interface CataloguePdfProps {
   cover?: PdfCover | null;
   /** The portrait page size the resolved settings name. */
   pageSize: PdfPageSize;
+  /** How a photo fills its box: the whole photo, or a crop to the box. */
+  crop: PdfCrop;
   /** Every page the resolver computed, in reading order. */
   pages: ResolvedPdfDocument["pages"];
   /** Every registered fallback family, in chunk order. */
@@ -360,6 +391,7 @@ export const CataloguePdf: React.FC<CataloguePdfProps> = ({
   title,
   cover,
   pageSize,
+  crop,
   pages,
   fallbackFamilies,
   photoSources,
@@ -421,6 +453,7 @@ export const CataloguePdf: React.FC<CataloguePdfProps> = ({
             title={title}
             metrics={metrics}
             pageSize={pageSize}
+            crop={crop}
             fontFamily={fontFamily}
           />
         );
