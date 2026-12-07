@@ -14,6 +14,7 @@ import { APP_BOOTSTRAP_GLOBAL, type AppBootstrap } from "@/appBootstrap";
 import { LANDING_METADATA } from "@/components/landing/content";
 import type { Root } from "react-dom/client";
 import {
+  PUBLIC_ARTWORK_ID,
   PUBLIC_CATALOGUE_ID,
   artworkPageWire,
   artworkWire,
@@ -236,6 +237,77 @@ describe("hydrating the server document", () => {
         .querySelector('meta[property="og:url"]')
         ?.getAttribute("content"),
     ).toBe(`${ORIGIN}${address}`);
+    expect(document.body.textContent).toContain("Bodegón");
+
+    consoleError.mockRestore();
+  });
+
+  it("hydrates a server-rendered Artwork with its title, article tags and canonical URL intact", async () => {
+    const address = `/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
+    window.history.pushState({}, "", address);
+    const cataloguePath = `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`;
+    const artworkPath = `${cataloguePath}/artworks/${PUBLIC_ARTWORK_ID}`;
+    const { transport } = recordingTransport((path) => {
+      if (path === cataloguePath) {
+        return jsonResponse(catalogueWire());
+      }
+      if (path === artworkPath) {
+        return jsonResponse(artworkWire());
+      }
+      throw new Error(`unexpected read: ${path}`);
+    });
+    const rendered = await render({
+      url: address,
+      cookies: "",
+      session: SESSION,
+      origin: ORIGIN,
+      assets: BOOTSTRAP.assets,
+      transport,
+    });
+    expect(rendered.html).not.toBeNull();
+
+    installDocument(rendered.html!);
+    const embedded = rendered.html!.match(
+      /<script data-arcula-bootstrap="true">window\.__ARCULA__=([\s\S]*?);<\/script>/,
+    )?.[1];
+    expect(embedded).toBeDefined();
+    (window as unknown as Record<string, unknown>)[APP_BOOTSTRAP_GLOBAL] =
+      JSON.parse(embedded!) as AppBootstrap;
+
+    const recoverable: unknown[] = [];
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    root = hydrateApp({
+      onRecoverableError: (error) => recoverable.push(error),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(recoverable).toEqual([]);
+    const renderErrors = consoleError.mock.calls.filter(
+      ([message]) =>
+        typeof message === "string" && !message.includes("not wrapped in act"),
+    );
+    expect(renderErrors).toEqual([]);
+    expect(document.querySelectorAll("title")).toHaveLength(1);
+    expect(document.title).toBe("Bodegón — Flores Solares — Árcula");
+    expect(
+      document.head
+        .querySelector('meta[name="description"]')
+        ?.getAttribute("content"),
+    ).toBe("Bodegón by María López — from the catalogue Flores Solares.");
+    expect(
+      document.head
+        .querySelector('meta[property="og:url"]')
+        ?.getAttribute("content"),
+    ).toBe(`${ORIGIN}${address}`);
+    expect(
+      document.head
+        .querySelector('meta[property="og:type"]')
+        ?.getAttribute("content"),
+    ).toBe("article");
     expect(document.body.textContent).toContain("Bodegón");
 
     consoleError.mockRestore();
