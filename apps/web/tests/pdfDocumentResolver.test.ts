@@ -19,17 +19,19 @@ import {
   resolvePdfSettings,
 } from "@arcula/shared";
 
-import {
-  buildCataloguePdfPlan,
-  type CataloguePdfPage,
-} from "@/components/pdf/cataloguePdfPlan";
+import { type CataloguePdfPage } from "@/components/pdf/cataloguePdfPlan";
 import {
   artworkPdfFields,
   cataloguePdfFields,
   cataloguePdfTexts,
   pdfTexts,
 } from "@/components/pdf/cataloguePdfPreflight";
+import {
+  PDF_PHOTO_FLOOR,
+  photoMetadataLineCapacity,
+} from "@/components/pdf/pdfGeometry";
 import { resolvePdfDocument } from "@/components/pdf/pdfDocumentResolver";
+import type { PdfPageLayout } from "@/components/pdf/pdfPageLayout";
 import { buildSelectionPdfPlan } from "@/components/pdf/selectionPdfPlan";
 
 const photo = (id: string, order: number): ArtworkPhoto => ({
@@ -84,6 +86,29 @@ const plannedArtworkIds = (plan: CataloguePdfPage[]): string[] => {
   return [...new Set(ids)];
 };
 
+/** The works a resolved document's rendered pages name, in reading order. */
+const renderedArtworkIds = (pages: PdfPageLayout[]): string[] => {
+  const ids = pages.flatMap((page) => {
+    if (page.kind === "photo" || page.kind === "metadata") {
+      return [page.artwork.id];
+    }
+    if (page.kind === "grid") return page.cells.map((cell) => cell.artwork.id);
+    return [];
+  });
+  return [...new Set(ids)];
+};
+
+/** Every line one rendered page draws as metadata, left column then right. */
+const pageLines = (page: PdfPageLayout): string[] => {
+  if (page.kind === "photo" || page.kind === "metadata") {
+    return page.metadata.columns.flat().map((line) => line.text);
+  }
+  if (page.kind === "grid") {
+    return page.cells.flatMap((cell) => cell.lines.map((line) => line.text));
+  }
+  return [];
+};
+
 describe("a null configuration reproduces today's document", () => {
   it("answers the Catalogue's title, fields, plan and texts unchanged", () => {
     const kind: CatalogueKind = "collection";
@@ -109,7 +134,7 @@ describe("a null configuration reproduces today's document", () => {
     const fields = cataloguePdfFields(catalogue);
     expect(resolved.title).toBe("Flores Solares");
     expect(resolved.fields).toEqual(fields);
-    expect(resolved.pages).toEqual(buildCataloguePdfPlan(works));
+    expect(renderedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
     expect(resolved.texts).toEqual(
       cataloguePdfTexts(catalogue.name, works, fields),
     );
@@ -136,7 +161,9 @@ describe("a null configuration reproduces today's document", () => {
     const pages = buildSelectionPdfPlan(works);
     expect(resolved.title).toBe("Winter shortlist");
     expect(resolved.fields).toEqual(fields);
-    expect(resolved.pages).toEqual(pages);
+    expect(renderedArtworkIds(resolved.pages)).toEqual(
+      plannedArtworkIds(pages),
+    );
     expect(resolved.texts).toEqual(pdfTexts("Winter shortlist", pages, fields));
     expect(resolved.settings).toEqual(resolvePdfSettings("selection", null));
   });
@@ -160,7 +187,7 @@ describe("the page plan", () => {
       settings: null,
     });
 
-    expect(plannedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
+    expect(renderedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
   });
 
   it.each([
@@ -222,7 +249,7 @@ describe("the page plan", () => {
       settings: null,
     });
 
-    expect(plannedArtworkIds(resolved.pages)).toEqual(["zulu", "draft"]);
+    expect(renderedArtworkIds(resolved.pages)).toEqual(["zulu", "draft"]);
   });
 });
 
@@ -243,7 +270,7 @@ describe("the cover", () => {
       description: "Works from the garden, 1988–1992.",
     });
     // The cover is a page the document adds, not a page the plan rearranges.
-    expect(resolved.pages).toEqual(buildCataloguePdfPlan([artwork("one")]));
+    expect(renderedArtworkIds(resolved.pages)).toEqual(["one"]);
     // Its description is drawn, so the fallback font has to cover it.
     expect(resolved.texts).toEqual(
       expect.arrayContaining(["Works from the garden, 1988–1992."]),
@@ -291,7 +318,7 @@ describe("the field ceiling", () => {
     });
 
     expect(resolved.enabledFields.medium).toBe(false);
-    expect(resolved.fields.left).not.toContain("medium");
+    expect(resolved.fields.rows).not.toContain("medium");
   });
 
   it("prints a source-enabled field unless the PDF hides it", () => {
@@ -304,7 +331,20 @@ describe("the field ceiling", () => {
     });
 
     expect(resolved.enabledFields.medium).toBe(false);
-    expect(resolved.fields.left).toEqual(["artistName", "serie"]);
+    expect(resolved.fields.rows).toEqual([
+      "title",
+      "artistName",
+      "serie",
+      "dateOfCreation",
+      "dimensions",
+      "editions",
+      "acquisitionDate",
+      "placeOfOrigin",
+      "provenance",
+      "notes",
+      "condition",
+      "availability",
+    ]);
   });
 
   it("keeps money off unless the PDF explicitly enables it", () => {
@@ -338,7 +378,7 @@ describe("the field ceiling", () => {
       settings: settings({ fields: everyFieldOff() }),
     });
 
-    expect(resolved.fields.left).toEqual(["artistName"]);
+    expect(resolved.fields.rows).toEqual(["title", "artistName"]);
     expect(resolved.texts).toEqual(
       expect.arrayContaining(["Flores Solares", "Untitled", "Ana"]),
     );
@@ -367,8 +407,11 @@ describe("a Selection's independence from its Catalogue's PDF", () => {
       settings: null,
     });
 
-    expect(cataloguePdf.fields.left).toEqual(["artistName"]);
-    expect(selectionPdf.fields.left).toEqual(["artistName", "serie", "medium"]);
+    expect(cataloguePdf.fields.rows).not.toContain("serie");
+    expect(cataloguePdf.fields.rows).not.toContain("medium");
+    expect(selectionPdf.fields.rows).toEqual(
+      expect.arrayContaining(["serie", "medium"]),
+    );
   });
 
   it("honours the Selection's own hidden fields", () => {
@@ -384,7 +427,259 @@ describe("a Selection's independence from its Catalogue's PDF", () => {
       },
     });
 
-    expect(selectionPdf.fields.left).not.toContain("serie");
-    expect(selectionPdf.fields.left).toContain("medium");
+    expect(selectionPdf.fields.rows).not.toContain("serie");
+    expect(selectionPdf.fields.rows).toContain("medium");
+  });
+});
+
+/** Every field with a printed value, on one photo work. */
+const filledWork = (overrides: Partial<Artwork> = {}): Artwork =>
+  artwork("filled", {
+    title: "Estudio en rojo",
+    artistName: "María López",
+    serie: "Rojo",
+    dateOfCreation: "2024",
+    medium: "Oil",
+    dimensions: "100 × 80 cm",
+    editions: "3/5",
+    acquisitionDate: "2021-04-02",
+    acquisitionPrice: "1.200 €",
+    placeOfOrigin: "Madrid",
+    provenance: "Galería Sur",
+    notes: "Signed on the verso",
+    condition: "Good",
+    currentValue: "2.400 €",
+    availability: "on-consignment",
+    photos: [photo("p-one", 0)],
+    ...overrides,
+  });
+
+const everyRowOn = (): Partial<PdfSettings> => ({
+  fields: Object.fromEntries(ARTWORK_FIELD_KEYS.map((field) => [field, true])),
+});
+
+describe("the derived page geometry", () => {
+  it("derives Letter's numbers from the default page size", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+
+    expect(resolved.geometry.pageSize).toBe("letter");
+    expect(resolved.geometry.width).toBe(612);
+    expect(resolved.geometry.height).toBe(792);
+    expect(resolved.geometry.columnWidth).toBe(234);
+  });
+
+  it("derives A4's numbers when the settings name it", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [artwork("one")],
+      sourceEnabled: everyFieldOn(),
+      settings: settings({ pageSize: "a4" }),
+    });
+
+    expect(resolved.geometry.pageSize).toBe("a4");
+    expect(resolved.geometry.width).toBeCloseTo(595.28, 2);
+    expect(resolved.geometry.height).toBeCloseTo(841.89, 2);
+    expect(resolved.geometry.columnWidth).not.toBe(
+      resolvePdfDocument({
+        kind: "catalogue",
+        title: "Elsewhere",
+        works: [],
+        sourceEnabled: everyFieldOn(),
+        settings: null,
+      }).geometry.columnWidth,
+    );
+  });
+});
+
+describe("the printable metadata", () => {
+  it("reflows every row into two columns in registry order, Title leading", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [filledWork()],
+      sourceEnabled: everyFieldOn(),
+      settings: settings(everyRowOn()),
+    });
+
+    const page = resolved.pages.find((entry) => entry.kind === "photo");
+    expect(page?.kind).toBe("photo");
+    if (page?.kind !== "photo") return;
+
+    expect(page.metadata.columns[0][0].text).toBe("Estudio en rojo");
+    expect(page.metadata.columns[0][1].text).toBe("María López");
+    // Two columns read down the left, then down the right, in registry order.
+    expect(page.metadata.columns[0]).toHaveLength(8);
+    expect(page.metadata.columns[1][0].text).toBe("1.200 €");
+    expect(pageLines(page)).toEqual([
+      "Estudio en rojo",
+      "María López",
+      "Rojo",
+      "2024",
+      "Oil",
+      "100 × 80 cm",
+      "3/5",
+      "2021-04-02",
+      "1.200 €",
+      "Madrid",
+      "Galería Sur",
+      "Signed on the verso",
+      "Good",
+      "2.400 €",
+      "On consignment",
+    ]);
+  });
+
+  it("shrinks the image area as the metadata grows, never below the floor", () => {
+    const sparse = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [filledWork()],
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+    const verbose = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [filledWork()],
+      sourceEnabled: everyFieldOn(),
+      settings: settings(everyRowOn()),
+    });
+
+    const sparsePhoto = sparse.pages[0];
+    const verbosePhoto = verbose.pages[0];
+    expect(sparsePhoto.kind).toBe("photo");
+    expect(verbosePhoto.kind).toBe("photo");
+    if (sparsePhoto.kind !== "photo" || verbosePhoto.kind !== "photo") return;
+
+    expect(verbosePhoto.metadata.lineCount).toBeGreaterThan(
+      sparsePhoto.metadata.lineCount,
+    );
+    expect(verbosePhoto.imageBox.height).toBeLessThan(
+      sparsePhoto.imageBox.height,
+    );
+    expect(verbosePhoto.imageBox.height).toBeGreaterThanOrEqual(
+      PDF_PHOTO_FLOOR,
+    );
+  });
+
+  it("continues a metadata block that cannot fit above the floor", () => {
+    const longNote = Array.from(
+      { length: 120 },
+      (_, index) => `provenance-${index}`,
+    ).join(" ");
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [filledWork({ notes: longNote })],
+      sourceEnabled: everyFieldOn(),
+      settings: settings(everyRowOn()),
+    });
+
+    expect(resolved.pages[0].kind).toBe("photo");
+    expect(
+      resolved.pages.slice(1).every((page) => page.kind === "metadata"),
+    ).toBe(true);
+    expect(resolved.pages.length).toBeGreaterThan(1);
+    const photoPage = resolved.pages[0];
+    expect(photoPage.kind).toBe("photo");
+    if (photoPage.kind !== "photo") return;
+    expect(photoPage.metadata.lineCount).toBe(
+      Math.ceil(photoMetadataLineCapacity(resolved.geometry) / 2),
+    );
+    expect(photoPage.imageBox.height).toBeGreaterThanOrEqual(PDF_PHOTO_FLOOR);
+
+    // Nothing is clipped: the drawn lines, read in order, hold the whole note.
+    const drawn = resolved.pages.flatMap(pageLines).join(" ");
+    expect(drawn).toContain("provenance-0 provenance-1");
+    expect(drawn).toContain("provenance-118 provenance-119");
+  });
+});
+
+describe("grid capacity from the resolved field set", () => {
+  const works = (count: number, overrides: Partial<Artwork> = {}) =>
+    Array.from({ length: count }, (_, index) =>
+      artwork(`grid-${index}`, { artistName: `Artist ${index}`, ...overrides }),
+    );
+
+  const gridPages = (pages: PdfPageLayout[]) =>
+    pages.filter((page) => page.kind === "grid");
+
+  it("holds the design's six works for the default field set", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: works(12),
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+
+    expect(gridPages(resolved.pages).map((page) => page.cells.length)).toEqual([
+      6, 6,
+    ]);
+  });
+
+  it("holds fewer works when every field is enabled", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: works(12, {
+        serie: "Serie",
+        medium: "Oil",
+        dimensions: "100 × 80 cm",
+        editions: "3/5",
+        acquisitionDate: "2021-04-02",
+        acquisitionPrice: "1.200 €",
+        placeOfOrigin: "Madrid",
+        provenance: "Galería Sur",
+        notes: "Signed",
+        condition: "Good",
+        currentValue: "2.400 €",
+        availability: "available",
+      }),
+      sourceEnabled: everyFieldOn(),
+      settings: settings(everyRowOn()),
+    });
+
+    const counts = gridPages(resolved.pages).map((page) => page.cells.length);
+    expect(counts).toEqual([4, 4, 4]);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(12);
+  });
+
+  it("falls to one work per page for a record that fills a page", () => {
+    const longNote = Array.from(
+      { length: 400 },
+      (_, index) => `word-${index}`,
+    ).join(" ");
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: works(3, { notes: longNote }),
+      sourceEnabled: everyFieldOn(),
+      settings: settings(everyRowOn()),
+    });
+
+    const pages = gridPages(resolved.pages);
+    expect(pages.map((page) => page.cells.length)).toEqual([1, 1, 1]);
+    expect(pages.every((page) => page.columns === 1)).toBe(true);
+  });
+
+  it("keeps the empty document's header-only page after the cover", () => {
+    const resolved = resolvePdfDocument({
+      kind: "catalogue",
+      title: "Flores Solares",
+      works: [],
+      sourceEnabled: everyFieldOn(),
+      settings: null,
+    });
+
+    expect(resolved.cover).not.toBeNull();
+    expect(resolved.pages).toEqual([{ kind: "empty" }]);
   });
 });

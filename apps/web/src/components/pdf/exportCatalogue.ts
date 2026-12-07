@@ -27,6 +27,7 @@ import {
   resolveArtworkFields,
   type Artwork,
   type Catalogue,
+  type PdfPageSize,
 } from "@arcula/shared";
 
 import type { AccessOutcome } from "./cataloguePdfAccess";
@@ -60,8 +61,10 @@ export interface ExportOptions {
 /** The facts the one document component needs, resolved by either adapter. */
 type WorkListPdfDocument = Pick<
   ResolvedPdfDocument,
-  "title" | "cover" | "fields" | "pages" | "texts"
+  "title" | "cover" | "pages" | "texts"
 > & {
+  /** The portrait page size the saved settings named. */
+  pageSize: PdfPageSize;
   /**
    * Asked after a refused photo. Resolves `continue` when the object is truly
    * missing and a viewer state when the reader's access has changed.
@@ -81,7 +84,7 @@ export async function exportWorkList(
   document: WorkListPdfDocument,
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
-  const { title, cover, fields, pages, texts, recheckAccess } = document;
+  const { title, cover, pageSize, pages, texts, recheckAccess } = document;
 
   const photoSources = await preparePhotos(scheduledPhotos(pages), {
     signal: options.signal,
@@ -103,8 +106,8 @@ export async function exportWorkList(
   const element = createElement(CataloguePdf, {
     title,
     cover,
+    pageSize,
     pages,
-    fields,
     fallbackFamilies,
     photoSources,
   }) as Parameters<typeof pdf>[0];
@@ -141,7 +144,7 @@ export async function exportCatalogue(
     {
       title: resolved.title,
       cover: resolved.cover,
-      fields: resolved.fields,
+      pageSize: resolved.settings.pageSize,
       pages: resolved.pages,
       texts: resolved.texts,
       recheckAccess: () => recheckCatalogueAccess(catalogue.id),

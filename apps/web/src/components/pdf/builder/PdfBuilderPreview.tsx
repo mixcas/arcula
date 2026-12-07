@@ -67,8 +67,8 @@ const PdfBuilderPreview: React.FC<PdfBuilderPreviewProps> = ({
         <CataloguePdf
           title={document.title}
           cover={document.cover}
+          pageSize={document.settings.pageSize}
           pages={document.pages}
-          fields={document.fields}
           fallbackFamilies={fallbackFamilies}
           photoSources={photoSources}
         />

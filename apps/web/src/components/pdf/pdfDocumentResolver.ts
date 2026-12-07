@@ -1,14 +1,13 @@
 /**
  * The one pure resolver both PDF exports use to build the renderer's inputs.
  *
- * It answers the document's title, its resolved printed field set, its page
- * plan and the strings the pages draw. The Catalogue and the Selection differ
- * in exactly two facts — which works are in the plan and which order they
- * keep — so the resolver names the document kind and delegates membership and
- * order to the existing plans.
+ * It answers the document's title, its resolved printed field set, its derived
+ * page geometry, the pages the renderer draws and the strings those pages use.
+ * The Catalogue and the Selection differ in exactly two facts — which works are
+ * in the plan and which order they keep — so the resolver names the document
+ * kind and delegates membership and order to the existing plans.
  *
- * Pure by construction: no React, no react-pdf, no DOM. #474 can grow the
- * geometry from the settings it returns without a second entry point.
+ * Pure by construction: no React, no react-pdf, no DOM.
  */
 
 import {
@@ -29,6 +28,12 @@ import {
   printedArtworkFields,
   type PrintedArtworkFields,
 } from "./cataloguePdfPreflight";
+import { pdfPageMetrics, type PdfPageMetrics } from "./pdfGeometry";
+import {
+  gridCapacityFor,
+  layoutPdfPages,
+  type PdfPageLayout,
+} from "./pdfPageLayout";
 import { buildSelectionPdfPlan } from "./selectionPdfPlan";
 
 /** The facts a caller has after its own read: no settings defaulting yet. */
@@ -52,11 +57,13 @@ export interface PdfCover {
 }
 
 /**
- * What the renderer needs, plus the settings the later layout slices consume.
+ * What the renderer needs, all of it decided here.
  *
- * `enabledFields` is the whole registry resolved; `fields` is the subset the
- * current document draws, split into its two columns. `cover` is the page the
- * document prints before the plan, or null when the setting is off.
+ * `enabledFields` is the whole registry resolved; `fields` is the printable
+ * metadata rows (Title and Artist Name leading, registry order after them).
+ * `geometry` is the page's derived point geometry, `pages` the rendered pages
+ * (a long metadata block adds a continuation page), and `texts` every string
+ * whose characters the fallback font must cover.
  */
 export interface ResolvedPdfDocument {
   title: string;
@@ -64,9 +71,14 @@ export interface ResolvedPdfDocument {
   cover: PdfCover | null;
   enabledFields: ArtworkFieldStates;
   fields: PrintedArtworkFields;
-  pages: CataloguePdfPage[];
+  geometry: PdfPageMetrics;
+  pages: PdfPageLayout[];
   texts: string[];
 }
+
+/** The no-photo works a plan's grid pages print, for the capacity question. */
+const gridWorksOf = (plan: readonly CataloguePdfPage[]): Artwork[] =>
+  plan.flatMap((page) => (page.kind === "grid" ? page.artworks : []));
 
 /**
  * Resolve one document.
@@ -75,6 +87,10 @@ export interface ResolvedPdfDocument {
  * title by default); the Selection keeps the curator's order and includes
  * Drafts, dropping only a work deleted in its Catalogue. Both rules live in
  * the plans; this function chooses between them and never re-decides either.
+ *
+ * The grid capacity is derived from the resolved field set's height after the
+ * plan has named its works: one pass to collect them, one to group them. A
+ * verbose record therefore gets fewer works per page, down to one.
  */
 export function resolvePdfDocument(
   facts: PdfDocumentFacts,
@@ -82,15 +98,22 @@ export function resolvePdfDocument(
   const settings = resolvePdfSettings(facts.kind, facts.settings);
   const enabledFields = resolvePdfFields(facts.sourceEnabled, settings);
   const fields = printedArtworkFields(enabledFields);
+  const geometry = pdfPageMetrics(settings.pageSize);
   // `resolvePdfSettings` has already removed the Selection-only `position`
   // order from a Catalogue, so the plan only ever sees a Catalogue order.
-  const pages =
+  const sort = settings.sort === "position" ? "artist-title" : settings.sort;
+  const buildPlan = (gridCapacity?: number): CataloguePdfPage[] =>
     facts.kind === "catalogue"
-      ? buildCataloguePdfPlan(
-          facts.works,
-          settings.sort === "position" ? "artist-title" : settings.sort,
-        )
-      : buildSelectionPdfPlan(facts.works);
+      ? buildCataloguePdfPlan(facts.works, { sort, gridCapacity })
+      : buildSelectionPdfPlan(facts.works, { gridCapacity });
+
+  const nominated = buildPlan();
+  const gridCapacity = gridCapacityFor(
+    geometry,
+    gridWorksOf(nominated),
+    fields,
+  );
+  const plan = buildPlan(gridCapacity);
   // The cover is name and description only, and it exists whether or not the
   // description does: the setting means what it says.
   const cover: PdfCover | null = settings.cover
@@ -108,7 +131,8 @@ export function resolvePdfDocument(
     cover,
     enabledFields,
     fields,
-    pages,
-    texts: pdfTexts(facts.title, pages, fields, cover?.description),
+    geometry,
+    pages: layoutPdfPages(plan, fields, geometry, gridCapacity),
+    texts: pdfTexts(facts.title, plan, fields, cover?.description),
   };
 }

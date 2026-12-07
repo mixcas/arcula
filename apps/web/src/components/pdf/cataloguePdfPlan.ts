@@ -17,13 +17,37 @@ import {
 /** At most three photos per Artwork, in stored order. */
 const PHOTOS_PER_ARTWORK = 3;
 
-/** Six no-photo works per grid page (2 columns × 3 rows). */
+/** Six no-photo works per grid page (2 columns × 3 rows) when nothing shrinks it. */
 const GRID_BLOCK_COUNT = 6;
 
 export type CataloguePdfPage =
   | { kind: "photo"; artwork: Artwork; photo: ArtworkPhoto }
   | { kind: "grid"; artworks: Artwork[] }
   | { kind: "empty" };
+
+/** How many no-photo works one grid page holds, as the geometry resolved it. */
+export interface WorkListPdfPlanOptions {
+  /** Defaults to the design's six; #474 derives it from the field set's height. */
+  gridCapacity?: number;
+}
+
+/** A Catalogue's plan also names the order its saved settings chose. */
+export interface CataloguePdfPlanOptions extends WorkListPdfPlanOptions {
+  /** Defaults to artist then title, the Catalogue's shipped order. */
+  sort?: PdfCatalogueSort;
+}
+
+const gridCapacityOf = (options: WorkListPdfPlanOptions): number =>
+  Math.max(1, Math.floor(options.gridCapacity ?? GRID_BLOCK_COUNT));
+
+/**
+ * The second argument is an options object; the bare sort string is the
+ * positional spelling #477 introduced and is still accepted.
+ */
+const planOptionsOf = (
+  options: CataloguePdfPlanOptions | PdfCatalogueSort,
+): CataloguePdfPlanOptions =>
+  typeof options === "string" ? { sort: options } : options;
 
 /** One collator for the whole document: case- and accent-insensitive, numeric. */
 const collator = new Intl.Collator(undefined, {
@@ -121,15 +145,19 @@ const comparatorFor = (
  * (the Catalogue's published, sorted works; a Selection's live works in the
  * curator's order), so this is the one page-building rule both exports share.
  */
-export function buildWorkListPdfPages(works: Artwork[]): CataloguePdfPage[] {
+export function buildWorkListPdfPages(
+  works: Artwork[],
+  options: WorkListPdfPlanOptions = {},
+): CataloguePdfPage[] {
   const pages: CataloguePdfPage[] = [];
+  const capacity = gridCapacityOf(options);
   let gridRun: Artwork[] = [];
 
   const flushGridRun = (): void => {
-    for (let index = 0; index < gridRun.length; index += GRID_BLOCK_COUNT) {
+    for (let index = 0; index < gridRun.length; index += capacity) {
       pages.push({
         kind: "grid",
-        artworks: gridRun.slice(index, index + GRID_BLOCK_COUNT),
+        artworks: gridRun.slice(index, index + capacity),
       });
     }
     gridRun = [];
@@ -166,10 +194,12 @@ export function buildWorkListPdfPages(works: Artwork[]): CataloguePdfPage[] {
  */
 export function buildCataloguePdfPlan(
   artworks: Artwork[],
-  sort: PdfCatalogueSort = "artist-title",
+  options: CataloguePdfPlanOptions | PdfCatalogueSort = {},
 ): CataloguePdfPage[] {
+  const { sort = "artist-title", gridCapacity } = planOptionsOf(options);
   return buildWorkListPdfPages(
     artworks.filter(isExportableArtwork).sort(comparatorFor(sort)),
+    { gridCapacity },
   );
 }
 

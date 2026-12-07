@@ -218,10 +218,10 @@ describe("cataloguePdfTexts", () => {
       "Estudio en rojo",
       "María López",
       "Rojo",
+      "2024",
       "Oil",
       "100 × 80 cm",
       "3/5",
-      "2024",
       "Madrid",
       IMAGE_UNAVAILABLE,
     ]);
@@ -395,7 +395,7 @@ const everyFieldOff = (): ArtworkFieldDeviations =>
   Object.fromEntries(ARTWORK_FIELD_KEYS.map((field) => [field, false]));
 
 describe("the fields the Catalogue records", () => {
-  it("prints the fields the enabled set holds, in the design's order", () => {
+  it("prints every registry field in registry order, Title and Artist leading", () => {
     const enabled: ArtworkFieldStates = {
       ...resolveArtworkFields("collection", everyFieldOn()).enabled,
       medium: false,
@@ -403,12 +403,33 @@ describe("the fields the Catalogue records", () => {
     };
 
     expect(printedArtworkFields(enabled)).toEqual({
-      left: ["artistName", "serie"],
-      right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
+      rows: [
+        "title",
+        "artistName",
+        "serie",
+        "dateOfCreation",
+        "dimensions",
+        "acquisitionDate",
+        "acquisitionPrice",
+        "placeOfOrigin",
+        "provenance",
+        "notes",
+        "condition",
+        "currentValue",
+        "availability",
+      ],
     });
   });
 
-  it("drops a disabled field's line and keeps the design's order", () => {
+  it("makes all thirteen registry fields printable", () => {
+    const fields = printedArtworkFields(
+      resolveArtworkFields("collection", everyFieldOn()).enabled,
+    );
+
+    expect(fields.rows).toEqual(["title", "artistName", ...ARTWORK_FIELD_KEYS]);
+  });
+
+  it("drops a disabled field's row and keeps the registry's order", () => {
     const fields = cataloguePdfFields(
       catalogue({
         artworkFields: {
@@ -420,8 +441,19 @@ describe("the fields the Catalogue records", () => {
     );
 
     expect(fields).toEqual({
-      left: ["artistName", "serie"],
-      right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
+      rows: [
+        "title",
+        "artistName",
+        "serie",
+        "dateOfCreation",
+        "dimensions",
+        "acquisitionDate",
+        "placeOfOrigin",
+        "provenance",
+        "notes",
+        "condition",
+        "availability",
+      ],
     });
 
     const texts = cataloguePdfTexts(
@@ -441,14 +473,14 @@ describe("the fields the Catalogue records", () => {
       fields,
     );
 
-    // The disabled fields' values are absent; the layout's order is untouched.
+    // The disabled fields' values are absent; the registry's order is untouched.
     expect(texts).toEqual([
       "C",
       "Title",
       "Artist",
       "Serie",
-      "100 × 80 cm",
       "2024",
+      "100 × 80 cm",
       "Madrid",
       IMAGE_UNAVAILABLE,
     ]);
@@ -459,7 +491,7 @@ describe("the fields the Catalogue records", () => {
       catalogue({ artworkFields: everyFieldOff() }),
     );
 
-    expect(fields).toEqual({ left: ["artistName"], right: [] });
+    expect(fields).toEqual({ rows: ["title", "artistName"] });
 
     const texts = cataloguePdfTexts(
       "C",
@@ -480,6 +512,30 @@ describe("the fields the Catalogue records", () => {
       "Still Credited",
       IMAGE_UNAVAILABLE,
     ]);
+  });
+
+  it("feeds a non-ASCII value in a newly printable field to the fallback set", () => {
+    const fields = cataloguePdfFields(
+      catalogue({
+        artworkFields: { provenance: true, notes: true },
+      }),
+    );
+
+    const texts = cataloguePdfTexts(
+      "C",
+      [
+        artwork({
+          title: "Plain",
+          artistName: "Ana",
+          provenance: "Colección 日本",
+          notes: "Bordado señorial",
+        }),
+      ],
+      fields,
+    );
+
+    expect(pdfFallbackCharacters(texts)).toContain("日");
+    expect(pdfFallbackCharacters(texts)).toContain("ñ");
   });
 
   it("keeps the photo pages when a field is disabled", () => {

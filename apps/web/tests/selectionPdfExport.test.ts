@@ -38,11 +38,10 @@ vi.mock("@react-pdf/renderer", () => {
   };
 });
 
-import { artworkPdfFields } from "@/components/pdf/cataloguePdfPreflight";
 import { CataloguePdf } from "@/components/pdf/cataloguePdfDocument";
 import { exportCatalogue } from "@/components/pdf/exportCatalogue";
 import { exportSelection } from "@/components/pdf/selectionPdfExport";
-import { buildSelectionPdfPlan } from "@/components/pdf/selectionPdfPlan";
+import type { PdfPageLayout } from "@/components/pdf/pdfPageLayout";
 
 const artwork = (id: string, overrides: Partial<Artwork> = {}): Artwork => ({
   id,
@@ -78,14 +77,26 @@ const catalogue: Catalogue = {
 
 const firstDocument = (): ReactElement<{
   title: string;
-  pages: unknown;
-  fields: unknown;
+  pageSize: string;
+  pages: PdfPageLayout[];
 }> =>
   pdfMock.mock.calls[0][0] as ReactElement<{
     title: string;
-    pages: unknown;
-    fields: unknown;
+    pageSize: string;
+    pages: PdfPageLayout[];
   }>;
+
+/** Every metadata line the document's pages draw, in reading order. */
+const drawnLines = (document: ReactElement<{ pages: PdfPageLayout[] }>) =>
+  document.props.pages.flatMap((page) => {
+    if (page.kind === "photo" || page.kind === "metadata") {
+      return page.metadata.columns.flat().map((line) => line.text);
+    }
+    if (page.kind === "grid") {
+      return page.cells.flatMap((cell) => cell.lines.map((line) => line.text));
+    }
+    return [];
+  });
 
 const photo = (id: string): ArtworkPhoto => ({
   id,
@@ -129,7 +140,15 @@ describe("the shared export run", () => {
     const document = firstDocument();
     expect(document.type).toBe(CataloguePdf);
     expect(document.props.title).toBe("Winter shortlist");
-    expect(document.props.pages).toEqual(buildSelectionPdfPlan(works));
+    expect(document.props.pageSize).toBe("letter");
+    expect(document.props.pages.map((page) => page.kind)).toEqual(["grid"]);
+    const page = document.props.pages[0];
+    expect(page.kind).toBe("grid");
+    if (page.kind !== "grid") return;
+    expect(page.cells.map((cell) => cell.artwork.id)).toEqual([
+      "draft",
+      "published",
+    ]);
   });
 
   it("keeps the Catalogue export on the same component and its own title", async () => {
@@ -158,16 +177,23 @@ describe("the shared export run", () => {
       },
     });
 
-    await exportSelection(read, [artwork("one")]);
+    await exportSelection(read, [
+      artwork("one", {
+        serie: "Rojo",
+        medium: "Oil",
+        editions: "3/5",
+        placeOfOrigin: "Madrid",
+      }),
+    ]);
 
     const document = firstDocument();
-    expect(document.props.fields).toEqual(
-      artworkPdfFields(read.kind, read.artworkFields),
-    );
-    expect(document.props.fields).toEqual({
-      left: ["artistName", "serie"],
-      right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
-    });
+    const lines = drawnLines(document);
+    // The source Catalogue's choices: Serie and Place of origin on, Medium and
+    // Editions off.
+    expect(lines).toEqual(expect.arrayContaining(["Rojo", "Madrid"]));
+    expect(lines).not.toContain("Oil");
+    expect(lines).not.toContain("3/5");
+    expect(document.props.pages.length).toBeGreaterThan(0);
   });
 
   it("prints only what the Catalogue PDF settings leave enabled", async () => {
@@ -184,13 +210,12 @@ describe("the shared export run", () => {
           fields: { medium: false },
         },
       },
-      [artwork("one")],
+      [artwork("one", { serie: "Rojo", medium: "Oil" })],
     );
 
-    expect(firstDocument().props.fields).toEqual({
-      left: ["artistName", "serie"],
-      right: ["dimensions", "dateOfCreation", "placeOfOrigin"],
-    });
+    const lines = drawnLines(firstDocument());
+    expect(lines).toContain("Rojo");
+    expect(lines).not.toContain("Oil");
   });
 
   it("prints the Catalogue's works in the saved sort order", async () => {
@@ -240,13 +265,12 @@ describe("the shared export run", () => {
           },
         },
       },
-      [artwork("one")],
+      [artwork("one", { serie: "Rojo", medium: "Oil" })],
     );
 
-    expect(firstDocument().props.fields).toEqual({
-      left: ["artistName", "medium"],
-      right: ["dimensions", "dateOfCreation"],
-    });
+    const lines = drawnLines(firstDocument());
+    expect(lines).toContain("Oil");
+    expect(lines).not.toContain("Rojo");
   });
 
   it("fetches a photo at the works read's URL verbatim, scope intact", async () => {
