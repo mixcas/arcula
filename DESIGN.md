@@ -164,9 +164,9 @@ it is not implemented.
 ### `collections`
 
 `id`, `userId`, `mediaNamespaceId`, `name`, `kind` (default `collection`),
-`artworkFields?` (jsonb), `description?`, `skin?`, `skinOptions` (jsonb),
-`isPublic` (default `true`), `passwordHash?`, `deletedAt?`, `createdAt`,
-`updatedAt`.
+`artworkFields?` (jsonb), `pdfSettings?` (jsonb), `description?`, `skin?`,
+`skinOptions` (jsonb), `isPublic` (default `true`), `passwordHash?`, `deletedAt?`,
+`createdAt`, `updatedAt`.
 
 `kind` is `portfolio`, `collection` or `inventory`, `NOT NULL` with a constant
 default (every row that predates it is a collector's) and CHECK-constrained to
@@ -190,6 +190,20 @@ decision and rejected alternatives are in
 its own release; the registry, the contract, the API and the web surfaces shipped
 in the next one, because the deploy replaces the Lambda before it migrates.
 Nothing backfills: a Catalogue that never deviated is the normal state.
+
+`pdfSettings` is the Catalogue PDF's stored configuration: a nullable jsonb
+holding one whole settings object, where `null` means never configured and
+resolves to the shipped defaults at read time. The contract, its defaults, the
+validator and the field resolution live in
+`packages/shared/src/pdfSettings.ts`; the feature is
+[the PDF export spec](docs/specs/pdf-export.md) and the decision is
+[ADR-0021](docs/adr/0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md).
+`0016_pdf_settings` added the column to `collections` and to `selections`
+nullable, with no backfill and read by nothing, in its own release. Every
+public read carries the validated value because the viewer cannot apply what it
+never receives; a malformed row is omitted rather than failing the page.
+Nothing ever snapshots the resolved field set: the source Catalogue remains the
+ceiling.
 
 `userId` is the owner. `mediaNamespaceId` is fixed at creation and is the
 namespace every final media key uses. The schema shipped in two releases:
@@ -245,8 +259,9 @@ address. The window length is the route's policy, not the schema's
 
 ### `selections` and `selection_works`
 
-`selections`: `id`, `collectionId`, `name`, `description?`, `isPublic` (default
-`false`), `passwordHash?`, `deletedAt?`, `createdAt`, `updatedAt`.
+`selections`: `id`, `collectionId`, `name`, `description?`, `pdfSettings?`
+(jsonb), `isPublic` (default `false`), `passwordHash?`, `deletedAt?`,
+`createdAt`, `updatedAt`.
 
 A Selection is a curated, ordered subset of one Catalogue's works with an
 address and an audience of its own ([ADR-0015](docs/adr/0015-a-selection-is-a-second-gate-over-its-catalogue.md)).
@@ -254,9 +269,12 @@ address and an audience of its own ([ADR-0015](docs/adr/0015-a-selection-is-a-se
 publishing is a deliberate act and private is the only default that cannot
 expose a work by accident. `passwordHash` is nullable and holds the same
 one-way scrypt string a Catalogue's does, so a Selection without a password is
-the normal state; `deletedAt` is the deletion stamp, null while live. There is
-no `skin`, `skinOptions` or `mediaNamespaceId` column: a Selection renders in
-its source Catalogue's presentation and owns no bytes.
+the normal state; `deletedAt` is the deletion stamp, null while live.
+`pdfSettings` is the Selection PDF's own configuration, independent of its
+Catalogue's: the same contract and nullable/defaulted rule, stored on the
+Selection because the VIP document may print a field set the public Catalogue
+PDF hides. There is no `skin`, `skinOptions` or `mediaNamespaceId` column: a
+Selection renders in its source Catalogue's presentation and owns no bytes.
 
 The Drizzle entity is **`selections`**, and unlike `catalogues` the physical
 table keeps its own name; only the `catalogueId` property is stored in the
@@ -722,6 +740,17 @@ dropped, and `null` or `{}` becomes `null` when nothing is left — so "back to 
 defaults" is a state the member lands in rather than a value the column keeps.
 The create contract does not accept the map: a new Catalogue is its Kind's
 defaults with nothing stored.
+
+PDF settings have their own write, not a key on this one.
+`PUT /catalogues/:catalogueId/pdf-settings` and
+`PUT /catalogues/:catalogueId/selections/:selectionId/pdf-settings` replace the
+whole stored object, or clear it with `null`, and answer it with `updatedAt`.
+They require membership of the source Catalogue, fill absent keys from the
+defaults before storing, and are last-write-wins: there is no revision check or
+conflict response in v1. `PATCH /catalogues/:id` has no PDF key, so a concurrent
+partial edit cannot interleave into a half-configured document. The public
+Catalogue and Selection reads carry the validated settings; a malformed value
+is omitted and the document prints the defaults.
 
 The kind is chosen once. `POST /catalogues` accepts `kind` — `portfolio`,
 `collection` or `inventory` — defaulting to `collection`, the collector's case
@@ -1253,7 +1282,8 @@ An expired job refuses Confirm and Retry but can still be discarded.
 
 ## The frontend
 
-`apps/web` is the SPA. `src/App.tsx` holds the routes:
+`apps/web` is the SPA. `src/routes.tsx` holds the route table and
+`src/routePages.tsx` the lazy, client-only pages:
 
 - **Public** — `/` (the landing page), `/login`, `/signup`,
   `/reset-password` (the request) and `/reset-password/:token` (the form the
@@ -1263,18 +1293,22 @@ An expired job refuses Confirm and Retry but can still be discarded.
   with the signed query), and the skin-rendered
   `/catalogue/:catalogueId` and `/catalogue/:catalogueId/artwork/:artworkId`,
   plus a Selection's own skin-rendered `/selection/:selectionId` and
-  `/selection/:selectionId/artwork/:artworkId`, and its `/selection/:selectionId/pdf`
-  viewer.
+  `/selection/:selectionId/artwork/:artworkId`. Both PDF viewers —
+  `/catalogue/:catalogueId/pdf` and `/selection/:selectionId/pdf` — are public
+  chrome and print their saved settings.
 - **Protected** — everything under `/manage`: the dashboard, a catalogue and its
   settings, artwork add/edit, the CSV import, a catalogue's Selections list and
-  one Selection's manage page, and the account profile, whose agent-access card
-  carries the endpoint and the Connected apps list.
+  one Selection's manage page, the two PDF builders at
+  `/manage/catalogue/:catalogueId/pdf` and
+  `/manage/catalogue/:catalogueId/selection/:selectionId/pdf`, and the account
+  profile, whose agent-access card carries the endpoint and the Connected apps
+  list.
 
 App chrome has one header shape — the same bar, wordmark and a manage-only
 breadcrumb trail derived from the address on the left, and a session-following
 right side — rendered by the shared layout modules, while a skin-rendered
-Catalogue and the PDF viewer keep their own chrome because the presentation
-belongs to the Catalogue.
+Catalogue and each PDF viewer keep their own chrome because the presentation
+belongs to the document.
 
 The landing page at `/` has one job: a visitor who has never heard of Árcula
 should be able to decide, in one scroll, whether it is for them. It is composed
@@ -1348,10 +1382,11 @@ name-ordered list — each row's name, visibility, live-work count and last
 change — with the empty state, the create modal, a row **Delete** with its own
 confirmation and checkbox selection with **Delete selected** for the checked
 rows; the Catalogue page's header
-gains **Selections** between **PDF** and the search box. `SelectionPage.tsx` is
-one Selection: its settings block (name, description, Private/Public/Protected
-and the password), its ordered works list and its delete confirmation, with
-**View** and **PDF** opening the Selection's own address. `SelectionWorksList.tsx`
+gains **Selections** between the PDF control and the search box. `SelectionPage.tsx`
+is one Selection: its settings block (name, description,
+Private/Public/Protected and the password), its ordered works list and its
+delete confirmation, with a **Share** menu holding **Web** and **Public PDF**
+and a **PDF settings** control opening the builder. `SelectionWorksList.tsx`
 is deliberately not `ArtworksTable`: no sort, no paging, a drag handle and a
 remove control per row, each with an accessible name naming the work and its
 position, and **Add artworks** opening a picker over the Catalogue's live artworks.
@@ -1373,10 +1408,13 @@ same fact on every visit while the state holds
 that answer `null` when there is nothing to say). The **Selection PDF** is a
 second plan over the same document, not a second exporter: `selectionPdfPlan.ts`
 keeps the curator's position order and the Drafts, drops only works deleted in
-their Catalogue, and reuses the ≤3-photo pages, the six-per-grid pages and the
-empty page. `CataloguePdf` takes a title, a page plan, the printed fields and
-the photo sources rather than a Catalogue, so both exports share one document;
-the fields are the source Catalogue's resolved set, carried on the public read. A refused photo mid-export
+their Catalogue, and reuses the ≤3-photo pages, the derived grid pages and the
+empty page. `resolvePdfDocument` resolves the Selection's own saved settings
+against the source Catalogue's resolved Artwork fields — never the Catalogue
+PDF's field choices — so one record can print a different document for each.
+`CataloguePdf` takes a resolved title, cover, page size, crop, page layouts and
+photo sources rather than a Catalogue or a Selection, so both exports share one
+document. A refused photo mid-export
 is rechecked with `recheckSelectionAccess` (mirroring `cataloguePdfAccess.ts`):
 a still-readable Selection means the object is missing and prints the
 placeholder, a dead grant re-locks, a Selection made private or deleted while
@@ -1449,12 +1487,29 @@ render none of it — availability is a member-facing market fact, never a secon
 gate, so a sold published work stays visible to a visitor and the API leaves the
 key off a visitor's document altogether.
 
-The **Catalogue PDF** prints the fields the Catalogue records. Title and Artist
-Name always print; each metadata line the design prints appears only while its
-field is enabled, and a disabled field's line simply disappears from the column —
-the photo pages, the grid and the layout do not move. A visitor building the PDF
-resolves the same set from the deviations the public catalogue read carries, so
-the exported document is the Catalogue it claims to be.
+The **Catalogue PDF** prints the fields the Catalogue records, narrowed by its
+own saved PDF settings. All thirteen registry fields are printable; Title and
+Artist Name always print, a field the Catalogue disables never prints, a field
+it enables later appears unless the PDF explicitly hid it, and the two money
+fields stay off until a member turns them on. Values print bare in two columns
+in registry order, with the geometry derived from the saved Letter or A4 page
+size and the metadata block: a verbose record shrinks the photo area before the
+metadata continues on a following page, and a verbose grid holds fewer works
+rather than overflowing a cell. The saved settings also choose the optional
+name-and-description cover, `contain` or `cover` photo fit, and the Catalogue's
+four orders.
+
+The Catalogue header's PDF control keeps its place and opens
+`/manage/catalogue/:catalogueId/pdf`, the builder; its **Share** menu holds
+**Web** and the unchanged public **Public PDF** link. The builder is a shared
+`PdfBuilder` — an options panel and a live `<PDFViewer>` of the draft — with an
+explicit Save, a Reset to defaults, a visible dirty state and guards on tab
+close and in-app navigation. A visitor's viewer resolves the same saved settings
+and the same field deviations the public reads carry, so the shared address
+prints the member's configuration. Saving therefore changes every shared link;
+the builder says so, and the unsaved-changes guard is what makes the binding
+safe. An unconfigured document prints the defaults: a cover, Letter, `contain`,
+artist then title, and money off.
 
 The catalogue page's search is address state, not component state: `q` in the
 URL is the source of truth. The query is written as the collector types,
