@@ -2,8 +2,10 @@
 # secret-free.
 .git
 dist
+dist-server
 **/node_modules
 apps/web/dist
+apps/web/dist-server
 .env
 .env.*
 .agents

@@ -6,16 +6,17 @@
 # `arcula-api-dev.zip` for dev, the name the CDK stack reads for that
 # environment. Each environment stages into its own directory and writes
 # its own file, so a dev build never disturbs production's artifact. That
-# package is the code bundle, Sharp's native prebuilt and the built SPA
-# (web/dist, served by spa.ts with WEB_DIST=/var/task/web/dist) — with the
-# handler at `index.handler` (index.js). Dev's package also carries the
-# bundle's external map (index.js.map, with the reference appended by this
-# script) and the SPA's maps, which the dev function reads with
+# package is the code bundle, Sharp's native prebuilt, the built client
+# (web/dist with its manifest, served by spa.ts with WEB_DIST=/var/task/web/dist)
+# and the SSR bundle (web/server, outside WEB_DIST, imported lazily by spa.ts)
+# — with the handler at `index.handler` (index.js). Dev's package also carries
+# the bundle's external map (index.js.map, with the reference appended by this
+# script) and the client and server maps, which the dev function reads with
 # NODE_OPTIONS=--enable-source-maps; production's carries neither, because a
 # map publishes the source. Step 5 refuses to zip an artifact that breaks
 # either half. The smoke runs the package INSIDE the container, so a broken
-# bundle or a Sharp prebuilt that does not load stops the build instead of
-# shipping.
+# bundle, a missing web artifact or a Sharp prebuilt that does not load stops
+# the build instead of shipping.
 #
 # Runtime note: the target is the Lambda Node.js 24 runtime — the stack
 # pins `NODEJS_24_X` (glibc, arm64). The AWS public ECR images are not
@@ -114,9 +115,13 @@ if [ "$ENV" = dev ]; then
   printf '\n//# sourceMappingURL=smoke.js.map\n' >>"$STAGE/smoke.js"
 fi
 
-# 2. The SPA the Lambda serves (spa.ts reads WEB_DIST, which the deploy
-#    sets to /var/task/web/dist). A fresh build: a stale dist would
-#    ship an old app under the new API.
+# 2. The app the Lambda serves. Two artifacts, kept apart:
+#      web/dist   — the client build and its manifest (spa.ts reads the
+#                   manifest and serves the hashed files from WEB_DIST);
+#      web/server — the SSR bundle, outside WEB_DIST so it is never a public
+#                   file. spa.ts imports it lazily on the first page request.
+#
+#    A fresh build: a stale dist would ship an old app under the new API.
 #
 #    Session replay is production-only, and the SPA is built per
 #    environment, so the switch is the environment's: prod's bundle
@@ -142,6 +147,19 @@ bun run build
 rm -rf "$STAGE/web"
 mkdir -p "$STAGE/web"
 cp -R apps/web/dist "$STAGE/web/dist"
+cp -R apps/web/dist-server "$STAGE/web/server"
+
+#    Both halves are required: an artifact missing its manifest answers the
+#    error page for every document, and one missing its server entry cannot
+#    render at all. Fail the build, not the first request.
+[ -f "$STAGE/web/dist/.vite/manifest.json" ] || {
+  echo "web build: the client manifest is missing (web/dist/.vite/manifest.json)" >&2
+  exit 1
+}
+[ -f "$STAGE/web/server/entry-server.js" ] || {
+  echo "web build: the server entry is missing (web/server/entry-server.js)" >&2
+  exit 1
+}
 
 # 3. The package manifest: only the runtime dependencies that are not
 #    bundleable — sharp (native) and harfbuzzjs (wasm, see step 1) —
@@ -234,8 +252,8 @@ map_files=$(find "$STAGE" -path "$STAGE/node_modules" -prune -o -name '*.map' -p
 if [ "$ENV" = prod ]; then
   [ -z "$map_files" ] ||
     gate_fail "a map file reached the artifact: $(printf '%s\n' "$map_files" | head -3)"
-  if grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" >/dev/null; then
-    gate_fail "a sourceMappingURL reference reached the artifact: $(grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" | head -3)"
+  if grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" "$STAGE/web/server" >/dev/null; then
+    gate_fail "a sourceMappingURL reference reached the artifact: $(grep -rlF 'sourceMappingURL' "$STAGE/index.js" "$STAGE/web/dist" "$STAGE/web/server" | head -3)"
   fi
 else
   [ -n "$map_files" ] ||
@@ -244,9 +262,9 @@ else
     gate_fail "the bundle's external map is missing (index.js.map)"
   grep -qF 'sourceMappingURL=index.js.map' "$STAGE/index.js" ||
     gate_fail "the bundle carries no sourceMappingURL reference to index.js.map"
-  spa_maps=$(find "$STAGE/web/dist" -name '*.map' -print)
+  spa_maps=$(find "$STAGE/web/dist" "$STAGE/web/server" -name '*.map' -print)
   [ -n "$spa_maps" ] ||
-    gate_fail "the served SPA carries no .map (the build did not emit source maps)"
+    gate_fail "the served app and server entry carry no .map (the build did not emit source maps)"
   #    Every script the build authored names its map, with one exception that is
   #    the bundler's and not ours: when two chunks share CommonJS interop,
   #    rolldown hoists its helper prelude into `rolldown-runtime-<hash>.js` and
@@ -254,12 +272,14 @@ else
   #    code, so there is nothing of ours to make readable; the second lazy PDF
   #    page is what first made it appear. Skipping exactly that name keeps the
   #    rest of the rule exact.
-  for js in "$STAGE"/web/dist/assets/*.js; do
+  server_js=$(find "$STAGE/web/server" -name '*.js' -print)
+  for js in "$STAGE"/web/dist/assets/*.js $server_js; do
+    [ -f "$js" ] || continue
     case "$js" in
       */rolldown-runtime-*.js) continue ;;
     esac
     grep -qF 'sourceMappingURL=' "$js" ||
-      gate_fail "the served SPA script $js names no source map"
+      gate_fail "the served script $js names no source map"
   done
 fi
 

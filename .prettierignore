@@ -5,6 +5,7 @@
 # explicit path rather than a directory walk.
 node_modules
 dist
+dist-server
 build
 coverage
 .pnp

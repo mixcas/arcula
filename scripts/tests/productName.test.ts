@@ -6,25 +6,27 @@ import { PRODUCT_NAME } from "@arcula/shared";
 import { describe, expect, it } from "vitest";
 
 /**
- * Two files carry the product name that TypeScript cannot reach: the static
- * shell Vite serves before any React exists, and the manifest the browser reads
- * when the app is installed. They spell the name literally, so this is what
- * keeps them from being the only two places left with the old one.
+ * Two places carry the product name that TypeScript cannot derive from the
+ * brand constant: the landing page's written title and description, and the
+ * manifest the browser reads when the app is installed. They spell the name
+ * literally, so this is what keeps them from being the only two places left
+ * with the old one.
  *
  * It reads the real files rather than fixtures: the invariant is about this
- * repository, not about a function.
+ * repository, not about a function. The old static shell is gone; the landing
+ * content is the browser-read title now.
  */
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 const read = (path: string) => readFileSync(join(repositoryRoot, path), "utf8");
 
 describe("the name the browser and the OS read", () => {
-  it("titles and describes the page with the accented name", () => {
-    const html = read("apps/web/index.html");
+  it("titles and describes the landing page with the accented name", () => {
+    const content = read("apps/web/src/components/landing/content.ts");
 
-    expect(html).toContain(`<title>${PRODUCT_NAME}</title>`);
-    expect(html).toContain(
-      `content="${PRODUCT_NAME} - Art Catalogue Management"`,
+    expect(content).toContain(
+      `title: "${PRODUCT_NAME} — Art catalogue management"`,
     );
+    expect(content).toContain(`${PRODUCT_NAME} is catalogue management`);
   });
 
   it("names the installed app with the accented name", () => {

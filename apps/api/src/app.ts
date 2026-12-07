@@ -34,7 +34,7 @@ import { pdfRoutes } from "./routes/pdf";
 import { pdfImportRoutes } from "./routes/pdfImport";
 import { selectionRoutes, publicSelectionRoutes } from "./routes/selections";
 import { legacyAddressMiddleware } from "./legacyAddress";
-import { spaMiddleware } from "./spa";
+import { createSpaMiddleware } from "./spa";
 
 export const app = new Hono();
 
@@ -128,7 +128,8 @@ app.use("*", async (c, next) => {
 // the API so no API request pays for (or is caught by) it.
 app.use("*", legacyAddressMiddleware);
 
-// The built SPA, after every API mount: a request the API
-// already answered never reaches here, and the middleware guards /api
-// itself, so this stays correct even if a route above moves.
-app.use("*", spaMiddleware);
+// The built page, after every API mount: a request the API already answered
+// never reaches here, and the middleware guards /api itself, so this stays
+// correct even if a route above moves. The app's fetch is handed in so the page
+// renderer can read through the same app in-process without a circular import.
+app.use("*", createSpaMiddleware(app.fetch));

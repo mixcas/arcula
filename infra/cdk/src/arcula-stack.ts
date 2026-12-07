@@ -157,8 +157,11 @@ export class ArculaStack extends cdk.Stack {
         S3_ENDPOINT: `https://s3.${this.region}.amazonaws.com`,
         S3_REGION: this.region,
         S3_BUCKET: media.bucketName,
-        // The SPA the Lambda serves (spa.ts).
+        // The app the Lambda serves (spa.ts). The client build and its
+        // manifest live under WEB_DIST; the server entry sits beside it,
+        // outside the public tree and imported lazily on the first page.
         WEB_DIST: "/var/task/web/dist",
+        WEB_SERVER: "/var/task/web/server",
         // Dev-only, and absent from production on purpose: the commit makes
         // /api/health answer "is my change live?" in one request, the flag
         // keeps the dev environment out of search indexes, and the mapping

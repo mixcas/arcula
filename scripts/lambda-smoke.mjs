@@ -5,7 +5,8 @@
  *
  *   1. the deploy bundle (index.js) loads and answers on the target
  *      runtime — health, sign-up → /me (the DB path and the session
- *      cookie), the SPA shell, a binary asset;
+ *      cookie), a server-rendered landing page, a hashed asset, and the
+ *      brand error page when the server artifact is missing;
  *   2. Sharp's NATIVE prebuilt works on glibc — the headline risk —
  *      driven straight through the pipeline on a real 12 MP source, with
  *      the per-photo number reported.
@@ -21,9 +22,8 @@
  * the package cannot know which environment it was built for, and dev's
  * mapping chain gets an assertion that production must not have.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import process from "node:process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const fail = (msg) => {
@@ -104,28 +104,55 @@ expectStatus("/me", me, 200);
 if (json(me).email !== email) fail("/me answered for the wrong user");
 console.log("sign-up + /me: ok");
 
-// 3. SPA shell + a binary asset, from a throwaway dist in the container.
-const dist = join(tmpdir(), "smoke-dist");
-await mkdir(join(dist, "assets"), { recursive: true });
-await writeFile(join(dist, "index.html"), "<html>SMOKE-INDEX</html>");
-await writeFile(join(dist, "assets/blob.bin"), "bin");
+// 3. The packaged app. The client build and its manifest are the real
+//    artifact; the server entry beside them is the separate SSR build. A
+//    document address must render through it, hashed assets must keep their
+//    immutable header, and a missing server entry must answer the brand error
+//    page rather than a blank document. The page request is the first one
+//    after health, so it also measures the renderer's cold-start import.
+const dist = join(process.cwd(), "web/dist");
+const server = join(process.cwd(), "web/server");
 process.env.WEB_DIST = dist;
+process.env.WEB_SERVER = server;
 
-const shell = await handler(gw("/catalogue/smoke/artwork/x"));
-expectStatus("spa fallback", shell, 200);
-if (shell.body !== "<html>SMOKE-INDEX</html>") fail("SPA shell mismatch");
-if (shell.headers["cache-control"] !== "no-cache")
-  fail("shell must be no-cache");
+t = Date.now();
+const page = await handler(gw("/"));
+const pageMs = Date.now() - t;
+expectStatus("ssr landing", page, 200);
+if (page.headers["cache-control"] !== "private, no-cache")
+  fail("a rendered page must be private, no-cache");
+if (!page.headers["content-type"]?.startsWith("text/html"))
+  fail(`a rendered page must be HTML, got ${page.headers["content-type"]}`);
+if (!page.body.includes("<html") || !page.body.includes("<title>"))
+  fail("the landing response is not a rendered document");
+if (!page.body.includes("<title>Árcula — Art catalogue management</title>"))
+  fail("the landing response does not carry its title");
+if (!page.body.includes("Your art deserves a better record."))
+  fail("the landing response does not carry its content");
+console.log(`page (first page request, after health): ${pageMs}ms`);
 
-const blob = await handler(gw("/assets/blob.bin"));
-expectStatus("binary asset", blob, 200);
-if (
-  !blob.isBase64Encoded ||
-  Buffer.from(blob.body, "base64").toString("latin1") !== "bin"
-) {
-  fail("binary asset did not round-trip");
-}
-console.log("spa + binary: ok");
+const manifest = JSON.parse(
+  await readFile(join(dist, ".vite/manifest.json"), "utf8"),
+);
+const clientEntry = Object.values(manifest).find((item) => item.isEntry);
+if (!clientEntry?.file) fail("the client manifest names no entry");
+const asset = await handler(gw(`/${clientEntry.file}`));
+expectStatus("hashed asset", asset, 200);
+if (asset.headers["cache-control"] !== "public, max-age=31536000, immutable")
+  fail("a hashed asset lost its immutable cache header");
+if (!asset.body) fail("the hashed asset answered no bytes");
+
+process.env.WEB_SERVER = join(process.cwd(), "web/missing-server");
+const failed = await handler(gw("/"));
+process.env.WEB_SERVER = server;
+expectStatus("missing server entry", failed, 500);
+if (failed.headers["cache-control"] !== "private, no-cache")
+  fail("the error page must be private, no-cache");
+if (!failed.body.includes("<title>Árcula</title>"))
+  fail("the error page does not carry the brand title");
+if (!failed.body.includes("could not be rendered"))
+  fail("the error page does not explain the failure");
+console.log("page + hashed asset + error page: ok");
 
 // 4. Sharp, the headline: a real 12 MP source through the exact pipeline
 //    the process route runs. Measured separately for decode+orient and
