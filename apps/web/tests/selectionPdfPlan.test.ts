@@ -83,6 +83,47 @@ describe("buildSelectionPdfPlan order", () => {
   });
 });
 
+describe("buildSelectionPdfPlan sorting", () => {
+  it("keeps the input order exactly when the sort is the curator's position", () => {
+    const works = [
+      artwork("zulu", { title: "Zulu", artistName: "Zoe" }),
+      artwork("alpha", { title: "Alpha", artistName: "Ana" }),
+    ];
+
+    expect(
+      plannedArtworkIds(buildSelectionPdfPlan(works, { sort: "position" })),
+    ).toEqual(["zulu", "alpha"]);
+  });
+
+  it.each([
+    ["artist-title", ["alpha", "zulu"]],
+    ["title", ["alpha", "zulu"]],
+    ["date-desc", ["alpha", "zulu"]],
+    ["date-asc", ["zulu", "alpha"]],
+  ] as const)(
+    "orders a copy by %s without changing the Selection's stored order",
+    (sort, expected) => {
+      const works = [
+        artwork("zulu", {
+          title: "Zulu",
+          artistName: "Zoe",
+          dateOfCreation: "1889",
+        }),
+        artwork("alpha", {
+          title: "Alpha",
+          artistName: "Ana",
+          dateOfCreation: "1992",
+        }),
+      ];
+
+      expect(plannedArtworkIds(buildSelectionPdfPlan(works, { sort }))).toEqual(
+        expected,
+      );
+      expect(works.map((work) => work.id)).toEqual(["zulu", "alpha"]);
+    },
+  );
+});
+
 describe("buildSelectionPdfPlan membership", () => {
   it("keeps a Draft: a Selection shows Drafts on purpose", () => {
     const plan = buildSelectionPdfPlan([

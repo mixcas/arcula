@@ -58,6 +58,7 @@ export async function exportSelection(
   const resolved = resolvePdfDocument({
     kind: "selection",
     title: selection.name,
+    description: selection.description,
     works,
     sourceEnabled: resolveArtworkFields(
       selectionRead.kind,

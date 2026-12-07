@@ -16,6 +16,7 @@ import {
   type Artwork,
   type ArtworkFieldStates,
   type PdfDocumentKind,
+  type PdfSelectionSort,
   type PdfSettings,
 } from "@arcula/shared";
 
@@ -100,12 +101,16 @@ export function resolvePdfDocument(
   const fields = printedArtworkFields(enabledFields);
   const geometry = pdfPageMetrics(settings.pageSize);
   // `resolvePdfSettings` has already removed the Selection-only `position`
-  // order from a Catalogue, so the plan only ever sees a Catalogue order.
+  // order from a Catalogue, so the plan only ever sees a Catalogue order; a
+  // Selection keeps `position` or one of the shared orders.
   const sort = settings.sort === "position" ? "artist-title" : settings.sort;
   const buildPlan = (gridCapacity?: number): CataloguePdfPage[] =>
     facts.kind === "catalogue"
       ? buildCataloguePdfPlan(facts.works, { sort, gridCapacity })
-      : buildSelectionPdfPlan(facts.works, { gridCapacity });
+      : buildSelectionPdfPlan(facts.works, {
+          sort: settings.sort as PdfSelectionSort,
+          gridCapacity,
+        });
 
   const nominated = buildPlan();
   const gridCapacity = gridCapacityFor(
