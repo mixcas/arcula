@@ -192,7 +192,8 @@ describe("GET /selections/{sid}/artworks/{aid} — the work in the Selection", (
     expect(artwork.photos[0].original.url).toContain(`selection=${sid}`);
     // A visitor never learns a work has documents at all.
     expect(artwork.documents).toEqual([]);
-    expect(artwork).not.toHaveProperty("availability");
+    // The state rides the read for the public PDF; the page does not show it.
+    expect(artwork).toHaveProperty("availability", null);
   });
 
   it("reads a Draft — the point of the Selection", async () => {

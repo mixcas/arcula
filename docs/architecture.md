@@ -155,6 +155,12 @@ offset }` and the facets counted over the filtered set. The verdict is
   (a non-challenge refusal folds to the visitor's not-found) and
   `selectionGrantHeld`. There is no cap and no media: a Selection references
   works and owns no bytes.
+- `pdfSettingsRead.ts` · `pdfSettingsWrite.ts` — the PDF settings' shared API
+  halves: the read validates one stored column and answers the settings or
+  `undefined` (a malformed row is ignored wholesale, never thrown on), and the
+  write replaces the whole nullable column and stamps `updatedAt` for either
+  entity kind. Neither imports a Hono type; the route owns membership, the body
+  parse and the envelope.
 - `connectionList.ts` · `consentQuery.ts` — the account surface's pure halves:
   one row per client collapsed to the newest "last acted", and the signed
   consent query's rebuild and verification plus the `https:`-only client link.
@@ -269,8 +275,10 @@ operation shortened the legacy Catalogue and Artwork ids once),
 `artworkAvailabilitySchema` (`available`/`reserved`/`sold`/`on-consignment`,
 both pinned to their client types); the save schemas accept availability as
 `.nullable()`, the create treating an absent key as null and the update as
-"leave it alone", and the read schema makes it optional because a visitor's
-document does not carry it. The API never validates it against the Kind; the
+"leave it alone", and the read schema makes it optional for a legacy document
+written before the key existed. Every works read emits it because a visitor's
+public PDF prints the saved field set; the public pages do not display it. The
+API never validates it against the Kind; the
 create and update routes refuse it only when the Catalogue's Artwork fields turn
 it off. `schemas/catalogue.ts` holds `catalogueKindSchema`
 (`portfolio`/`collection`/`inventory`, pinned to `CatalogueKind`) and
@@ -375,7 +383,8 @@ public address is `components/catalogue/PublicSelectionPage.tsx` over
 `password-required` refusal folded to the shared `LockScreen`, the Selection
 read before the works read (so a refusal never issues the second round trip),
 the works passed through in the curator's order with Drafts included and no
-badge or availability, and the skin rendered with the Selection's subject and
+badge or displayed availability (the read carries it for the public PDF), and
+the skin rendered with the Selection's subject and
 the source Catalogue's resolved options — never a link to the Catalogue.
 `PublicSelectionArtworkPage.tsx` is the same shell for one work at
 `/selection/{sid}/artwork/{aid}`, loaded by `selectionArtworkLoader`: both
@@ -449,7 +458,8 @@ branching on the market state; a typed name wins, and the Edit page shows the
 artist the work records.
 The manage page and the Deleted view resolve `showAvailability` from the
 Catalogue's Kind and stored deviations, not from the Kind alone, and no public
-page renders availability at all; the API emits it on a member read only.
+page renders availability at all; every works read emits it, because a visitor's
+public PDF prints the saved field set.
 The General tab's Artwork fields card edits the same resolved set, and its save
 fold (`catalogueSettingsSave.ts`) normalises it back into the sparse map. The
 Catalogue PDF's preflight filters its printed columns by the enabled set, and

@@ -14,6 +14,7 @@ import {
   type Selection,
 } from "@arcula/shared";
 
+import ManageLayout from "@/components/manage/layout/ManageLayout";
 import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
@@ -141,60 +142,46 @@ const SelectionPdfBuilderPage: React.FC = () => {
 
   const head = <PageHead title={pageTitle("Selection PDF", selection?.name)} />;
 
+  // The lazy page replaces the route's fallback, so it owns the manage shell
+  // itself — the same fluid frame every other manage page renders in.
+  const shell = (body: React.ReactNode) => (
+    <>
+      {head}
+      <ManageLayout containerProps={{ fluid: true }}>{body}</ManageLayout>
+    </>
+  );
+
   if (!catalogueId || !selectionId) {
-    return (
-      <>
-        {head}
-        <Text>Selection not found</Text>
-      </>
-    );
+    return shell(<Text>Selection not found</Text>);
   }
 
   if (loading) {
-    return (
-      <>
-        {head}
-        <PageLoader label="Loading selection" />
-      </>
-    );
+    return shell(<PageLoader label="Loading selection" />);
   }
 
   if (error) {
-    return (
-      <>
-        {head}
-        <Text c="red">{error}</Text>
-      </>
-    );
+    return shell(<Text c="red">{error}</Text>);
   }
 
   if (!catalogue || !selection) {
-    return (
-      <>
-        {head}
-        <Text>Selection not found</Text>
-      </>
-    );
+    return shell(<Text>Selection not found</Text>);
   }
 
-  return (
-    <>
-      {head}
-      <PdfBuilder
-        kind="selection"
-        name={selection.name}
-        description={selection.description}
-        works={works}
-        sourceEnabled={sourceEnabled}
-        isPublic={selection.isPublic ?? false}
-        savedSettings={selection.pdfSettings ?? null}
-        onSave={onSave}
-        labels={{
-          empty:
-            "This selection has no works to print yet. The public PDF will show the cover and its name.",
-        }}
-      />
-    </>
+  return shell(
+    <PdfBuilder
+      kind="selection"
+      name={selection.name}
+      description={selection.description}
+      works={works}
+      sourceEnabled={sourceEnabled}
+      isPublic={selection.isPublic ?? false}
+      savedSettings={selection.pdfSettings ?? null}
+      onSave={onSave}
+      labels={{
+        empty:
+          "This selection has no works to print yet. The public PDF still prints its name.",
+      }}
+    />,
   );
 };
 

@@ -162,9 +162,10 @@ The defaults apply when the stored value is `null` or a key is absent:
 `version: 1`, `pageSize: "letter"`, `cover: true`, `crop: "contain"`,
 `fields: {}`, and `sort` `"artist-title"` for a Catalogue or `"position"` for a
 Selection. `"position"` is a Selection's curator order and is invalid for a
-Catalogue; a hand-edited Catalogue row that names it falls back to the Catalogue
-default rather than printing an order the entity cannot express. Both page
-sizes are portrait.
+Catalogue: a stored value that names it fails validation and is ignored
+wholesale, so the read resolves the shipped defaults rather than repairing one
+key. The resolver only fills absent keys; validity is the validator's decision.
+Both page sizes are portrait.
 
 ### Field resolution
 
@@ -203,9 +204,9 @@ Each entity carries a nullable `pdfSettings` jsonb column
 (`0016_pdf_settings`, additive and shipped alone). `null` is the normal state
 and resolves to the defaults at read time; nothing is backfilled. The public
 Catalogue and Selection reads carry the validated settings because a viewer
-cannot apply what it never receives. A malformed stored value is omitted rather
-than throwing, so an absent key resolves to the defaults and a bad row cannot
-break a public page.
+cannot apply what it never receives. A malformed stored value is ignored
+wholesale and omitted rather than repaired or thrown on, so the read resolves
+the shipped defaults and a bad row cannot break a public page.
 
 Two member-gated endpoints replace the whole object, or reset it with `null`:
 

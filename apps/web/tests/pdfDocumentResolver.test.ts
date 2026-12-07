@@ -10,21 +10,23 @@ import { describe, expect, it } from "vitest";
 import {
   ARTWORK_FIELD_KEYS,
   resolveArtworkFields,
+  resolvePdfFields,
+  resolvePdfSettings,
   type Artwork,
   type ArtworkFieldDeviations,
   type ArtworkFieldStates,
   type ArtworkPhoto,
   type CatalogueKind,
   type PdfSettings,
-  resolvePdfSettings,
 } from "@arcula/shared";
 
-import { type CataloguePdfPage } from "@/components/pdf/cataloguePdfPlan";
 import {
-  artworkPdfFields,
-  cataloguePdfFields,
-  cataloguePdfTexts,
+  buildCataloguePdfPlan,
+  type CataloguePdfPage,
+} from "@/components/pdf/cataloguePdfPlan";
+import {
   pdfTexts,
+  printedArtworkFields,
 } from "@/components/pdf/cataloguePdfPreflight";
 import {
   PDF_PHOTO_FLOOR,
@@ -71,6 +73,13 @@ const sourceEnabled = (
   kind: CatalogueKind,
   deviations: ArtworkFieldDeviations | null,
 ): ArtworkFieldStates => resolveArtworkFields(kind, deviations).enabled;
+
+/** The rows the shipped default settings print from a source's fields. */
+const printedFields = (
+  kind: CatalogueKind,
+  deviations: ArtworkFieldDeviations | null,
+) =>
+  printedArtworkFields(resolvePdfFields(sourceEnabled(kind, deviations), null));
 
 const settings = (overrides: Partial<PdfSettings> = {}): PdfSettings => ({
   ...resolvePdfSettings("catalogue", null),
@@ -131,12 +140,12 @@ describe("a null configuration reproduces today's document", () => {
       settings: null,
     });
 
-    const fields = cataloguePdfFields(catalogue);
+    const fields = printedFields(kind, deviations);
     expect(resolved.title).toBe("Flores Solares");
     expect(resolved.fields).toEqual(fields);
     expect(renderedArtworkIds(resolved.pages)).toEqual(["alpha", "zulu"]);
     expect(resolved.texts).toEqual(
-      cataloguePdfTexts(catalogue.name, works, fields),
+      pdfTexts(catalogue.name, buildCataloguePdfPlan(works), fields),
     );
     expect(resolved.settings).toEqual(resolvePdfSettings("catalogue", null));
   });
@@ -157,7 +166,7 @@ describe("a null configuration reproduces today's document", () => {
       settings: null,
     });
 
-    const fields = artworkPdfFields(kind, deviations);
+    const fields = printedFields(kind, deviations);
     const pages = buildSelectionPdfPlan(works);
     expect(resolved.title).toBe("Winter shortlist");
     expect(resolved.fields).toEqual(fields);

@@ -19,6 +19,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import SelectionPdfBuilderPage from "@/components/pdf/builder/SelectionPdfBuilderPage";
+import { SelectionPdfBuilderRoute } from "@/routePages";
+import { AuthContext, type AuthContextType } from "@/auth/AuthProvider";
 import {
   defaultPdfSettings,
   resolvePdfSettings,
@@ -163,6 +165,18 @@ const NavigateProbe: React.FC = () => {
   );
 };
 
+const auth: AuthContextType = {
+  currentUser: {
+    uid: "test-user",
+    email: "owner@example.test",
+    emailVerified: true,
+    displayName: "Test Owner",
+  },
+  me: null,
+  login: () => Promise.resolve(),
+  logout: () => Promise.resolve(),
+};
+
 const Harness: React.FC = () => (
   <>
     <LocationProbe />
@@ -170,6 +184,16 @@ const Harness: React.FC = () => (
     <SelectionPdfBuilderPage />
   </>
 );
+
+const renderWithAuth = (router: ReturnType<typeof createMemoryRouter>) => {
+  render(
+    <MantineProvider env="test">
+      <AuthContext.Provider value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext.Provider>
+    </MantineProvider>,
+  );
+};
 
 const renderBuilder = (entry = CANONICAL_PATH) => {
   const router = createMemoryRouter(
@@ -182,11 +206,7 @@ const renderBuilder = (entry = CANONICAL_PATH) => {
     ],
     { initialEntries: [entry] },
   );
-  render(
-    <MantineProvider env="test">
-      <RouterProvider router={router} />
-    </MantineProvider>,
-  );
+  renderWithAuth(router);
   return router;
 };
 
@@ -213,6 +233,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the Selection builder's reads and address", () => {
+  it("keeps the manage shell once the mounted page replaces the fallback", async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/manage/catalogue/:catalogueId/selection/:selectionId/pdf",
+          element: <SelectionPdfBuilderRoute />,
+        },
+      ],
+      { initialEntries: [CANONICAL_PATH] },
+    );
+    renderWithAuth(router);
+
+    // Wait for the lazy page itself, not the route's loading fallback: the
+    // mounted page must bring its own ManageLayout.
+    expect(await screen.findByTestId("pdf-builder-panel")).toBeInTheDocument();
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
   it("settles both slug segments and keeps the search", async () => {
     const router = renderBuilder(
       `/manage/catalogue/${CATALOGUE_ID}/selection/${SELECTION_ID}/pdf?q=picasso`,
@@ -288,13 +327,12 @@ describe("the Selection builder's reads and address", () => {
     expect(await screen.findByTestId("pdf-price-warning")).toBeInTheDocument();
   });
 
-  it("says when the Selection has no works to print", async () => {
+  it("shows the empty state when the Selection has no works to print", async () => {
     getWorks.mockResolvedValue([]);
     renderBuilder();
 
-    expect(
-      await screen.findByText(/this selection has no works to print yet/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(preview()).toBeInTheDocument();
   });
 });
 

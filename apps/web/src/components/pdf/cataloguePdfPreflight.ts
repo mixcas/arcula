@@ -11,24 +11,15 @@
 
 import {
   ARTWORK_FIELD_KEYS,
-  resolveArtworkFields,
-  resolvePdfFields,
   urlizeName,
   type Artwork,
-  type ArtworkFieldDeviations,
   type ArtworkFieldStates,
-  type Catalogue,
-  type CatalogueKind,
 } from "@arcula/shared";
 
-import {
-  buildCataloguePdfPlan,
-  type CataloguePdfPage,
-} from "./cataloguePdfPlan";
+import { type CataloguePdfPage } from "./cataloguePdfPlan";
 import {
   artworkMetadata,
   PDF_LEADING_FIELDS,
-  placeInBox,
   type PdfMetadataFieldKey,
 } from "./pdfGeometry";
 
@@ -45,7 +36,7 @@ const PRINT_DPI = 300;
  * metadata, and A4's is narrower. A photo is `contain` fitted, so this box's
  * aspect crops nothing. See `docs/specs/pdf-export.md`, **Page geometry**.
  */
-export const PHOTO_PRINT_BOX = {
+const PHOTO_PRINT_BOX = {
   left: 54,
   top: 60,
   width: 504,
@@ -62,7 +53,7 @@ export interface PixelSize {
  *
  * The width is exactly 2100 px (504 pt), but the height is 2416.67 px and
  * rounds up, so a photo converted into this box can print a hair taller than the
- * box itself; `placeInPhotoBox` caps that away. The height
+ * box itself; `placeInBox` caps that away. The height
  * is also what makes `xxlarge` (`apps/api/src/media/variants.ts`) necessary:
  * `xlarge`'s 2400 cap falls 17 px short of it, so the largest page would print
  * 3 pt under its box.
@@ -114,22 +105,6 @@ export const printedSize = (pixels: PixelSize): PointSize => ({
   height: (pixels.height * 72) / PRINT_DPI,
 });
 
-export interface PhotoPlacement extends PointSize {
-  left: number;
-  top: number;
-}
-
-/**
- * Where a converted photo sits on the page: its print size, centred in the
- * print box and capped at it.
- *
- * This is `contain` with no upscaling — the photo keeps its own proportions
- * and is never stretched to fill the box — and it is why a small source still
- * prints small rather than being blown up to a blurry full page.
- */
-export const placeInPhotoBox = (printed: PointSize): PhotoPlacement =>
-  placeInBox(printed, PHOTO_PRINT_BOX);
-
 /** The copy a failed photo page draws instead of the image. */
 export const IMAGE_UNAVAILABLE = "Image unavailable";
 
@@ -157,33 +132,6 @@ export function printedArtworkFields(
       ...ARTWORK_FIELD_KEYS.filter((field) => enabled[field]),
     ],
   };
-}
-
-/**
- * The same answer, resolved from a Kind and the stored deviations.
- *
- * The source ceiling is the Kind's resolved fields; the fixed fields lead and
- * money stays off unless a stored setting names it, which is the shipped
- * default the export itself resolves.
- */
-export function artworkPdfFields(
-  kind: CatalogueKind,
-  artworkFields: ArtworkFieldDeviations | null | undefined,
-): PrintedArtworkFields {
-  return printedArtworkFields(
-    resolvePdfFields(resolveArtworkFields(kind, artworkFields).enabled, null),
-  );
-}
-
-/**
- * The same answer, resolved from a Catalogue: the public read carries its
- * deviations, so a visitor and a member resolve exactly the same rows. Nothing
- * member-only is read.
- */
-export function cataloguePdfFields(
-  catalogue: Pick<Catalogue, "kind" | "artworkFields">,
-): PrintedArtworkFields {
-  return artworkPdfFields(catalogue.kind, catalogue.artworkFields);
 }
 
 const valuesFor = (artwork: Artwork, fields: PrintedArtworkFields): string[] =>
@@ -237,20 +185,6 @@ export function pdfTexts(
 
   texts.add(IMAGE_UNAVAILABLE);
   return [...texts];
-}
-
-/**
- * Every distinct string a Catalogue's document draws, in document order.
- *
- * The Catalogue's own plan is the source, so only exportable works contribute
- * and the order is the reading order rather than the stored array's.
- */
-export function cataloguePdfTexts(
-  catalogueName: string,
-  artworks: Artwork[],
-  fields: PrintedArtworkFields,
-): string[] {
-  return pdfTexts(catalogueName, buildCataloguePdfPlan(artworks), fields);
 }
 
 /**

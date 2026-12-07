@@ -693,9 +693,9 @@ the create and update routes resolve the enabled set and refuse any payload key
 the Catalogue turned off with `400 field-disabled`, naming the fields in
 `error.fields` and in the message (`apps/api/src/artworkFieldRefusal.ts`). That
 is a separate code from `field-not-writable` because the remedy differs — a stale
-form must re-read the Catalogue, not stop sending a server-managed field. A
-member read always emits `availability`, null included; a visitor's document does
-not carry it, and no route gates on it.
+form must re-read the Catalogue, not stop sending a server-managed field. Every
+works read emits `availability`, null included, because a visitor's public PDF
+prints the saved field set; no route gates on it.
 
 Sharing is built. The owner creates an invitation; the mail is the only place
 the raw token exists, and the invited account previews, accepts or declines it.
@@ -874,10 +874,10 @@ and deletes its grants, leaving every work, photo and the Catalogue untouched.
 works only — `artworks.deletedAt IS NULL` — ordered by `position, artworkId`,
 with **no status filter**: Drafts are included, which is the decision. A work
 deleted in its Catalogue therefore leaves the Selection without a row being
-removed and returns on restore. The audience decides only what a document
-carries: a member sees status, availability and documents, a visitor sees the
-work without them — and both see a Draft's images, because the photo URLs carry
-the Selection's media scope.
+removed and returns on restore. The audience decides only whether a work's
+documents ride: a member sees them, a visitor does not. Availability rides every
+read — the public PDF prints it — and both see a Draft's images, because the
+photo URLs carry the Selection's media scope.
 
 The public read answers the Selection document plus `catalogueName`, `skin`,
 `skinOptions`, `kind` and `artworkFields` — enough to render in the source
@@ -1362,8 +1362,9 @@ the Catalogue's, a `password-required` refusal folded to the shared `LockScreen`
 (named for a selection), and the Selection read before the works read, so a
 refused Selection never issues the second round trip. The works arrive in the
 curator's order with Drafts included, and the page passes them untouched: a
-public view never badges a Draft, never prints availability (the visitor
-serializer omits it) and never links a work to the Catalogue's address — the
+public view never badges a Draft, never prints availability (the read carries it
+for the public PDF, but the page does not display it) and never links a work to
+the Catalogue's address — the
 link is `/selection/{slug}/artwork/{slug}`. The skin gains a third view,
 `selection`, and reads a `subject` rather than a `Catalogue` document: the
 Selection's own name and description, with the source Catalogue's
@@ -1483,9 +1484,9 @@ list, the grid and the Deleted view badge a work's availability beside its Draft
 badge exactly when the Catalogue records the field: the page resolves the enabled
 set from the catalogue's kind and stored deviations and passes `showAvailability`
 down, so a value the Catalogue does not record is never shown. The public views
-render none of it — availability is a member-facing market fact, never a second
-gate, so a sold published work stays visible to a visitor and the API leaves the
-key off a visitor's document altogether.
+render none of it either — availability is never a second gate, so a sold
+published work stays visible — though every works read carries the key, because
+a visitor's public PDF prints the saved field set.
 
 The **Catalogue PDF** prints the fields the Catalogue records, narrowed by its
 own saved PDF settings. All thirteen registry fields are printable; Title and

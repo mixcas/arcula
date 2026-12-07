@@ -12,6 +12,7 @@ import {
   type PdfSettings,
 } from "@arcula/shared";
 
+import ManageLayout from "@/components/manage/layout/ManageLayout";
 import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
@@ -111,60 +112,46 @@ const CataloguePdfBuilderPage: React.FC = () => {
 
   const head = <PageHead title={pageTitle("Catalogue PDF", catalogue?.name)} />;
 
+  // The lazy page replaces the route's fallback, so it owns the manage shell
+  // itself — the same fluid frame every other manage page renders in.
+  const shell = (body: React.ReactNode) => (
+    <>
+      {head}
+      <ManageLayout containerProps={{ fluid: true }}>{body}</ManageLayout>
+    </>
+  );
+
   if (!catalogueId) {
-    return (
-      <>
-        {head}
-        <Text>Catalogue not found</Text>
-      </>
-    );
+    return shell(<Text>Catalogue not found</Text>);
   }
 
   if (loading) {
-    return (
-      <>
-        {head}
-        <PageLoader label="Loading catalogue" />
-      </>
-    );
+    return shell(<PageLoader label="Loading catalogue" />);
   }
 
   if (error) {
-    return (
-      <>
-        {head}
-        <Text c="red">{error}</Text>
-      </>
-    );
+    return shell(<Text c="red">{error}</Text>);
   }
 
   if (!catalogue) {
-    return (
-      <>
-        {head}
-        <Text>Catalogue not found</Text>
-      </>
-    );
+    return shell(<Text>Catalogue not found</Text>);
   }
 
-  return (
-    <>
-      {head}
-      <PdfBuilder
-        kind="catalogue"
-        name={catalogue.name}
-        description={catalogue.description}
-        works={works}
-        sourceEnabled={sourceEnabled}
-        isPublic={catalogue.isPublic ?? false}
-        savedSettings={catalogue.pdfSettings ?? null}
-        onSave={onSave}
-        labels={{
-          empty:
-            "This catalogue has no published artworks to print yet. The public PDF will show the cover and its name.",
-        }}
-      />
-    </>
+  return shell(
+    <PdfBuilder
+      kind="catalogue"
+      name={catalogue.name}
+      description={catalogue.description}
+      works={works}
+      sourceEnabled={sourceEnabled}
+      isPublic={catalogue.isPublic ?? false}
+      savedSettings={catalogue.pdfSettings ?? null}
+      onSave={onSave}
+      labels={{
+        empty:
+          "This catalogue has no published artworks to print yet. The public PDF still prints its name.",
+      }}
+    />,
   );
 };
 

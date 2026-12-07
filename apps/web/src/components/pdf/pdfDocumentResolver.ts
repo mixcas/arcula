@@ -99,9 +99,11 @@ export function resolvePdfDocument(
   const enabledFields = resolvePdfFields(facts.sourceEnabled, settings);
   const fields = printedArtworkFields(enabledFields);
   const geometry = pdfPageMetrics(settings.pageSize);
-  // `resolvePdfSettings` has already removed the Selection-only `position`
-  // order from a Catalogue, so the plan only ever sees a Catalogue order; a
-  // Selection keeps `position` or one of the shared orders.
+  // The Catalogue plan takes only the four Catalogue orders. A validated
+  // Catalogue value never names `position`; the guard keeps an unvalidated
+  // caller from handing the Catalogue plan an order it cannot express, and the
+  // Catalogue default is the safe reading. A Selection keeps `position` or one
+  // of the shared orders and its plan handles both.
   const sort = settings.sort === "position" ? "artist-title" : settings.sort;
   const buildPlan = (gridCapacity?: number): CataloguePdfPage[] =>
     facts.kind === "catalogue"

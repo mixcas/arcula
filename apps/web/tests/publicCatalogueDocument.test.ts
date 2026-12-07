@@ -200,6 +200,18 @@ describe("the public Catalogue document", () => {
     expect(result.html).toContain("This catalogue is not available.");
   });
 
+  it("does not print a work's availability, though the read now carries it", async () => {
+    const { transport } = readyTransport(
+      { artworkFields: { availability: true } },
+      [artworkWire({ availability: "on-consignment" })],
+    );
+
+    const result = await renderCatalogue(transport);
+
+    expect(result.status).toBe(200);
+    expect(result.html).not.toContain("On consignment");
+  });
+
   it("projects the visitor-private artwork fields out of the document", async () => {
     const markers = {
       notes: "MARKER-NOTES",

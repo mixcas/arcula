@@ -58,6 +58,14 @@ const REACT_PDF_PAGE_SIZE: Readonly<Record<PdfPageSize, "LETTER" | "A4">> = {
 
 type PdfFontFamily = string | string[];
 
+/** The four facts every page of one document shares. */
+interface PdfPageFrame {
+  title: string;
+  metrics: PdfPageMetrics;
+  pageSize: PdfPageSize;
+  fontFamily: PdfFontFamily;
+}
+
 /** The converted photos by photo id; an absent id draws the placeholder. */
 export type PdfPhotoSources = ReadonlyMap<string, ConvertedPhoto>;
 
@@ -195,123 +203,121 @@ const MetadataColumns: React.FC<{
 };
 
 const PhotoPage: React.FC<{
+  frame: PdfPageFrame;
   page: PdfPhotoPage;
   source: ConvertedPhoto | undefined;
-  title: string;
-  metrics: PdfPageMetrics;
-  pageSize: PdfPageSize;
   crop: PdfCrop;
-  fontFamily: PdfFontFamily;
-}> = ({ page, source, title, metrics, pageSize, crop, fontFamily }) => (
-  <Page
-    size={REACT_PDF_PAGE_SIZE[pageSize]}
-    wrap={false}
-    style={[styles.page, { minHeight: metrics.height, fontFamily }]}
-  >
-    <PageHeader name={title} metrics={metrics} />
-    {/* A photo that failed has no source and draws the placeholder in the same
+}> = ({ frame, page, source, crop }) => {
+  const { title, metrics, pageSize, fontFamily } = frame;
+  return (
+    <Page
+      size={REACT_PDF_PAGE_SIZE[pageSize]}
+      wrap={false}
+      style={[styles.page, { minHeight: metrics.height, fontFamily }]}
+    >
+      <PageHeader name={title} metrics={metrics} />
+      {/* A photo that failed has no source and draws the placeholder in the same
         box. The page itself is unaffected: the plan, not the image, decides
         how many pages the document has. */}
-    {source ? (
-      // The clipping View is the photo's box: `contain` draws wholly inside
-      // it, while `cover` overflows and is cropped here rather than painting
-      // over the metadata or off the page.
-      <View
-        style={{
-          position: "absolute",
-          ...page.imageBox,
-          overflow: "hidden",
-        }}
-      >
-        <Image
-          src={source.blob}
+      {source ? (
+        // The clipping View is the photo's box: `contain` draws wholly inside
+        // it, while `cover` overflows and is cropped here rather than painting
+        // over the metadata or off the page.
+        <View
           style={{
             position: "absolute",
-            ...insideBox(
-              placeInBox(printedSize(source.pixels), page.imageBox, crop),
-              page.imageBox,
-            ),
+            ...page.imageBox,
+            overflow: "hidden",
           }}
-        />
-      </View>
-    ) : (
-      <View
-        style={{
-          position: "absolute",
-          ...page.imageBox,
-          borderWidth: 0.75,
-          borderColor: "#c9c9c9",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ fontSize: metrics.bodySize, color: "#666666" }}>
-          {IMAGE_UNAVAILABLE}
-        </Text>
-      </View>
-    )}
-    <MetadataColumns page={page} metrics={metrics} />
-  </Page>
-);
+        >
+          <Image
+            src={source.blob}
+            style={{
+              position: "absolute",
+              ...insideBox(
+                placeInBox(printedSize(source.pixels), page.imageBox, crop),
+                page.imageBox,
+              ),
+            }}
+          />
+        </View>
+      ) : (
+        <View
+          style={{
+            position: "absolute",
+            ...page.imageBox,
+            borderWidth: 0.75,
+            borderColor: "#c9c9c9",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: metrics.bodySize, color: "#666666" }}>
+            {IMAGE_UNAVAILABLE}
+          </Text>
+        </View>
+      )}
+      <MetadataColumns page={page} metrics={metrics} />
+    </Page>
+  );
+};
 
 /** The rest of a long record, on a page of its own, with the same header. */
 const MetadataPage: React.FC<{
+  frame: PdfPageFrame;
   page: PdfMetadataPage;
-  title: string;
-  metrics: PdfPageMetrics;
-  pageSize: PdfPageSize;
-  fontFamily: PdfFontFamily;
-}> = ({ page, title, metrics, pageSize, fontFamily }) => (
-  <Page
-    size={REACT_PDF_PAGE_SIZE[pageSize]}
-    wrap={false}
-    style={[styles.page, { minHeight: metrics.height, fontFamily }]}
-  >
-    <PageHeader name={title} metrics={metrics} />
-    <MetadataColumns page={page} metrics={metrics} />
-  </Page>
-);
+}> = ({ frame, page }) => {
+  const { title, metrics, pageSize, fontFamily } = frame;
+  return (
+    <Page
+      size={REACT_PDF_PAGE_SIZE[pageSize]}
+      wrap={false}
+      style={[styles.page, { minHeight: metrics.height, fontFamily }]}
+    >
+      <PageHeader name={title} metrics={metrics} />
+      <MetadataColumns page={page} metrics={metrics} />
+    </Page>
+  );
+};
 
 const GridPage: React.FC<{
+  frame: PdfPageFrame;
   page: PdfGridPage;
-  title: string;
-  metrics: PdfPageMetrics;
-  pageSize: PdfPageSize;
-  fontFamily: PdfFontFamily;
-}> = ({ page, title, metrics, pageSize, fontFamily }) => (
-  <Page
-    size={REACT_PDF_PAGE_SIZE[pageSize]}
-    wrap={false}
-    style={[styles.page, { minHeight: metrics.height, fontFamily }]}
-  >
-    <PageHeader name={title} metrics={metrics} />
-    {page.cells.map((cell) => (
-      <MetadataLines
-        key={cell.artwork.id}
-        lines={cell.lines}
-        left={cell.left}
-        top={cell.top}
-        width={cell.width}
-        metrics={metrics}
-      />
-    ))}
-  </Page>
-);
+}> = ({ frame, page }) => {
+  const { title, metrics, pageSize, fontFamily } = frame;
+  return (
+    <Page
+      size={REACT_PDF_PAGE_SIZE[pageSize]}
+      wrap={false}
+      style={[styles.page, { minHeight: metrics.height, fontFamily }]}
+    >
+      <PageHeader name={title} metrics={metrics} />
+      {page.cells.map((cell) => (
+        <MetadataLines
+          key={cell.artwork.id}
+          lines={cell.lines}
+          left={cell.left}
+          top={cell.top}
+          width={cell.width}
+          metrics={metrics}
+        />
+      ))}
+    </Page>
+  );
+};
 
-const EmptyPage: React.FC<{
-  title: string;
-  metrics: PdfPageMetrics;
-  pageSize: PdfPageSize;
-  fontFamily: PdfFontFamily;
-}> = ({ title, metrics, pageSize, fontFamily }) => (
-  <Page
-    size={REACT_PDF_PAGE_SIZE[pageSize]}
-    wrap={false}
-    style={[styles.page, { minHeight: metrics.height, fontFamily }]}
-  >
-    <PageHeader name={title} metrics={metrics} />
-  </Page>
-);
+const EmptyPage: React.FC<{ frame: PdfPageFrame }> = ({ frame }) => {
+  const { title, metrics, pageSize, fontFamily } = frame;
+  return (
+    <Page
+      size={REACT_PDF_PAGE_SIZE[pageSize]}
+      wrap={false}
+      style={[styles.page, { minHeight: metrics.height, fontFamily }]}
+    >
+      <PageHeader name={title} metrics={metrics} />
+    </Page>
+  );
+};
 
 /**
  * The cover page: the entity's name and description, before the plan.
@@ -321,48 +327,49 @@ const EmptyPage: React.FC<{
  * introducing itself.
  */
 const CoverPage: React.FC<{
+  frame: PdfPageFrame;
   cover: PdfCover;
-  metrics: PdfPageMetrics;
-  pageSize: PdfPageSize;
-  fontFamily: PdfFontFamily;
-}> = ({ cover, metrics, pageSize, fontFamily }) => (
-  <Page
-    size={REACT_PDF_PAGE_SIZE[pageSize]}
-    wrap={false}
-    style={[styles.page, { minHeight: metrics.height, fontFamily }]}
-  >
-    <View
-      style={{
-        position: "absolute",
-        left: metrics.margin,
-        top: metrics.height * 0.2727,
-        width: metrics.contentWidth,
-      }}
+}> = ({ frame, cover }) => {
+  const { metrics, pageSize, fontFamily } = frame;
+  return (
+    <Page
+      size={REACT_PDF_PAGE_SIZE[pageSize]}
+      wrap={false}
+      style={[styles.page, { minHeight: metrics.height, fontFamily }]}
     >
-      <Text
+      <View
         style={{
-          fontSize: 36,
-          lineHeight: 1.2,
-          fontWeight: 700,
-          paddingRight: 6,
+          position: "absolute",
+          left: metrics.margin,
+          top: metrics.height * 0.2727,
+          width: metrics.contentWidth,
         }}
       >
-        {cover.name}
-      </Text>
-      {cover.description ? (
         <Text
           style={{
-            marginTop: 24,
-            fontSize: metrics.bodySize,
-            lineHeight: metrics.lineHeight / metrics.bodySize,
+            fontSize: 36,
+            lineHeight: 1.2,
+            fontWeight: 700,
+            paddingRight: 6,
           }}
         >
-          {cover.description}
+          {cover.name}
         </Text>
-      ) : null}
-    </View>
-  </Page>
-);
+        {cover.description ? (
+          <Text
+            style={{
+              marginTop: 24,
+              fontSize: metrics.bodySize,
+              lineHeight: metrics.lineHeight / metrics.bodySize,
+            }}
+          >
+            {cover.description}
+          </Text>
+        ) : null}
+      </View>
+    </Page>
+  );
+};
 
 export interface CataloguePdfProps {
   /** The name the document and every page header print. */
@@ -396,65 +403,39 @@ export const CataloguePdf: React.FC<CataloguePdfProps> = ({
   fallbackFamilies,
   photoSources,
 }) => {
-  const fontFamily: PdfFontFamily = ["Darker Grotesque", ...fallbackFamilies];
-  const metrics = pdfPageMetrics(pageSize);
+  const frame: PdfPageFrame = {
+    title,
+    metrics: pdfPageMetrics(pageSize),
+    pageSize,
+    fontFamily: ["Darker Grotesque", ...fallbackFamilies],
+  };
 
   return (
     <Document title={title} creator="Arcula" producer="Arcula">
-      {cover ? (
-        <CoverPage
-          cover={cover}
-          metrics={metrics}
-          pageSize={pageSize}
-          fontFamily={fontFamily}
-        />
-      ) : null}
+      {cover ? <CoverPage frame={frame} cover={cover} /> : null}
       {pages.map((page, index) => {
         if (page.kind === "empty") {
-          return (
-            <EmptyPage
-              key={`empty-${index}`}
-              title={title}
-              metrics={metrics}
-              pageSize={pageSize}
-              fontFamily={fontFamily}
-            />
-          );
+          return <EmptyPage key={`empty-${index}`} frame={frame} />;
         }
         if (page.kind === "grid") {
-          return (
-            <GridPage
-              key={`grid-${index}`}
-              page={page}
-              title={title}
-              metrics={metrics}
-              pageSize={pageSize}
-              fontFamily={fontFamily}
-            />
-          );
+          return <GridPage key={`grid-${index}`} frame={frame} page={page} />;
         }
         if (page.kind === "metadata") {
           return (
             <MetadataPage
               key={`metadata-${page.artwork.id}-${index}`}
+              frame={frame}
               page={page}
-              title={title}
-              metrics={metrics}
-              pageSize={pageSize}
-              fontFamily={fontFamily}
             />
           );
         }
         return (
           <PhotoPage
             key={`photo-${page.photo.id}-${index}`}
+            frame={frame}
             page={page}
             source={photoSources.get(page.photo.id)}
-            title={title}
-            metrics={metrics}
-            pageSize={pageSize}
             crop={crop}
-            fontFamily={fontFamily}
           />
         );
       })}

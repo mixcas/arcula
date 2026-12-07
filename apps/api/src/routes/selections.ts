@@ -32,8 +32,6 @@
 
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
-import { eq } from "drizzle-orm";
-import { selections as selectionsTable } from "@arcula/db";
 import {
   selectionCreateSchema,
   selectionPdfSettingsWriteSchema,
@@ -56,7 +54,6 @@ import {
   memberCatalogueForSelection,
 } from "../authorize";
 import { CLIENT_ADDRESS_HEADER, clientAddress } from "../clientAddress";
-import { db } from "../db";
 import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
 import { param, parseBody } from "../http";
@@ -68,6 +65,7 @@ import {
   readSelectionWorks,
 } from "../selectionRead";
 import { grantCookieOptions } from "../grants";
+import { writePdfSettings } from "../pdfSettingsWrite";
 import {
   addSelectionWorks,
   createSelection,
@@ -75,7 +73,6 @@ import {
   replaceSelectionWorks,
   writeSelection,
 } from "../selectionWrite";
-import { wireTimestamp } from "../serialize";
 import { requireSession, resolveSession } from "../session";
 import { selectionUnlockScope, unlockProtected } from "../unlock";
 
@@ -167,12 +164,7 @@ selectionRoutes.put(
       c,
       selectionPdfSettingsWriteSchema,
     );
-    const now = new Date();
-    await db
-      .update(selectionsTable)
-      .set({ pdfSettings: settings, updatedAt: now })
-      .where(eq(selectionsTable.id, selection.id));
-    return c.json({ pdfSettings: settings, updatedAt: wireTimestamp(now) });
+    return c.json(await writePdfSettings("selection", selection.id, settings));
   },
 );
 

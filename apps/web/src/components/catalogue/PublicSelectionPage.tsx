@@ -32,8 +32,8 @@ import { selectionService } from "@/services/selectionService";
  *
  * The works arrive in the curator's order, Drafts included — the server's one
  * rule for every audience. Public pages never badge a Draft and never print
- * availability (the visitor serializer omits it); a work links under the
- * Selection's own address, never the Catalogue's.
+ * availability, though the read carries it so the public PDF can; a work links
+ * under the Selection's own address, never the Catalogue's.
  */
 const PublicSelectionPage: React.FC = () => {
   const { selectionId: param } = useParams<{ selectionId: string }>();

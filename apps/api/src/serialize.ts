@@ -43,7 +43,6 @@ import {
   pdfConfirmProgressSchema,
   pdfImportResultSchema,
   pdfImportStatusSchema,
-  validatePdfSettings,
   type ArtworkAvailability,
   type ArtworkRead,
   type ArtworkStatus,
@@ -60,6 +59,7 @@ import {
 import type { ZodType } from "zod";
 import { pdfChunkStateSchema } from "./pdfImport/analyze";
 import { ApiError } from "./errors";
+import { parseStoredPdfSettings } from "./pdfSettingsRead";
 import type { CatalogueAudience } from "./access";
 import {
   extensionFor,
@@ -362,9 +362,9 @@ function serializeDocument(
  *  (`mediaNamespaceOf`), not the artwork's `userId`: a transfer changes the
  *  owner and must leave every URL pointing at the same object.
  *
- *  `audience` decides whether `availability` — a member-facing market fact —
- *  is on the document at all: a member read carries the key (null included),
- *  and a visitor's read does not, though the row stores the value either way.
+ *  `availability` rides every document because a visitor's public PDF prints
+ *  the saved field set; the public pages simply do not display it. Null is the
+ *  absence of a market state, and the key is always present.
  *
  *  `options.selectionId` is the Selection scope: every **photo** URL gains
  *  `&selection={id}`, so the media proxy can admit a Draft's image through the
@@ -378,7 +378,6 @@ export interface SerializeArtworkOptions {
 export function serializeArtwork(
   joined: ArtworkJoined,
   namespaceId: string,
-  audience: CatalogueAudience,
   options: SerializeArtworkOptions = {},
 ): ArtworkRead {
   const { artwork, photos, documents, variants } = joined;
@@ -420,12 +419,9 @@ export function serializeArtwork(
     updatedAt: wireTimestamp(artwork.updatedAt),
     // A blank field is an ABSENT key, not a null value — the document shape.
     ...presentTextFields(artwork),
+    // Every audience gets the key; null is the absence of a market state.
+    availability: availabilityOf(artwork.availability),
   };
-  // A member sees the absence of a market state as a fact (null, not a missing
-  // key); a visitor does not see the key at all.
-  if (audience === "member") {
-    document.availability = availabilityOf(artwork.availability);
-  }
   return document;
 }
 
@@ -481,11 +477,9 @@ export function serializeCatalogue(
   // viewer cannot apply what it never receives. A malformed row is omitted —
   // an absent key resolves to the shipped defaults — rather than throwing: a
   // bad column must never take down a public page.
-  if (row.pdfSettings !== null) {
-    const parsed = validatePdfSettings(row.pdfSettings, "catalogue");
-    if (parsed.ok && parsed.settings !== null) {
-      out.pdfSettings = parsed.settings;
-    }
+  const pdfSettings = parseStoredPdfSettings(row.pdfSettings, "catalogue");
+  if (pdfSettings !== undefined) {
+    out.pdfSettings = pdfSettings;
   }
   return out;
 }

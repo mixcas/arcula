@@ -108,10 +108,11 @@ export const artworkSchema = z.object({
   // in front of the catalogue's gate. The catalogue is the only gate on a
   // visitor (ADR-0003); this is the owner's own choice within it.
   status: artworkStatusSchema.default("published"),
-  // A member-facing market fact on the kinds that sell work. The API accepts
-  // it on every kind — it never validates it against the catalogue's kind —
-  // and the form only surfaces it where `catalogueSurface` says it is in play.
-  // `null` means the work carries no market state.
+  // A market state on the kinds that sell work. The API accepts it on every
+  // kind — it never validates it against the catalogue's kind — and the form
+  // only surfaces it where `catalogueSurface` says it is in play. `null` means
+  // the work carries no market state. It is never a gate; a public PDF prints
+  // it only when the entity's saved settings enable the field.
   availability: artworkAvailabilitySchema.nullable().optional(),
 });
 

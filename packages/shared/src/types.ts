@@ -156,11 +156,11 @@ export interface Artwork {
   // The owner's choice, and the only per-work field a visitor is gated on.
   // Absent on a document written before it existed, and read as `published`.
   status?: ArtworkStatus;
-  // A member-facing market state on a Portfolio or an Inventory. Null (or
-  // absent on an old document) means the work carries none — every Collection
-  // work. The key is emitted on a member read only, so a visitor's document
-  // never carries it. Never a second gate: a published work stays visible
-  // whatever this says.
+  // A market state on a Portfolio or an Inventory. Null (or absent on an old
+  // document) means the work carries none — every Collection work. Every works
+  // read emits the key because a visitor's public PDF prints the saved field
+  // set; the public pages do not display it. Never a second gate: a published
+  // work stays visible whatever this says.
   availability?: ArtworkAvailability | null;
   // Soft delete. `null` means live; a timestamp means deleted and the row is
   // kept (reversible). Stamped and cleared by artworkService only — the

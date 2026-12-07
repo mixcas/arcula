@@ -24,7 +24,6 @@ import {
 } from "@arcula/db";
 import {
   artworkFieldDeviationsSchema,
-  validatePdfSettings,
   type ArtworkRead,
   type SelectionPageRow,
   type SelectionPublicRead,
@@ -36,6 +35,7 @@ import type { ArtworkRow, CatalogueRow, SelectionRow } from "./authorize";
 import { db } from "./db";
 import { ApiError } from "./errors";
 import { mediaNamespaceOf } from "./media/keys";
+import { parseStoredPdfSettings } from "./pdfSettingsRead";
 import {
   catalogueKindOf,
   isSkinOptions,
@@ -64,11 +64,9 @@ export function readSelection(row: SelectionRow): SelectionRead {
   // The stored PDF configuration, validated on the way out. A malformed row is
   // omitted — an absent key resolves to the shipped defaults — rather than
   // throwing: a bad column must never take down a read.
-  if (row.pdfSettings !== null) {
-    const parsed = validatePdfSettings(row.pdfSettings, "selection");
-    if (parsed.ok && parsed.settings !== null) {
-      out.pdfSettings = parsed.settings;
-    }
+  const pdfSettings = parseStoredPdfSettings(row.pdfSettings, "selection");
+  if (pdfSettings !== undefined) {
+    out.pdfSettings = pdfSettings;
   }
   return out;
 }
@@ -107,11 +105,12 @@ export function readPublicSelection(
   // The public viewer applies the saved settings, so the link prints the
   // member's configuration. A malformed row is omitted (defaults) rather than
   // failing a public page.
-  if (selection.pdfSettings !== null) {
-    const parsed = validatePdfSettings(selection.pdfSettings, "selection");
-    if (parsed.ok && parsed.settings !== null) {
-      document.pdfSettings = parsed.settings;
-    }
+  const pdfSettings = parseStoredPdfSettings(
+    selection.pdfSettings,
+    "selection",
+  );
+  if (pdfSettings !== undefined) {
+    document.pdfSettings = pdfSettings;
   }
   const out: SelectionPublicRead = {
     selection: document,
@@ -307,7 +306,6 @@ async function serializeWorks(
     const document = serializeArtwork(
       { artwork, ...(grouped.get(artwork.id) ?? noChildren()) },
       namespaceId,
-      audience,
       { selectionId },
     );
     return audience === "member" ? document : { ...document, documents: [] };

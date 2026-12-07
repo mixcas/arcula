@@ -18,7 +18,7 @@ export interface SortOptionProps extends PdfOptionGroupProps {
    * The orders this document offers, in display order.
    *
    * It defaults to the Catalogue's four. A Selection passes its own vocabulary
-   * (which adds `position`) in #478, together with a label for every order.
+   * (which adds `position`) together with a label for every order.
    */
   sorts?: readonly PdfSort[];
   /** Overrides or extends the default labels, keyed by the stored order. */

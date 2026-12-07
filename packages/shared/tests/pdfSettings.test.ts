@@ -185,21 +185,6 @@ describe("resolvePdfSettings", () => {
       fields: { medium: false },
     });
   });
-
-  it("never gives a Catalogue the Selection-only position order", () => {
-    // A hand-edited or older row is still refused the order the entity cannot
-    // use, rather than printing whatever the column happened to say.
-    const stored = {
-      version: 1,
-      pageSize: "letter",
-      cover: true,
-      crop: "contain",
-      sort: "position",
-      fields: {},
-    } satisfies PdfSettings;
-
-    expect(resolvePdfSettings("catalogue", stored).sort).toBe("artist-title");
-  });
 });
 
 describe("the money default", () => {

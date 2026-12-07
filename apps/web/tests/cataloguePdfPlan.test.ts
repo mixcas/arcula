@@ -193,24 +193,21 @@ describe("buildCataloguePdfPlan sort orders", () => {
   });
 
   it("orders by title", () => {
-    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "title"))).toEqual([
-      "new",
-      "undated",
-      "middle",
-      "old",
-    ]);
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "title" })),
+    ).toEqual(["new", "undated", "middle", "old"]);
   });
 
   it("puts the newest dated work first for date-desc", () => {
     expect(
-      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "date-desc" })),
     ).toEqual(["new", "middle", "old", "undated"]);
   });
 
   it("puts the oldest dated work first for date-asc", () => {
-    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "date-asc"))).toEqual(
-      ["old", "middle", "new", "undated"],
-    );
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "date-asc" })),
+    ).toEqual(["old", "middle", "new", "undated"]);
   });
 
   it("reads the first four-digit year from free text and leaves undated last both ways", () => {
@@ -222,11 +219,11 @@ describe("buildCataloguePdfPlan sort orders", () => {
       artwork({ id: "empty", artistName: "E", dateOfCreation: "" }),
     ];
 
-    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "date-asc"))).toEqual(
-      ["range", "circa", "spring", "unknown", "empty"],
-    );
     expect(
-      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "date-asc" })),
+    ).toEqual(["range", "circa", "spring", "unknown", "empty"]);
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "date-desc" })),
     ).toEqual(["spring", "circa", "range", "unknown", "empty"]);
   });
 
@@ -259,7 +256,7 @@ describe("buildCataloguePdfPlan sort orders", () => {
     ];
 
     expect(
-      plannedArtworkIds(buildCataloguePdfPlan(works, "date-desc")),
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "date-desc" })),
     ).toEqual(["a", "p02", "p2", "b"]);
   });
 
@@ -270,11 +267,9 @@ describe("buildCataloguePdfPlan sort orders", () => {
       artwork({ id: "a", artistName: "Alpha", title: "Same" }),
     ];
 
-    expect(plannedArtworkIds(buildCataloguePdfPlan(works, "title"))).toEqual([
-      "a",
-      "z",
-      "b",
-    ]);
+    expect(
+      plannedArtworkIds(buildCataloguePdfPlan(works, { sort: "title" })),
+    ).toEqual(["a", "z", "b"]);
   });
 
   it.each(PDF_CATALOGUE_SORTS)(
@@ -291,7 +286,7 @@ describe("buildCataloguePdfPlan sort orders", () => {
   it("does not reorder the works it was handed", () => {
     const storedOrder = works.map((work) => work.id);
 
-    buildCataloguePdfPlan(works, "date-desc");
+    buildCataloguePdfPlan(works, { sort: "date-desc" });
 
     expect(works.map((work) => work.id)).toEqual(storedOrder);
   });
