@@ -66,6 +66,9 @@ beforeAll(async () => {
     catalogueId: sharedId,
     userId: collaborator.userId,
   });
+  // A live work in the shared Catalogue: `list_catalogues` must still answer
+  // the old summary, not the dashboard's new count.
+  await makeArtwork(owner.userId, sharedId);
 });
 
 afterAll(async () => {
@@ -100,6 +103,15 @@ describe("list_catalogues", () => {
   it("answers an account with no membership nothing — and never a private row", async () => {
     const answer = await listCatalogues(stranger.userId);
     expect(answer).toEqual({ total: 0, catalogues: [] });
+  });
+
+  it("keeps the dashboard's artwork count out of every summary row", async () => {
+    const answer = await listCatalogues(owner.userId);
+
+    expect(answer.catalogues.length).toBeGreaterThan(0);
+    for (const row of answer.catalogues) {
+      expect(row).not.toHaveProperty("artworkCount");
+    }
   });
 
   it("refuses a tool name the registry does not hold", async () => {
