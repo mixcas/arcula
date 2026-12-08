@@ -429,23 +429,28 @@ create/active/presign/stage/scan-stage/read/analyze/retry/confirm/discard — th
 source PDF itself never crosses the wire.
 
 `components/pdf/` is the export. `pdfDocumentResolver.ts` is the one pure
-resolver from `(kind, title, description, works, source fields, saved settings)`
-to the document's title, resolved printed fields, derived geometry, page
-layouts and drawn strings; `pdfGeometry.ts` owns the margins, deterministic
-wrapping, the two metadata columns, pagination, the contain/cover placement and
-the grid capacity; `pdfPageLayout.ts` turns the plan into photo, metadata and
-grid pages. `cataloguePdfPlan.ts` and `selectionPdfPlan.ts` own membership and
-order — the Catalogue's published, live works under its four orders, the
-Selection's live works with Drafts under the curator's order or its own saved
-sort. `cataloguePdfDocument.tsx` is the one document component, and
+resolver from `(kind, title, description, catalogue name, works, source fields,
+saved settings)` to the document's title, resolved printed fields, derived
+geometry, page layouts and drawn strings; `pdfGeometry.ts` owns the margins,
+deterministic wrapping, the two metadata columns, pagination, the contain/cover
+placement and the grid capacity; `pdfPageLayout.ts` turns the plan into photo,
+metadata and grid pages. `cataloguePdfPlan.ts` and `selectionPdfPlan.ts` own
+membership and order — the Catalogue's published, live works under its four
+orders, the Selection's live works with Drafts under the curator's order or its
+own saved sort. `cataloguePdfDocument.tsx` is the one document component, and
 `exportCatalogue.ts` the one run (photo pipeline, fallback fonts, abort
 semantics, `pdf().toBlob()`), with `selectionPdfExport.ts` as the Selection's
 thin adapter. `CataloguePdfPage.tsx` and `SelectionPdfPage.tsx` are the public
-viewers. `builder/` is the manage surface: `PdfBuilder.tsx` is the shared
-panel-plus-`<PDFViewer>` draft, `PdfBuilderPanel.tsx` its action area,
-`options/` the cover, fields, page setup and sort groups, `usePdfBuilder.ts` the
-draft/Save/Reset/guards, and `CataloguePdfBuilderPage.tsx` /
-`SelectionPdfBuilderPage.tsx` the two reads and writes.
+viewers, which keep the `pdf().toBlob()` + iframe path. `builder/` is the manage
+surface: `PdfBuilder.tsx` is the shared draft shell, `PdfBuilderPanel.tsx` its
+fixed-height action area with the options scrolling inside, and
+`PdfCanvasPreview.tsx` paints the draft with pdf.js — one whole page at a time,
+fitted by `pdfPreviewFit.ts`, with its own pager — while `pdfBuilderHeight.ts`
+owns the shared viewport height. `options/` holds the cover, Catalogue-name
+(Selection only), fields, page-setup segmented controls and sort select;
+`usePdfBuilder.ts` the draft/Save/Reset/guards; and
+`CataloguePdfBuilderPage.tsx` / `SelectionPdfBuilderPage.tsx` the two reads and
+writes.
 
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather

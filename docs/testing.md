@@ -173,6 +173,19 @@ list with its ceilings is in [`scripts/checkDocs.ts`](../scripts/checkDocs.ts).
   `useMediaQuery`, which for a column without one calls `window.matchMedia("")`
   in an effect and overwrites its optimistic `true` with the stub's answer;
   Chrome answers an empty query with `true`. Stub `matches: query === ""`.
+- **An async surface is asserted after its loaded state.** A component that
+  renders a container before its data answers — the PDF preview's pager exists
+  at `1 / 1` while pdf.js loads — must be waited on through the loaded content,
+  not the container. `findByTestId("pdf-page-indicator")` proves the pager
+  mounted; `waitFor(() => expect(indicator).toHaveTextContent("1 / 3"))` proves
+  the document answered. Without the second wait the test passes locally and
+  fails on a slower runner.
+- **A lazy route's shell is asserted after the page mounts.** The Suspense
+  fallback can carry the `ManageLayout`, so a route test's banner/main
+  assertion passes before the lazy page replaces it. Wait for the page's own
+  marker first (`findByTestId("pdf-builder-panel")`), then assert the shell; a
+  shell that disappears with the fallback is exactly the bug the test exists to
+  catch.
 - **`useModals()` needs a `ModalsProvider`.** It throws without one, so any
   component under test that (transitively) renders a `modals.openConfirmModal`
   call needs `MantineProvider` + `ModalsProvider` + `MemoryRouter` wrapped
