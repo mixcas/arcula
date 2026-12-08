@@ -10,7 +10,7 @@
 // visitor rule is the catalogue's gate (ADR-0003), and a draft's existence is
 // not something a stranger is told.
 
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { artworks as artworksTable } from "@arcula/db";
 import { artworkStatusSchema, type ArtworkStatus } from "@arcula/shared";
 import type { CatalogueAudience } from "./access";
@@ -50,4 +50,32 @@ export async function catalogueWorkCounts(
     }
   }
   return counts;
+}
+
+/**
+ * The live Artwork count of every named Catalogue, in one grouped read. A
+ * draft counts — the dashboard is the member's view — and a soft-deleted work
+ * does not. A Catalogue with no live work is absent from the map, so the
+ * caller reads it as zero.
+ *
+ * The list read calls this once with every row's id, which is what makes the
+ * dashboard's counts a constant number of queries rather than one per card.
+ */
+export async function catalogueArtworkCounts(
+  catalogueIds: readonly string[],
+): Promise<Map<string, number>> {
+  if (catalogueIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({ catalogueId: artworksTable.catalogueId, total: count() })
+    .from(artworksTable)
+    .where(
+      and(
+        inArray(artworksTable.catalogueId, [...catalogueIds]),
+        isNull(artworksTable.deletedAt),
+      ),
+    )
+    .groupBy(artworksTable.catalogueId);
+
+  return new Map(rows.map((row) => [row.catalogueId, row.total]));
 }

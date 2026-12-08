@@ -11,7 +11,7 @@ import ManagePage from "@/components/manage/ManagePage";
 import { catalogueService } from "@/services/catalogueService";
 import {
   CATALOGUE_LIMITS,
-  type Catalogue,
+  type CatalogueDashboardRead,
   type SessionUserRead,
 } from "@arcula/shared";
 
@@ -96,19 +96,20 @@ const freeMe: SessionUserRead = {
   updatedAt: "2026-10-01T00:00:00.000Z",
 };
 
-const catalogue: Catalogue = {
+const catalogue: CatalogueDashboardRead = {
   id: "cccccccccccccccccccc",
   name: "Flores Solares",
   kind: "collection",
   userId: "u1",
   isPublic: true,
   role: "owner",
+  artworkCount: 0,
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
 };
 
 /** A catalogue somebody else owns and shared with this account. */
-const sharedCatalogue: Catalogue = {
+const sharedCatalogue: CatalogueDashboardRead = {
   id: "dddddddddddddddddddd",
   name: "Estudio Compartido",
   kind: "collection",
@@ -116,12 +117,13 @@ const sharedCatalogue: Catalogue = {
   isPublic: false,
   role: "collaborator",
   ownerName: "Sofía Lara",
+  artworkCount: 0,
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
 };
 
 /** `count` distinct owned catalogues, so an at-cap case can fill the cap. */
-const ownedCatalogues = (count: number): Catalogue[] =>
+const ownedCatalogues = (count: number): CatalogueDashboardRead[] =>
   Array.from({ length: count }, (_, i) => ({
     ...catalogue,
     id: `owned-${i}`,
@@ -134,7 +136,7 @@ const LocationProbe: React.FC = () => {
   return <div data-testid="location">{location.pathname}</div>;
 };
 
-const renderPage = (catalogues: Catalogue[]) => {
+const renderPage = (catalogues: CatalogueDashboardRead[]) => {
   getUserCatalogues.mockResolvedValue(catalogues);
   return render(
     <MantineProvider>

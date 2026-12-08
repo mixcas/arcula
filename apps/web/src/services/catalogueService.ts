@@ -8,10 +8,12 @@
  */
 
 import {
+  catalogueDashboardReadSchema,
   cataloguePdfSettingsResponseSchema,
   catalogueReadSchema,
   type Catalogue,
   type CatalogueCreatePayload,
+  type CatalogueDashboardRead,
   type CataloguePdfSettingsResponse,
   type CatalogueUpdatePayload,
   type PdfSettings,
@@ -23,10 +25,12 @@ const BASE = "/api/v1/catalogues";
 
 export const catalogueService = {
   /** The catalogues the session owns and those shared with it — the
-   *  /manage dashboard, each row carrying its `role`. */
-  async getUserCatalogues(): Promise<Catalogue[]> {
+   *  /manage dashboard, each row carrying its `role` and its live Artwork
+   *  count. The dashboard contract requires the count, so a response missing
+   *  it fails here rather than rendering as zero. */
+  async getUserCatalogues(): Promise<CatalogueDashboardRead[]> {
     const rows = await apiRequest<unknown[]>(BASE);
-    return rows.map((row) => catalogueReadSchema.parse(row));
+    return rows.map((row) => catalogueDashboardReadSchema.parse(row));
   },
 
   /**

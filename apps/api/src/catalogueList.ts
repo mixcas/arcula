@@ -14,7 +14,8 @@ import {
   catalogues as cataloguesTable,
   user as userTable,
 } from "@arcula/db";
-import type { CatalogueRead } from "@arcula/shared";
+import type { CatalogueDashboardRead } from "@arcula/shared";
+import { catalogueArtworkCounts } from "./catalogueCounts";
 import { collaboratorJoin, readableCataloguesWhere } from "./catalogueScope";
 import { db } from "./db";
 import { displayName, serializeCatalogue } from "./serialize";
@@ -22,15 +23,16 @@ import { displayName, serializeCatalogue } from "./serialize";
 /**
  * Every live catalogue the account owns or collaborates on, name-ordered, each
  * row carrying the caller's `role` — and, on a shared row, the owner's display
- * name.
+ * name — plus the live Artwork count the dashboard cards render.
  *
- * One query, so the two halves share one collation and a stray membership row
- * for the owner cannot list the catalogue twice: the owner column decides the
- * role, and the join only says "shared with this account".
+ * At most two queries, whatever the number of rows: the catalogue read (one
+ * query, so the two membership halves share one collation and a stray
+ * membership row for the owner cannot list the catalogue twice), then one
+ * grouped count over every returned id. Nothing is counted per card.
  */
 export async function listReadableCatalogues(
   userId: string,
-): Promise<CatalogueRead[]> {
+): Promise<CatalogueDashboardRead[]> {
   const rows = await db
     .select({
       catalogue: cataloguesTable,
@@ -43,19 +45,27 @@ export async function listReadableCatalogues(
     .where(readableCataloguesWhere(userId))
     .orderBy(asc(cataloguesTable.name));
 
+  const artworkCounts = await catalogueArtworkCounts(
+    rows.map(({ catalogue }) => catalogue.id),
+  );
+
   return rows.map(({ catalogue, ownerName, ownerEmail }) => {
-    if (catalogue.userId === userId) {
-      return serializeCatalogue(catalogue, {
-        role: "owner",
-        audience: "member",
-      });
-    }
-    // The glossary's "the owner's display name, falling back to email": an
-    // account with no usable name is named by its address.
-    return serializeCatalogue(catalogue, {
-      role: "collaborator",
-      ownerName: displayName(ownerName, ownerEmail),
-      audience: "member",
-    });
+    const document =
+      catalogue.userId === userId
+        ? serializeCatalogue(catalogue, {
+            role: "owner",
+            audience: "member",
+          })
+        : // The glossary's "the owner's display name, falling back to email":
+          // an account with no usable name is named by its address.
+          serializeCatalogue(catalogue, {
+            role: "collaborator",
+            ownerName: displayName(ownerName, ownerEmail),
+            audience: "member",
+          });
+    return {
+      ...document,
+      artworkCount: artworkCounts.get(catalogue.id) ?? 0,
+    };
   });
 }
