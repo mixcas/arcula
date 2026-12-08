@@ -357,18 +357,6 @@ const CataloguePage: React.FC = () => {
           </Tooltip>
         </Group>
         <Group wrap="wrap">
-          {/* The Selections list lives in the app, so a router link is right
-              here; Share and the PDF button above open the visitor's document
-              and the builder. It sits between them and the search box, as the
-              header's one order is title → document → curation → search →
-              actions. */}
-          <Button
-            component={Link}
-            to={`/manage/catalogue/${param ?? ""}/selections`}
-            leftSection={<IconListDetails size={16} />}
-          >
-            Selections
-          </Button>
           <TextInput
             value={inputValue}
             onChange={(event) => {
@@ -394,6 +382,17 @@ const CataloguePage: React.FC = () => {
             error={inlineError}
             w={{ base: "100%", sm: 280 }}
           />
+          {/* The Selections list lives in the app, so a router link is right
+              here; Share and the PDF button above open the visitor's document
+              and the builder. It follows the search box, as the header's one
+              order is title → document → search → curation → actions. */}
+          <Button
+            component={Link}
+            to={`/manage/catalogue/${param ?? ""}/selections`}
+            leftSection={<IconListDetails size={16} />}
+          >
+            Selections
+          </Button>
           <Button
             component={Link}
             to={`/manage/catalogue/${param}/artwork/add${searchSuffix}`}

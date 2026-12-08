@@ -1383,7 +1383,7 @@ name-ordered list — each row's name, visibility, live-work count and last
 change — with the empty state, the create modal, a row **Delete** with its own
 confirmation and checkbox selection with **Delete selected** for the checked
 rows; the Catalogue page's header
-gains **Selections** between the PDF control and the search box. `SelectionPage.tsx`
+gains **Selections** to the right of the search box. `SelectionPage.tsx`
 is one Selection: its settings block (name, description,
 Private/Public/Protected and the password), its ordered works list and its
 delete confirmation, with a **Share** menu holding **Web** and **Public PDF**
