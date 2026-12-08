@@ -17,31 +17,16 @@ import { resolvePdfSettings } from "@arcula/shared";
  * Selection from growing a second renderer.
  */
 
-const { pdfMock } = vi.hoisted(() => ({
-  pdfMock: vi.fn(),
-}));
-
-vi.mock("@react-pdf/renderer", () => {
-  const stub = () => null;
-  return {
-    Document: stub,
-    Image: stub,
-    Page: stub,
-    Text: stub,
-    View: stub,
-    StyleSheet: { create: (styles: unknown) => styles },
-    Font: {
-      register: vi.fn(),
-      registerHyphenationCallback: vi.fn(),
-    },
-    pdf: pdfMock,
-  };
-});
+vi.mock(
+  "@react-pdf/renderer",
+  async () => (await import("./helpers/pdfRendererStub")).pdfRendererStub,
+);
 
 import { CataloguePdf } from "@/components/pdf/cataloguePdfDocument";
 import { exportCatalogue } from "@/components/pdf/exportCatalogue";
 import { exportSelection } from "@/components/pdf/selectionPdfExport";
 import type { PdfPageLayout } from "@/components/pdf/pdfPageLayout";
+import { pdfMock } from "./helpers/pdfRendererStub";
 
 const artwork = (id: string, overrides: Partial<Artwork> = {}): Artwork => ({
   id,

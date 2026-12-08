@@ -13,9 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * reader is on when a draft re-renders.
  */
 
-const { getDocumentMock, pdfMock } = vi.hoisted(() => ({
+const { getDocumentMock } = vi.hoisted(() => ({
   getDocumentMock: vi.fn(),
-  pdfMock: vi.fn(),
 }));
 
 vi.mock("pdfjs-dist", () => ({
@@ -25,10 +24,14 @@ vi.mock("pdfjs-dist", () => ({
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({
   default: "worker.js",
 }));
-vi.mock("@react-pdf/renderer", () => ({ pdf: pdfMock }));
+vi.mock(
+  "@react-pdf/renderer",
+  async () => (await import("./helpers/pdfRendererStub")).pdfRendererStub,
+);
 
 import PdfCanvasPreview from "@/components/pdf/builder/PdfCanvasPreview";
 import { PREVIEW_PAGE_PADDING } from "@/components/pdf/builder/pdfPreviewFit";
+import { pdfMock } from "./helpers/pdfRendererStub";
 
 const STAGE_WIDTH = 800;
 const STAGE_HEIGHT = 600;
