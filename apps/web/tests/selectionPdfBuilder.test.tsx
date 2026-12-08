@@ -62,22 +62,10 @@ vi.mock("@/services/selectionService", () => ({
 }));
 
 // The renderer is a separate chunk and nothing here is about its output.
-vi.mock("@react-pdf/renderer", () => {
-  const stub = () => null;
-  return {
-    PDFViewer: stub,
-    Document: stub,
-    Image: stub,
-    Page: stub,
-    Text: stub,
-    View: stub,
-    StyleSheet: { create: (styles: unknown) => styles },
-    Font: {
-      register: vi.fn(),
-      registerHyphenationCallback: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  "@react-pdf/renderer",
+  async () => (await import("./helpers/pdfRendererStub")).pdfRendererStub,
+);
 
 // The canvas preview is pdf.js and a browser worker; these tests are about the
 // draft machinery, not the painted page.
