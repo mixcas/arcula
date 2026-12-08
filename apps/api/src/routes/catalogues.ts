@@ -4,6 +4,7 @@
 //   POST   /catalogues                              create (cap check first)
 //   GET    /catalogues/{cid}                        one catalogue
 //   PATCH  /catalogues/{cid}                        update
+//   PUT    /catalogues/{cid}/pdf-settings           whole-object PDF settings write
 //   DELETE /catalogues/{cid}                        delete (owner only)
 //   POST   /catalogues/{cid}/unlock                 the lock screen's password attempt
 //   POST   /catalogues/{cid}/import/csv             the CSV import's bulk write
@@ -48,12 +49,14 @@ import {
   artworkBulkSelectionSchema,
   artworkImportSchema,
   catalogueCreateSchema,
+  cataloguePdfSettingsWriteSchema,
   catalogueUnlockSchema,
   catalogueUpdateSchema,
   IMPORTED_WORK_STATUS,
   type ArtworkBulkSelectionPayload,
   type ArtworkImportPayload,
   type CatalogueCreatePayload,
+  type CataloguePdfSettingsWritePayload,
   type CatalogueUnlockPayload,
   type CatalogueUpdatePayload,
 } from "@arcula/shared";
@@ -77,6 +80,7 @@ import { useSecureCookies } from "../env";
 import { ApiError } from "../errors";
 import { param, parseBody, safeTx } from "../http";
 import { parseMediaKey, stagedCataloguePrefix } from "../media/keys";
+import { writePdfSettings } from "../pdfSettingsWrite";
 import { deleteObject, listObjects } from "../storage";
 import { requireSession, resolveSession } from "../session";
 import { serializeCatalogue } from "../serialize";
@@ -199,6 +203,26 @@ catalogueRoutes.patch("/catalogues/:catalogueId", requireSession, async (c) => {
   );
   return c.json(await writeCatalogue(catalogue, payload));
 });
+
+// PUT …/pdf-settings — any member, the owner or a collaborator, exactly as the
+// other write paths. The body is the whole settings object or `null`; the
+// columns are replaced whole and the write is last-write-wins, which is what a
+// draft-with-explicit-Save needs. Membership is asked before the body (a
+// non-member's malformed payload is a refusal, not a 400), and the answer is
+// the stored value plus the stamp it landed at, so the builder can make the
+// write its new clean baseline.
+catalogueRoutes.put(
+  "/catalogues/:catalogueId/pdf-settings",
+  requireSession,
+  async (c) => {
+    const catalogue = await requireMemberCatalogue(c, param(c, "catalogueId"));
+    const settings: CataloguePdfSettingsWritePayload = await parseBody(
+      c,
+      cataloguePdfSettingsWriteSchema,
+    );
+    return c.json(await writePdfSettings("catalogue", catalogue.id, settings));
+  },
+);
 
 // DELETE — owner-only. One transaction stamps `deletedAt`/`updatedAt`,
 // withdraws the catalogue's pending invitations (resolved history stays the

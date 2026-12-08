@@ -646,17 +646,31 @@ describe("SelectionPage", () => {
     );
   });
 
-  it("opens View page and Open PDF at the Selection's address, never the Catalogue's", async () => {
+  it("groups Web and Public PDF under Share and opens the builder from the PDF button", async () => {
     renderPage();
+    const user = userEvent.setup();
 
-    const view = await screen.findByRole("link", { name: "View page" });
-    expect(view).toHaveAttribute("href", `/selection/${SELECTION_SLUG}`);
-    const pdf = screen.getByRole("link", { name: "Open PDF" });
-    expect(pdf).toHaveAttribute("href", `/selection/${SELECTION_SLUG}/pdf`);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    const items = await screen.findAllByRole("menuitem");
+    const web = items.find((item) => item.textContent === "Web");
+    const publicPdf = items.find((item) => item.textContent === "Public PDF");
+    expect(web).toBeDefined();
+    expect(publicPdf).toBeDefined();
+    expect(web).toHaveAttribute("href", `/selection/${SELECTION_SLUG}`);
+    expect(publicPdf).toHaveAttribute(
+      "href",
+      `/selection/${SELECTION_SLUG}/pdf`,
+    );
 
-    // The source Catalogue's page is a different gate, often a private one.
-    for (const link of [view, pdf]) {
-      expect(link.getAttribute("href")).not.toContain("/catalogue/");
+    // The two visitor destinations never point at the source Catalogue's page.
+    for (const link of [web, publicPdf]) {
+      expect(link?.getAttribute("href")).not.toContain("/catalogue/");
     }
+
+    // The PDF control keeps its place and opens the member's builder.
+    expect(screen.getByRole("link", { name: "PDF settings" })).toHaveAttribute(
+      "href",
+      `/manage/catalogue/${CATALOGUE_SLUG}/selection/${SELECTION_SLUG}/pdf`,
+    );
   });
 });

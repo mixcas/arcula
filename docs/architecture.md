@@ -155,6 +155,12 @@ offset }` and the facets counted over the filtered set. The verdict is
   (a non-challenge refusal folds to the visitor's not-found) and
   `selectionGrantHeld`. There is no cap and no media: a Selection references
   works and owns no bytes.
+- `pdfSettingsRead.ts` · `pdfSettingsWrite.ts` — the PDF settings' shared API
+  halves: the read validates one stored column and answers the settings or
+  `undefined` (a malformed row is ignored wholesale, never thrown on), and the
+  write replaces the whole nullable column and stamps `updatedAt` for either
+  entity kind. Neither imports a Hono type; the route owns membership, the body
+  parse and the envelope.
 - `connectionList.ts` · `consentQuery.ts` — the account surface's pure halves:
   one row per client collapsed to the newest "last acted", and the signed
   consent query's rebuild and verification plus the `https:`-only client link.
@@ -253,6 +259,12 @@ character rule — `pdfFallbackCharacters`, the distinct code points above
 U+007F, ascending, and `pdfFallbackChunks`, that string split by code point at
 `MAX_PDF_FALLBACK_CODE_POINTS`; the web export and the API subsetter both read
 it, so the two sides cannot drift),
+`pdfSettings.ts` (`PdfSettings`, the whole configuration a Catalogue's or a
+Selection's PDF is printed with; stored nullable, where null means never
+configured and resolves to the shipped defaults at read time — the module owns
+the enum vocabularies, the defaults, the validator the write route and the
+public reads share, and `resolvePdfFields`, the source-ceiling resolution that
+keeps money off unless explicitly enabled),
 `email.ts` (`normalizeEmail`, the trim-and-lowercase both sides use),
 `invitationTime.ts` (the invitation durations and the two questions the access
 card asks of a row), `ids.ts` (the one mint — `ID_LENGTH`, `ID_ALPHABET`,
@@ -263,8 +275,10 @@ operation shortened the legacy Catalogue and Artwork ids once),
 `artworkAvailabilitySchema` (`available`/`reserved`/`sold`/`on-consignment`,
 both pinned to their client types); the save schemas accept availability as
 `.nullable()`, the create treating an absent key as null and the update as
-"leave it alone", and the read schema makes it optional because a visitor's
-document does not carry it. The API never validates it against the Kind; the
+"leave it alone", and the read schema makes it optional for a legacy document
+written before the key existed. Every works read emits it because a visitor's
+public PDF prints the saved field set; the public pages do not display it. The
+API never validates it against the Kind; the
 create and update routes refuse it only when the Catalogue's Artwork fields turn
 it off. `schemas/catalogue.ts` holds `catalogueKindSchema`
 (`portfolio`/`collection`/`inventory`, pinned to `CatalogueKind`) and
@@ -273,9 +287,11 @@ names; the create schema accepts `kind` defaulting to `collection` and does not
 accept the map, so a new Catalogue is its Kind's defaults with nothing stored,
 and the update schema accepts the map nullable and optional, so an absent key
 leaves the column alone. `schemas/document.ts`'s `catalogueReadSchema` carries
-both, the deviations on every audience because the public PDF resolves them; the
-API's serializer validates a row against the three kind values
-(`catalogueKindOf`) and the deviation map before emitting them.
+both, the deviations on every audience because the public PDF resolves them,
+plus the validated `pdfSettings` the viewer applies; the API's serializer
+validates a row against the three kind values (`catalogueKindOf`) and the
+deviation map before emitting them, and omits a malformed PDF configuration
+rather than failing the read.
 `schemas/selection.ts` holds the Selection's wire and request shapes:
 `selectionReadSchema` / `selectionRowSchema` / `selectionPageSchema` (the
 name-ordered list, each row carrying its live-work count), the strict
@@ -285,8 +301,9 @@ minted id, a duplicate tolerated) and `selectionWorksReplaceSchema` (replace: an
 empty list allowed, a duplicate refused, because the payload _is_ the list),
 `selectionWorksReadSchema` (the ordered `{ artworks }` envelope both the manage
 page and the visitor page parse), `selectionUnlockSchema`, and
-`selectionPublicReadSchema` (the Selection document plus the source Catalogue's
-name and inherited `skin`/`skinOptions`/`kind`/`artworkFields`). The read schemas
+`selectionPublicReadSchema` (the Selection document, including its own
+`pdfSettings`, plus the source Catalogue's name and inherited
+`skin`/`skinOptions`/`kind`/`artworkFields`). The read schemas
 never carry
 `passwordHash`; the member document's `isPasswordProtected` is the hash's
 presence, derived at the serializer boundary, and the public document carries
@@ -366,7 +383,8 @@ public address is `components/catalogue/PublicSelectionPage.tsx` over
 `password-required` refusal folded to the shared `LockScreen`, the Selection
 read before the works read (so a refusal never issues the second round trip),
 the works passed through in the curator's order with Drafts included and no
-badge or availability, and the skin rendered with the Selection's subject and
+badge or displayed availability (the read carries it for the public PDF), and
+the skin rendered with the Selection's subject and
 the source Catalogue's resolved options — never a link to the Catalogue.
 `PublicSelectionArtworkPage.tsx` is the same shell for one work at
 `/selection/{sid}/artwork/{aid}`, loaded by `selectionArtworkLoader`: both
@@ -410,6 +428,25 @@ does an `imported` answer. `services/pdfImportService.ts` owns
 create/active/presign/stage/scan-stage/read/analyze/retry/confirm/discard — the
 source PDF itself never crosses the wire.
 
+`components/pdf/` is the export. `pdfDocumentResolver.ts` is the one pure
+resolver from `(kind, title, description, works, source fields, saved settings)`
+to the document's title, resolved printed fields, derived geometry, page
+layouts and drawn strings; `pdfGeometry.ts` owns the margins, deterministic
+wrapping, the two metadata columns, pagination, the contain/cover placement and
+the grid capacity; `pdfPageLayout.ts` turns the plan into photo, metadata and
+grid pages. `cataloguePdfPlan.ts` and `selectionPdfPlan.ts` own membership and
+order — the Catalogue's published, live works under its four orders, the
+Selection's live works with Drafts under the curator's order or its own saved
+sort. `cataloguePdfDocument.tsx` is the one document component, and
+`exportCatalogue.ts` the one run (photo pipeline, fallback fonts, abort
+semantics, `pdf().toBlob()`), with `selectionPdfExport.ts` as the Selection's
+thin adapter. `CataloguePdfPage.tsx` and `SelectionPdfPage.tsx` are the public
+viewers. `builder/` is the manage surface: `PdfBuilder.tsx` is the shared
+panel-plus-`<PDFViewer>` draft, `PdfBuilderPanel.tsx` its action area,
+`options/` the cover, fields, page setup and sort groups, `usePdfBuilder.ts` the
+draft/Save/Reset/guards, and `CataloguePdfBuilderPage.tsx` /
+`SelectionPdfBuilderPage.tsx` the two reads and writes.
+
 The Artwork fields registry (`@arcula/shared`) decides what the Add and Edit
 forms render: a disabled field has no input, and the save omits its key rather
 than clearing it, so a hidden value survives. Availability is one of those
@@ -421,7 +458,8 @@ branching on the market state; a typed name wins, and the Edit page shows the
 artist the work records.
 The manage page and the Deleted view resolve `showAvailability` from the
 Catalogue's Kind and stored deviations, not from the Kind alone, and no public
-page renders availability at all; the API emits it on a member read only.
+page renders availability at all; every works read emits it, because a visitor's
+public PDF prints the saved field set.
 The General tab's Artwork fields card edits the same resolved set, and its save
 fold (`catalogueSettingsSave.ts`) normalises it back into the sparse map. The
 Catalogue PDF's preflight filters its printed columns by the enabled set, and

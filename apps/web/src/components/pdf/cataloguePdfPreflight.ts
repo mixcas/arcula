@@ -10,34 +10,33 @@
  */
 
 import {
-  resolveArtworkFields,
+  ARTWORK_FIELD_KEYS,
   urlizeName,
   type Artwork,
-  type ArtworkFieldDeviations,
   type ArtworkFieldStates,
-  type Catalogue,
-  type CatalogueKind,
 } from "@arcula/shared";
 
+import { type CataloguePdfPage } from "./cataloguePdfPlan";
 import {
-  buildCataloguePdfPlan,
-  type CataloguePdfPage,
-} from "./cataloguePdfPlan";
+  artworkMetadata,
+  PDF_LEADING_FIELDS,
+  type PdfMetadataFieldKey,
+} from "./pdfGeometry";
 
 /** The density the print box is measured at. */
 const PRINT_DPI = 300;
 
 /**
- * The photo box on a photo page, in points, measured from the page's top-left.
+ * The largest photo box any document prints, in points, from the page's
+ * top-left.
  *
- * It is the whole rectangle the page leaves free rather than a shape chosen for
- * one orientation: the box runs the full 504 pt content column (54 → 558), from
- * just under the header to just above the metadata band. A photo is `contain`
- * fitted, so the box's aspect never crops anything — a wider box is free for
- * every work narrower than it, and it is the only box a 3:4 portrait can grow
- * into. See `docs/specs/pdf-export.md`, **Page geometry**.
+ * It is the whole rectangle a Letter page leaves free before the metadata band
+ * starts — the raster conversion's upper bound, not the box a page draws. The
+ * rendered box is derived per page (`pdfGeometry.ts`): it shrinks with the
+ * metadata, and A4's is narrower. A photo is `contain` fitted, so this box's
+ * aspect crops nothing. See `docs/specs/pdf-export.md`, **Page geometry**.
  */
-export const PHOTO_PRINT_BOX = {
+const PHOTO_PRINT_BOX = {
   left: 54,
   top: 60,
   width: 504,
@@ -54,7 +53,7 @@ export interface PixelSize {
  *
  * The width is exactly 2100 px (504 pt), but the height is 2416.67 px and
  * rounds up, so a photo converted into this box can print a hair taller than the
- * box itself; `placeInPhotoBox` caps that away. The height
+ * box itself; `placeInBox` caps that away. The height
  * is also what makes `xxlarge` (`apps/api/src/media/variants.ts`) necessary:
  * `xlarge`'s 2400 cap falls 17 px short of it, so the largest page would print
  * 3 pt under its box.
@@ -62,6 +61,19 @@ export interface PixelSize {
 export const PRINT_BOX_PX: PixelSize = {
   width: Math.round((PHOTO_PRINT_BOX.width * PRINT_DPI) / 72),
   height: Math.round((PHOTO_PRINT_BOX.height * PRINT_DPI) / 72),
+};
+
+/**
+ * The builder preview's raster box: the print box at 150 dpi.
+ *
+ * The builder renders the same document in `<PDFViewer>` and is judged at
+ * screen size, so half the print resolution is more than the frame can show
+ * and a quarter of the pixels. It is the same aspect as the print box, which
+ * is what lets the photo keep its print placement while the blob is smaller.
+ */
+export const PREVIEW_BOX_PX: PixelSize = {
+  width: Math.round((PHOTO_PRINT_BOX.width * 150) / 72),
+  height: Math.round((PHOTO_PRINT_BOX.height * 150) / 72),
 };
 
 /**
@@ -93,119 +105,37 @@ export const printedSize = (pixels: PixelSize): PointSize => ({
   height: (pixels.height * 72) / PRINT_DPI,
 });
 
-export interface PhotoPlacement extends PointSize {
-  left: number;
-  top: number;
-}
-
-/**
- * Where a converted photo sits on the page: its print size, centred in the
- * print box and capped at it.
- *
- * This is `contain` with no upscaling — the photo keeps its own proportions
- * and is never stretched to fill the box — and it is why a small source still
- * prints small rather than being blown up to a blurry full page.
- */
-export const placeInPhotoBox = (printed: PointSize): PhotoPlacement => {
-  const width = Math.min(printed.width, PHOTO_PRINT_BOX.width);
-  const height = Math.min(printed.height, PHOTO_PRINT_BOX.height);
-  return {
-    left: PHOTO_PRINT_BOX.left + (PHOTO_PRINT_BOX.width - width) / 2,
-    top: PHOTO_PRINT_BOX.top + (PHOTO_PRINT_BOX.height - height) / 2,
-    width,
-    height,
-  };
-};
-
 /** The copy a failed photo page draws instead of the image. */
 export const IMAGE_UNAVAILABLE = "Image unavailable";
 
-/** The metadata fields the document prints, in the design's order. */
-const ARTWORK_LEFT_FIELDS = ["artistName", "serie", "medium"] as const;
-
-const ARTWORK_RIGHT_FIELDS = [
-  "dimensions",
-  "editions",
-  "dateOfCreation",
-  "placeOfOrigin",
-] as const;
-
-export type ArtworkPdfField =
-  (typeof ARTWORK_LEFT_FIELDS)[number] | (typeof ARTWORK_RIGHT_FIELDS)[number];
-
-/** The two metadata columns a record prints on a photo page. */
+/** The metadata rows the document prints: Title and Artist Name lead. */
 export interface PrintedArtworkFields {
-  readonly left: readonly ArtworkPdfField[];
-  readonly right: readonly ArtworkPdfField[];
+  readonly rows: readonly PdfMetadataFieldKey[];
 }
 
 /**
- * Artist Name is never a Catalogue choice either: a work is named by it in
- * lists, addresses and this document. It sits in the left metadata column, so
- * this guard covers that column's filter only. Title is also always printed,
- * but it is drawn separately above the columns and never reaches this filter.
- */
-const alwaysPrintedMetadata = (field: ArtworkPdfField): field is "artistName" =>
-  field === "artistName";
-
-const prints = (field: ArtworkPdfField, enabled: ArtworkFieldStates): boolean =>
-  alwaysPrintedMetadata(field) || enabled[field];
-
-/**
- * The metadata columns the document prints, given the fields the Catalogue
- * records. The design's order is preserved and a disabled field's slot simply
- * disappears; the photo pages and the layout do not change.
+ * The metadata rows the document prints, given the fields the resolved PDF
+ * enables.
+ *
+ * Title and Artist Name are not in the registry and are never a choice: they
+ * lead every document. Every other row follows in the registry's own order
+ * (`ARTWORK_FIELD_KEYS`), so a member and a visitor read the same sequence and
+ * a field added to the registry cannot ship unprintable. A disabled field's
+ * row simply disappears; the layout is derived from what remains.
  */
 export function printedArtworkFields(
   enabled: ArtworkFieldStates,
 ): PrintedArtworkFields {
   return {
-    left: ARTWORK_LEFT_FIELDS.filter((field) => prints(field, enabled)),
-    right: ARTWORK_RIGHT_FIELDS.filter((field) => prints(field, enabled)),
+    rows: [
+      ...PDF_LEADING_FIELDS,
+      ...ARTWORK_FIELD_KEYS.filter((field) => enabled[field]),
+    ],
   };
 }
 
-/**
- * The same answer, resolved from a Kind and the stored deviations.
- *
- * The one entry point both exports use: a Catalogue passes its own two fields,
- * a Selection passes the source Catalogue's — the public Selection read carries
- * them for exactly this reason — so a visitor's document prints the same set a
- * member's does.
- */
-export function artworkPdfFields(
-  kind: CatalogueKind,
-  artworkFields: ArtworkFieldDeviations | null | undefined,
-): PrintedArtworkFields {
-  return printedArtworkFields(
-    resolveArtworkFields(kind, artworkFields).enabled,
-  );
-}
-
-/**
- * The same answer, resolved from a Catalogue: the public read carries its
- * deviations, so a visitor building this PDF resolves exactly what a member
- * does. Nothing member-only is read.
- */
-export function cataloguePdfFields(
-  catalogue: Pick<Catalogue, "kind" | "artworkFields">,
-): PrintedArtworkFields {
-  return artworkPdfFields(catalogue.kind, catalogue.artworkFields);
-}
-
-const valuesFor = (
-  artwork: Artwork,
-  fields: PrintedArtworkFields,
-): string[] => {
-  const values = [artwork.title];
-  for (const field of [...fields.left, ...fields.right]) {
-    const value = artwork[field]?.trim();
-    if (value) {
-      values.push(value);
-    }
-  }
-  return values;
-};
+const valuesFor = (artwork: Artwork, fields: PrintedArtworkFields): string[] =>
+  artworkMetadata(artwork, fields.rows).map((row) => row.value);
 
 const artworksOnPage = (page: CataloguePdfPage): Artwork[] => {
   if (page.kind === "photo") return [page.artwork];
@@ -229,11 +159,25 @@ export function pdfTexts(
   title: string,
   pages: CataloguePdfPage[],
   fields: PrintedArtworkFields,
+  coverDescription?: string,
+  catalogueName?: string,
 ): string[] {
   const texts = new Set<string>();
 
   if (title !== "") {
     texts.add(title);
+  }
+
+  // The cover's description is page copy the document draws even though it
+  // belongs to no artwork's metadata.
+  if (coverDescription) {
+    texts.add(coverDescription);
+  }
+
+  // A Selection can credit its source Catalogue on the cover and in the
+  // header; that name is drawn copy like any other.
+  if (catalogueName) {
+    texts.add(catalogueName);
   }
 
   for (const page of pages) {
@@ -248,20 +192,6 @@ export function pdfTexts(
 
   texts.add(IMAGE_UNAVAILABLE);
   return [...texts];
-}
-
-/**
- * Every distinct string a Catalogue's document draws, in document order.
- *
- * The Catalogue's own plan is the source, so only exportable works contribute
- * and the order is the reading order rather than the stored array's.
- */
-export function cataloguePdfTexts(
-  catalogueName: string,
-  artworks: Artwork[],
-  fields: PrintedArtworkFields,
-): string[] {
-  return pdfTexts(catalogueName, buildCataloguePdfPlan(artworks), fields);
 }
 
 /**

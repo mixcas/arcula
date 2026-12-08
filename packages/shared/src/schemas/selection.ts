@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Selection } from "../types";
+import { pdfSettingsValueSchema } from "../pdfSettings";
 import { MINTED_ID_RE } from "./artwork";
 import {
   artworkFieldDeviationsSchema,
@@ -36,6 +37,11 @@ export const selectionReadSchema = z.object({
   description: z.string().optional(),
   isPublic: z.boolean(),
   isPasswordProtected: z.boolean().optional(),
+  // The stored PDF configuration, validated on the way out. A malformed row is
+  // omitted (which the resolver reads as defaults) rather than failing the
+  // read; a null column is the same absence. A Selection's own settings are
+  // independent of its Catalogue PDF's.
+  pdfSettings: pdfSettingsValueSchema("selection").optional(),
   createdAt: wireTimestamp,
   updatedAt: wireTimestamp,
 });
@@ -113,6 +119,23 @@ export const selectionUpdateSchema = z
   .strict();
 
 export type SelectionUpdatePayload = z.infer<typeof selectionUpdateSchema>;
+
+/**
+ * `PUT /catalogues/{cid}/selections/{sid}/pdf-settings`: the whole settings
+ * object, or `null` for "back to the shipped defaults".
+ *
+ * A whole-object replace is what a draft-with-explicit-Save needs: two people
+ * saving cannot interleave a half-configured document, and the last Save wins.
+ * The body is the settings object itself, not a wrapper, and it is validated
+ * by the same shared contract the public read uses. `position` is valid here
+ * and only here.
+ */
+export const selectionPdfSettingsWriteSchema =
+  pdfSettingsValueSchema("selection");
+
+export type SelectionPdfSettingsWritePayload = z.infer<
+  typeof selectionPdfSettingsWriteSchema
+>;
 
 /**
  * One work as the Selection's ordered list names it: an id minted like any
@@ -216,6 +239,10 @@ export const selectionPublicDocumentSchema = z
     name: z.string(),
     description: z.string().optional(),
     isPublic: z.boolean(),
+    // The public viewer applies these, so the shared link prints the member's
+    // configuration. A malformed row is omitted and the resolver falls back to
+    // the shipped defaults, never failing the read.
+    pdfSettings: pdfSettingsValueSchema("selection").optional(),
   })
   .strict();
 
@@ -251,3 +278,18 @@ export const selectionPublicReadSchema = z
   .strict();
 
 export type SelectionPublicRead = z.infer<typeof selectionPublicReadSchema>;
+
+/**
+ * The answer to `PUT /catalogues/{cid}/selections/{sid}/pdf-settings`: the
+ * stored value — `null` after a reset — and the stamp the write landed at. The
+ * client's Save uses the stamp as its new clean baseline and to say when it
+ * last landed.
+ */
+export const selectionPdfSettingsResponseSchema = z.object({
+  pdfSettings: pdfSettingsValueSchema("selection"),
+  updatedAt: wireTimestamp,
+});
+
+export type SelectionPdfSettingsResponse = z.infer<
+  typeof selectionPdfSettingsResponseSchema
+>;

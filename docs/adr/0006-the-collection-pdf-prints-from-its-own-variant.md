@@ -1,6 +1,7 @@
 # The Collection PDF prints from its own variant
 
-**Status**: accepted
+**Status**: accepted; superseded in part by
+[ADR-0021](0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md)
 
 The exported PDF printed a photo at 390 × 519 pt inside a 468 pt content column,
 which on a 612 × 792 pt page with 1 in margins left the page two thirds paper
@@ -140,3 +141,15 @@ same picture at a larger peak, which is the correct degradation.
   assertions over our own data; each fails its own mutation (dropping `xxlarge`
   from the ladder, dropping the decode target, restoring `100vw`, dropping the
   key from `OBJECT_KEYS`, restoring the old box).
+
+**Amended by
+[ADR-0021](0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md):**
+the rest of this record stands — the 0.75 in margin, 300 dpi, the `xxlarge`
+variant, the `xxlarge` → `xlarge` → `original` ladder and the decode-to-box
+cap. Two parts are superseded. The photo box is the whole free rectangle only
+under the saved settings' `contain` crop; the `cover` crop fills the box and
+clips the overflow. And the page is no longer the fixed Letter template this
+record measured: geometry is derived from the saved Letter or A4 page size and
+the metadata block's height, so 504 × 580 pt is the raster upper bound rather
+than every page's drawn box, and the fixed 641.32/665 pt metadata baseline is
+gone.

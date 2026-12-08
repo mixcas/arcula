@@ -73,13 +73,13 @@ const ssrDev = (origin: string, apiTarget: string): Plugin => ({
  * `routePages.tsx` keeps the viewer pages behind `React.lazy`, so the browser
  * loads them as separate chunks. The server never mounts them, but the
  * bundler would follow the lazy import and pull `@react-pdf/renderer` and
- * `pdfjs-dist` into the server graph. Resolving the three page modules to a
- * stub keeps those packages out of the Lambda artifact entirely.
+ * `pdfjs-dist` into the server graph. Resolving these page modules to a stub
+ * keeps those packages out of the Lambda artifact entirely.
  */
 const stubPdfPages = (): Plugin => {
   const stub = path.resolve(import.meta.dirname, "src/server/pdfStub.tsx");
   const pageImport =
-    /^\.\/(?:components\/pdf\/(?:CataloguePdfPage|SelectionPdfPage)|components\/manage\/import\/pdf\/PdfImportPage)$/;
+    /^\.\/(?:components\/pdf\/(?:CataloguePdfPage|SelectionPdfPage|builder\/(?:Catalogue|Selection)PdfBuilderPage)|components\/manage\/import\/pdf\/PdfImportPage)$/;
 
   return {
     name: "arcula:ssr-pdf-stub",

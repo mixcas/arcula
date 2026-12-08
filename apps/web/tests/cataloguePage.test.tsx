@@ -289,20 +289,33 @@ describe("a catalogue's nav bar", () => {
     );
 
     // The public page and the PDF have no search of their own: a query there
-    // would be a filter the visitor's page cannot show. The header's two
-    // icons are named by their tooltips; the row below keeps its word.
-    expect(screen.getByRole("link", { name: "View page" })).toHaveAttribute(
+    // would be a filter the visitor's page cannot show. The header's Share
+    // menu holds the two visitor destinations; the PDF button now opens the
+    // builder, in this app. The row below keeps its word.
+    expect(screen.getByRole("link", { name: "PDF settings" })).toHaveAttribute(
       "href",
-      `/catalogue/${CATALOGUE_PARAM}`,
+      `${CANONICAL_PATH}/pdf`,
     );
     expect(screen.getByRole("link", { name: "View" })).toHaveAttribute(
       "href",
       `/catalogue/${CATALOGUE_PARAM}/artwork/blue-nude-a1`,
     );
-    expect(screen.getByRole("link", { name: "Open PDF" })).toHaveAttribute(
-      "href",
-      `/catalogue/${CATALOGUE_PARAM}/pdf`,
-    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Web" }),
+    ).toHaveAttribute("href", `/catalogue/${CATALOGUE_PARAM}`);
+    expect(
+      screen.getByRole("menuitem", { name: "Public PDF" }),
+    ).toHaveAttribute("href", `/catalogue/${CATALOGUE_PARAM}/pdf`);
+  });
+
+  it("opens the PDF builder from the header's PDF button", async () => {
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: "PDF settings" });
+    expect(link).toHaveAttribute("href", `${CANONICAL_PATH}/pdf`);
   });
 
   it("leaves the search out of all four menu destinations", async () => {

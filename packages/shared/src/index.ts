@@ -11,6 +11,7 @@ export * from "./ids";
 export * from "./invitationTime";
 export * from "./limits";
 export * from "./pdfFallback";
+export * from "./pdfSettings";
 export * from "./artworkFields";
 export * from "./artworkPhotos";
 export * from "./artworkSearch";

@@ -341,15 +341,20 @@ business.
 _Avoid_: Layout, list mode, display mode
 
 **Catalogue PDF**:
-A Catalogue's published, live artworks exported as one document: a photo page
-for each of an artwork's photos, up to three, and a grid for the artworks that
-have none, ordered by artist then title. An export of the Catalogue, never a
-second presentation of it.
+A Catalogue's published, live artworks exported as one configured document: the
+fields its saved settings print (never more than the Catalogue records, always
+Title and Artist Name, money off unless enabled), a Letter or A4 portrait page,
+an optional name-and-description cover, how a photo fills its box, and the order
+the works appear in. An export of the Catalogue, never a second presentation of
+it.
 _Avoid_: Catalogue, portfolio
 
 **Selection PDF**:
-A Selection's works exported as one document, in the order its curator set, with
-its Catalogue's Artwork fields and its Drafts included. An export of the
+A Selection's works exported as one configured document under the Selection's
+own settings — its fields, page size, cover, photo fit and order — independent
+of its Catalogue PDF's choices, with Drafts included and the curator's order
+available. It may also credit the source Catalogue by printing its name beside
+the Selection's on the cover and in every page header. An export of the
 Selection, never a second presentation of it.
 _Avoid_: Catalogue PDF, shortlist, fair catalogue
 
