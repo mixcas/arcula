@@ -127,9 +127,12 @@ describe("PdfCanvasPreview", () => {
     renderPreview();
 
     const indicator = await screen.findByTestId("pdf-page-indicator");
-    expect(indicator).toHaveTextContent("1 / 3");
+    await waitFor(() => expect(indicator).toHaveTextContent("1 / 3"));
 
     const canvas = await screen.findByTestId("pdf-page");
+    await waitFor(() =>
+      expect(parseFloat(canvas.style.width)).toBeGreaterThan(0),
+    );
     const scale = Math.min(
       (STAGE_WIDTH - PREVIEW_PAGE_PADDING * 2) / LETTER.width,
       (STAGE_HEIGHT - PREVIEW_PAGE_PADDING * 2) / LETTER.height,
@@ -146,6 +149,7 @@ describe("PdfCanvasPreview", () => {
     renderPreview();
 
     const indicator = await screen.findByTestId("pdf-page-indicator");
+    await waitFor(() => expect(indicator).toHaveTextContent("1 / 3"));
     const previous = screen.getByRole("button", { name: "Previous page" });
     const next = screen.getByRole("button", { name: "Next page" });
     expect(previous).toBeDisabled();
@@ -166,6 +170,11 @@ describe("PdfCanvasPreview", () => {
     const { rerender } = renderPreview();
 
     await screen.findByTestId("pdf-page-indicator");
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent(
+        "1 / 3",
+      ),
+    );
     await user.click(screen.getByRole("button", { name: "Next page" }));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page-indicator")).toHaveTextContent(
