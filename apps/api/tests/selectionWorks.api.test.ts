@@ -375,7 +375,7 @@ describe("the audience's two reads", () => {
     expect(draft.availability).toBe("available");
   });
 
-  it("gives a visitor the Drafts, in the curator's order, and no availability or documents", async () => {
+  it("gives a visitor the Drafts and their availability, but no documents", async () => {
     const res = await req("PATCH", `${selectionsPath(cid)}/${sid}`, {
       cookies: owner.cookies,
       body: { isPublic: true },
@@ -393,7 +393,10 @@ describe("the audience's two reads", () => {
     ]);
     const draft = body.artworks[1];
     expect(draft.status).toBe("draft");
-    expect(draft).not.toHaveProperty("availability");
+    // The public Selection PDF prints the saved field set, so the state rides
+    // the read even though the page does not display it.
+    expect(draft.availability).toBe("available");
+    expect(body.artworks[0].availability).toBeNull();
     // A visitor never learns a work has documents at all.
     expect(draft.documents).toEqual([]);
     expect(body.artworks[0].documents).toEqual([]);

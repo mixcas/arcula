@@ -26,6 +26,7 @@ import {
   Grid,
   Group,
   List,
+  Menu,
   PasswordInput,
   SegmentedControl,
   Stack,
@@ -42,6 +43,7 @@ import {
   IconFileTypePdf,
   IconWorld,
 } from "@tabler/icons-react";
+import { ShareNetwork } from "@phosphor-icons/react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   catalogueSlug,
@@ -567,13 +569,18 @@ const SelectionPage: React.FC = () => {
   // visitor-readable, takes it away with it.
   const note = selection.isPublic ? catalogueRisk(catalogue, works) : null;
 
-  // The Selection's own public address. The two header icons open there in a
-  // new tab, like the Catalogue's header controls; the Catalogue itself is
+  // The Selection's own public address. The Share menu opens it and its public
+  // PDF in new tabs, as the Catalogue's header does; the Catalogue itself is
   // deliberately not linked — its page is a different gate, often a private one.
+  // The PDF control keeps its place and opens the builder, not the shared file.
   const selectionPath = `/selection/${selectionSlug(
     selection.name,
     selection.id,
   )}`;
+  const builderPath = `/manage/catalogue/${catalogueSlug(
+    catalogue.name,
+    catalogue.id,
+  )}/selection/${selectionSlug(selection.name, selection.id)}/pdf`;
 
   return (
     <>
@@ -590,28 +597,42 @@ const SelectionPage: React.FC = () => {
             {/* Icon-only, as on the Catalogue's page: the tooltip is also the
               accessible name, and Back stays a word because it is the one
               control here that does not leave the app. */}
-            <Tooltip label="View page" withArrow>
+            <Menu shadow="md" width={200} position="bottom-end">
+              <Menu.Target>
+                <Tooltip label="Share" withArrow>
+                  <ActionIcon variant="subtle" size="lg" aria-label="Share">
+                    <ShareNetwork size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  component="a"
+                  href={selectionPath}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  leftSection={<IconWorld size={16} />}
+                >
+                  Web
+                </Menu.Item>
+                <Menu.Item
+                  component="a"
+                  href={`${selectionPath}/pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  leftSection={<IconFileTypePdf size={16} />}
+                >
+                  Public PDF
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <Tooltip label="PDF settings" withArrow>
               <ActionIcon
                 variant="subtle"
                 size="lg"
-                component="a"
-                href={selectionPath}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="View page"
-              >
-                <IconWorld size={18} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Open PDF" withArrow>
-              <ActionIcon
-                variant="subtle"
-                size="lg"
-                component="a"
-                href={`${selectionPath}/pdf`}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Open PDF"
+                component={Link}
+                to={builderPath}
+                aria-label="PDF settings"
               >
                 <IconFileTypePdf size={18} />
               </ActionIcon>

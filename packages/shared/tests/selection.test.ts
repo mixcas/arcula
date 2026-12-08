@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   selectionCreateSchema,
   selectionPageSchema,
+  selectionPdfSettingsWriteSchema,
   selectionPublicReadSchema,
   selectionReadSchema,
   selectionSlug,
@@ -244,9 +245,54 @@ describe("selectionWorksReadSchema — GET /selections/{sid}/artworks", () => {
   });
 });
 
+describe("selectionPdfSettingsWriteSchema — PUT …/pdf-settings", () => {
+  it("defaults a Selection's sort to the curator's position", () => {
+    expect(selectionPdfSettingsWriteSchema.parse({ cover: false })).toEqual({
+      version: 1,
+      pageSize: "letter",
+      cover: false,
+      crop: "contain",
+      sort: "position",
+      includeCatalogueName: false,
+      fields: {},
+    });
+  });
+
+  it("accepts null as the reset to the shipped defaults", () => {
+    expect(selectionPdfSettingsWriteSchema.parse(null)).toBeNull();
+  });
+
+  it("refuses an unknown key or an unknown order", () => {
+    expect(
+      selectionPdfSettingsWriteSchema.safeParse({ notASetting: true }).success,
+    ).toBe(false);
+    expect(
+      selectionPdfSettingsWriteSchema.safeParse({ sort: "curator" }).success,
+    ).toBe(false);
+  });
+});
+
 describe("selectionReadSchema — the member read", () => {
   it("parses the document the serializer emits", () => {
     expect(selectionReadSchema.parse(read)).toEqual(read);
+  });
+
+  it("carries a validated Selection PDF configuration", () => {
+    const parsed = selectionReadSchema.parse({
+      ...read,
+      pdfSettings: {
+        version: 1,
+        pageSize: "a4",
+        cover: false,
+        crop: "cover",
+        sort: "position",
+        includeCatalogueName: false,
+        fields: { acquisitionPrice: true },
+      },
+    });
+
+    expect(parsed.pdfSettings?.sort).toBe("position");
+    expect(parsed.pdfSettings?.fields).toEqual({ acquisitionPrice: true });
   });
 
   it("never carries the password hash into the parsed document", () => {
@@ -300,6 +346,31 @@ describe("selectionPublicReadSchema — GET /selections/{sid}", () => {
 
     expect(parsed.kind).toBe("portfolio");
     expect(parsed.artworkFields).toEqual({ medium: false, editions: false });
+  });
+
+  it("carries the Selection's own PDF settings", () => {
+    const pdfSettings = {
+      version: 1 as const,
+      pageSize: "a4" as const,
+      cover: false,
+      crop: "cover" as const,
+      sort: "position" as const,
+      includeCatalogueName: false,
+      fields: { currentValue: true },
+    };
+
+    const parsed = selectionPublicReadSchema.parse({
+      ...publicRead,
+      selection: { ...publicRead.selection, pdfSettings },
+    });
+
+    expect(parsed.selection.pdfSettings).toEqual(pdfSettings);
+  });
+
+  it("omits the PDF settings when the read never configured them", () => {
+    expect(
+      selectionPublicReadSchema.parse(publicRead).selection,
+    ).not.toHaveProperty("pdfSettings");
   });
 
   it("requires a Kind and refuses one the product does not know", () => {

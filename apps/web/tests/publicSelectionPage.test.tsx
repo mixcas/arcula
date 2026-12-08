@@ -80,14 +80,15 @@ const selectionRead = (
 });
 
 /**
- * One work as the Selection read answers it. `status` is present because the
- * server's envelope carries it; the page must not turn it into a badge, and
- * `availability` is absent because a visitor's document never has one.
+ * One work as the Selection read answers it. `status` and `availability` are
+ * present because the server's envelope carries them — a visitor's public PDF
+ * prints the saved field set — and the page must display neither.
  */
 const work = (
   id: string,
   title: string,
   status: "draft" | "published" = "published",
+  availability: Artwork["availability"] = null,
 ): Artwork => ({
   id,
   userId: "UUUUUUUUUUUUUUUUUUUU",
@@ -95,6 +96,7 @@ const work = (
   title,
   artistName: "C. Cas",
   status,
+  availability,
   photos: [],
   documents: [],
 });
@@ -202,8 +204,8 @@ describe("PublicSelectionPage — the works", () => {
   // Deliberately anti-title order, and a Draft first: the server's rule is
   // `position, artworkId`, so anything the page does to this list is a bug.
   const works = [
-    work("WWWWWWWWWWWWWWWWWWW2", "Bravo", "draft"),
-    work("WWWWWWWWWWWWWWWWWWW1", "Alpha", "published"),
+    work("WWWWWWWWWWWWWWWWWWW2", "Bravo", "draft", "sold"),
+    work("WWWWWWWWWWWWWWWWWWW1", "Alpha", "published", "reserved"),
   ];
 
   it("lists every work in the curator's order, Drafts included and unbadged", async () => {
@@ -220,8 +222,8 @@ describe("PublicSelectionPage — the works", () => {
 
     // A visitor's page never badges a Draft…
     expect(screen.queryByText(/^draft$/i)).toBeNull();
-    // …and never prints availability, which the visitor serializer omits.
-    expect(screen.queryByText(/for sale|sold|available/i)).toBeNull();
+    // …and never prints availability, even though the read now carries it.
+    expect(screen.queryByText(/sold|reserved|available/i)).toBeNull();
     // The empty-stage sentence belongs to an empty Selection only.
     expect(screen.queryByText("This selection has no works yet.")).toBeNull();
   });

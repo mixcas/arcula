@@ -15,13 +15,16 @@
 import {
   artworkReadSchema,
   selectionPageSchema,
+  selectionPdfSettingsResponseSchema,
   selectionPublicReadSchema,
   selectionReadSchema,
   selectionWorksReadSchema,
   type Artwork,
+  type PdfSettings,
   type Selection,
   type SelectionCreatePayload,
   type SelectionPageRow,
+  type SelectionPdfSettingsResponse,
   type SelectionPublicRead,
   type SelectionUpdatePayload,
 } from "@arcula/shared";
@@ -94,6 +97,24 @@ export const selectionService = {
     await apiRequest<void>(`${base(catalogueId)}/${selectionId}`, {
       method: "DELETE",
     });
+  },
+
+  /**
+   * The PDF settings save: the whole object, or `null` to go back to the
+   * shipped defaults. A Selection's settings are independent of its
+   * Catalogue PDF's. The answer is the stored value and the stamp it landed
+   * at — the builder makes both its new clean baseline.
+   */
+  async putPdfSettings(
+    catalogueId: string,
+    selectionId: string,
+    settings: PdfSettings | null,
+  ): Promise<SelectionPdfSettingsResponse> {
+    const row = await apiRequest<unknown>(
+      `${base(catalogueId)}/${selectionId}/pdf-settings`,
+      { method: "PUT", body: settings },
+    );
+    return selectionPdfSettingsResponseSchema.parse(row);
   },
 
   /**

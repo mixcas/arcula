@@ -73,14 +73,27 @@ export const buildManageTrail = (pathname: string): BreadcrumbItem[] => {
   switch (leaf) {
     case "deleted":
       return [...trail, { label: "Deleted artworks" }];
+    case "pdf":
+      return [...trail, { label: "PDF" }];
     case "selections":
       return [...trail, { label: "Selections" }];
-    case "selection":
-      return [
-        ...trail,
-        { label: "Selections", to: `${catalogue.to}/selections` },
-        { label: labelFromSlug(leafParam, "Selection") },
-      ];
+    case "selection": {
+      const selections: BreadcrumbItem = {
+        label: "Selections",
+        to: `${catalogue.to}/selections`,
+      };
+      const selection: BreadcrumbItem = {
+        label: labelFromSlug(leafParam, "Selection"),
+        to: `${catalogue.to}/selection/${leafParam}`,
+      };
+      // The nested builder is the one six-segment manage path:
+      // /manage/catalogue/{cat}/selection/{sel}/pdf. The Selection crumb links
+      // to the Selection's own manage page; PDF is the current page.
+      if (parts[5] === "pdf") {
+        return [...trail, selections, selection, { label: "PDF" }];
+      }
+      return [...trail, selections, selection];
+    }
     case "artwork":
       return [
         ...trail,

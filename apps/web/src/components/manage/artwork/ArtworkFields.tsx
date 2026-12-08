@@ -265,7 +265,8 @@ const ArtworkFields: React.FC<ArtworkFieldsProps> = ({
             {...form.getInputProps("availability")}
           />
           <Text size="sm" c="dimmed" mb="md">
-            A member-facing market state. It never changes what a visitor sees.
+            A market state for your own record. It never changes who can see the
+            work.
           </Text>
         </>
       ) : null}

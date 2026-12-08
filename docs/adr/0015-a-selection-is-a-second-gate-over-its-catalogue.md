@@ -144,3 +144,11 @@ surface on which a Draft can become visitor-visible.
   Catalogue may hold.
 
 The implementation contract is [the Selections spec](../specs/selections.md).
+
+**Amended by
+[ADR-0021](0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md):**
+`availability` now rides every works read, a visitor's included, because a
+public PDF prints the saved field set. The public pages still do not display it,
+so the fact is not shown to a Selection's readers; a member who deliberately
+enables the field on a public document is the one way it reaches them, and that
+is the PDF settings decision, not a widening of the page's audience.

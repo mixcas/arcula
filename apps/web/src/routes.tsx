@@ -32,8 +32,10 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
 import {
+  CataloguePdfBuilderRoute,
   CataloguePdfRoute,
   PdfImportRoute,
+  SelectionPdfBuilderRoute,
   SelectionPdfRoute,
 } from "./routePages";
 
@@ -158,6 +160,17 @@ export const routes: RouteObject[] = [
           </ProtectedRoute>
         ),
       },
+      // The Catalogue's PDF builder. A manage page, so it stays behind
+      // ProtectedRoute; the route component owns the lazy boundary and the
+      // manage shell, exactly as the public viewers do.
+      {
+        path: "/manage/catalogue/:catalogueId/pdf",
+        element: (
+          <ProtectedRoute>
+            <CataloguePdfBuilderRoute />
+          </ProtectedRoute>
+        ),
+      },
       // A Catalogue's Selections: the list and one Selection's manage page.
       // Both need the xl width the ordered works list will use.
       {
@@ -177,6 +190,17 @@ export const routes: RouteObject[] = [
             <ManageLayout containerProps={{ size: "xl" }}>
               <SelectionPage />
             </ManageLayout>
+          </ProtectedRoute>
+        ),
+      },
+      // The Selection's PDF builder: nested under its Catalogue, the same lazy
+      // boundary as the Catalogue builder, and protected because it is a
+      // member's configuration surface.
+      {
+        path: "/manage/catalogue/:catalogueId/selection/:selectionId/pdf",
+        element: (
+          <ProtectedRoute>
+            <SelectionPdfBuilderRoute />
           </ProtectedRoute>
         ),
       },

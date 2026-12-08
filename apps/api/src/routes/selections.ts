@@ -6,6 +6,7 @@
 //   POST   /catalogues/{cid}/selections                 create
 //   GET    /catalogues/{cid}/selections/{sid}           one Selection
 //   PATCH  /catalogues/{cid}/selections/{sid}           rename / describe / publish / protect
+//   PUT    /catalogues/{cid}/selections/{sid}/pdf-settings  the PDF configuration
 //   DELETE /catalogues/{cid}/selections/{sid}           delete
 //   POST   /catalogues/{cid}/selections/{sid}/works     append works
 //   PUT    /catalogues/{cid}/selections/{sid}/works     replace works (reorder, remove)
@@ -33,11 +34,13 @@ import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import {
   selectionCreateSchema,
+  selectionPdfSettingsWriteSchema,
   selectionUnlockSchema,
   selectionUpdateSchema,
   selectionWorksReplaceSchema,
   selectionWorksSchema,
   type SelectionCreatePayload,
+  type SelectionPdfSettingsWritePayload,
   type SelectionUnlockPayload,
   type SelectionUpdatePayload,
   type SelectionWorksPayload,
@@ -62,6 +65,7 @@ import {
   readSelectionWorks,
 } from "../selectionRead";
 import { grantCookieOptions } from "../grants";
+import { writePdfSettings } from "../pdfSettingsWrite";
 import {
   addSelectionWorks,
   createSelection,
@@ -138,6 +142,29 @@ selectionRoutes.patch(
       selectionUpdateSchema,
     );
     return c.json(await writeSelection(selection, payload));
+  },
+);
+
+// PUT …/pdf-settings — any member of the source Catalogue, exactly as the other
+// write paths: membership is the whole verdict, and a stranger gets the same
+// not-found a missing Selection does. The body is the whole settings object or
+// `null`; the columns are replaced whole and the write is last-write-wins,
+// which is what a draft-with-explicit-Save needs. Membership is asked before
+// the body, and the answer is the stored value plus the stamp it landed at.
+selectionRoutes.put(
+  "/catalogues/:catalogueId/selections/:selectionId/pdf-settings",
+  requireSession,
+  async (c) => {
+    const { selection } = await requireMemberSelection(
+      c,
+      param(c, "catalogueId"),
+      param(c, "selectionId"),
+    );
+    const settings: SelectionPdfSettingsWritePayload = await parseBody(
+      c,
+      selectionPdfSettingsWriteSchema,
+    );
+    return c.json(await writePdfSettings("selection", selection.id, settings));
   },
 );
 

@@ -35,6 +35,7 @@ import type {
   ArtworkAvailability,
   ArtworkFieldDeviations,
   CatalogueKind,
+  PdfSettings,
 } from "@arcula/shared";
 import {
   boolean,
@@ -417,6 +418,11 @@ export const catalogues = pgTable(
     artworkFields: jsonb(
       "artworkFields",
     ).$type<ArtworkFieldDeviations | null>(),
+    // The Catalogue PDF's configuration, stored whole. Nullable on purpose: a
+    // Catalogue nobody configured is the normal state, so `null` resolves to
+    // the shipped defaults at read time. It shipped alone as
+    // `0016_pdf_settings`, ahead of the resolver and the API that read it.
+    pdfSettings: jsonb("pdfSettings").$type<PdfSettings | null>(),
     description: text("description"),
     // Read-time default `DEFAULT_SKIN_ID`; never queried on, so it needs no
     // backfill — the deliberate contrast with `deletedAt`.
@@ -587,6 +593,11 @@ export const selections = pgTable("selections", {
   // As `collections.passwordHash`: a one-way hash with no read-back and no
   // default, because a Selection without a password is the normal state.
   passwordHash: text("passwordHash"),
+  // The Selection PDF's configuration, independent of its Catalogue PDF's.
+  // Nullable for the same reason: never configured is the normal state, and
+  // `null` resolves to the defaults at read time. It shipped alone as
+  // `0016_pdf_settings`.
+  pdfSettings: jsonb("pdfSettings").$type<PdfSettings | null>(),
   // NULL = live.
   deletedAt: timestamp("deletedAt", { withTimezone: true }),
   createdAt: timestamptz("createdAt"),

@@ -1,0 +1,62 @@
+import React from "react";
+import { Select } from "@mantine/core";
+
+import { PDF_CATALOGUE_SORTS, type PdfSort } from "@arcula/shared";
+
+import type { PdfOptionGroupProps } from "./types";
+
+/** The Catalogue's four orders, as the member reads them. */
+const SORT_LABELS: Partial<Record<PdfSort, string>> = {
+  "artist-title": "Artist, then title",
+  title: "Title",
+  "date-desc": "Date of creation, newest first",
+  "date-asc": "Date of creation, oldest first",
+};
+
+export interface SortOptionProps extends PdfOptionGroupProps {
+  /**
+   * The orders this document offers, in display order.
+   *
+   * It defaults to the Catalogue's four. A Selection passes its own vocabulary
+   * (which adds `position`) together with a label for every order.
+   */
+  sorts?: readonly PdfSort[];
+  /** Overrides or extends the default labels, keyed by the stored order. */
+  labels?: Partial<Record<PdfSort, string>>;
+}
+
+/**
+ * The sort control: one select, the whole draft and its setter.
+ *
+ * The setting is the only source of the chosen order, so the preview follows a
+ * choice immediately. The vocabulary comes from the settings contract; the
+ * Catalogue offers no `position`, because that is a Selection's curator order.
+ */
+const SortOption: React.FC<SortOptionProps> = ({
+  settings,
+  onChange,
+  sorts = PDF_CATALOGUE_SORTS,
+  labels,
+}) => {
+  const copy = { ...SORT_LABELS, ...labels };
+
+  return (
+    <Select
+      label="Sort order"
+      allowDeselect={false}
+      checkIconPosition="right"
+      value={settings.sort}
+      onChange={(value) => {
+        if (value) {
+          onChange({ ...settings, sort: value });
+        }
+      }}
+      data={sorts.map((sort) => ({
+        value: sort,
+        label: copy[sort] ?? sort,
+      }))}
+    />
+  );
+};
+
+export default SortOption;

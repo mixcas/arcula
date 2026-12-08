@@ -62,6 +62,9 @@ name, never a subpath:
   the two fixed ones (`title`, `artistName`), the per-Kind default map, and the
   `resolveArtworkFields`/`normaliseArtworkFields` pair the server that stores
   the deviations and the web app that renders the form both call.
+- `pdfSettings.ts` — `PdfSettings`, the whole configuration a Catalogue's or a
+  Selection's PDF is printed with, stored nullable; `null` means never
+  configured and resolves to the shipped defaults at read time.
 - `artworkPhotos.ts` — the photo-`order` invariant (`sortPhotos`,
   `reindexPhotos`) and the `photoUrl`/`photoSrcSet` ladder.
 - `artworkSearch.ts` — the ten-field Catalogue search predicate and the

@@ -21,6 +21,7 @@ import {
   IconWorld,
   IconZoom,
 } from "@tabler/icons-react";
+import { ShareNetwork } from "@phosphor-icons/react";
 import {
   Link,
   useLocation,
@@ -294,62 +295,68 @@ const CataloguePage: React.FC = () => {
         <Group wrap="wrap" gap="sm">
           <Text size="h2">{catalogue.name}</Text>
           {/*
-            Opens in a new tab, so the owner can check the public page and the
-            catalogue side by side without losing this one. A plain `href`
-            rather than a router `Link`: the tab is a separate document, and
-            `noopener` keeps it from reaching back through `window.opener` to
-            this session. Neither this link nor the PDF carries the search: a
-            visitor's page has no member tooling to filter.
+            The two visitor-facing destinations are grouped behind Share: both
+            open in a new tab, so the owner can check them side by side with
+            this page without losing it. A plain `href` rather than a router
+            `Link`: the tab is a separate document, and `noopener` keeps it
+            from reaching back through `window.opener` to this session.
+            Neither carries the search: a visitor's page has no member tooling
+            to filter.
 
-            Both are icon-only, which is a deliberate risk here as it is in the
+            The PDF icon keeps its place but now opens the builder — the
+            obvious control leads to the configuration, not straight to the
+            shared file. Icon-only is a deliberate risk here as it is in the
             Artworks manage view's toggle: the tooltip is also the accessible
-            name, so a bare glyph is never the whole control. The reading order
-            is unchanged — title, then the document — and the rows and cards
-            below keep their word, because a row's neighbours are Edit and
-            Delete and one glyph among two words would be harder to find.
+            name, so a bare glyph is never the whole control.
           */}
-          <Tooltip label="View page" withArrow>
+          <Menu shadow="md" width={200} position="bottom-end">
+            <Menu.Target>
+              <Tooltip label="Share" withArrow>
+                <ActionIcon variant="subtle" size="lg" aria-label="Share">
+                  <ShareNetwork size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item
+                component="a"
+                href={`/catalogue/${catalogueSlug(
+                  catalogue.name,
+                  catalogue.id,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                leftSection={<IconWorld size={16} />}
+              >
+                Web
+              </Menu.Item>
+              <Menu.Item
+                component="a"
+                href={`/catalogue/${catalogueSlug(
+                  catalogue.name,
+                  catalogue.id,
+                )}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                leftSection={<IconFileTypePdf size={16} />}
+              >
+                Public PDF
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+          <Tooltip label="PDF settings" withArrow>
             <ActionIcon
               variant="subtle"
               size="lg"
-              component="a"
-              href={`/catalogue/${param ?? ""}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="View page"
-            >
-              <IconWorld size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Open PDF" withArrow>
-            <ActionIcon
-              variant="subtle"
-              size="lg"
-              component="a"
-              href={`/catalogue/${catalogueSlug(
-                catalogue.name,
-                catalogue.id,
-              )}/pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open PDF"
+              component={Link}
+              to={`/manage/catalogue/${param ?? ""}/pdf`}
+              aria-label="PDF settings"
             >
               <IconFileTypePdf size={18} />
             </ActionIcon>
           </Tooltip>
         </Group>
         <Group wrap="wrap">
-          {/* The Selections list lives in the app, so a router link is right
-              here; the two header icons above open the public document in a
-              new tab. It sits between them and the search box, as the header's
-              one order is title → document → curation → search → actions. */}
-          <Button
-            component={Link}
-            to={`/manage/catalogue/${param ?? ""}/selections`}
-            leftSection={<IconListDetails size={16} />}
-          >
-            Selections
-          </Button>
           <TextInput
             value={inputValue}
             onChange={(event) => {
@@ -375,6 +382,17 @@ const CataloguePage: React.FC = () => {
             error={inlineError}
             w={{ base: "100%", sm: 280 }}
           />
+          {/* The Selections list lives in the app, so a router link is right
+              here; Share and the PDF button above open the visitor's document
+              and the builder. It follows the search box, as the header's one
+              order is title → document → search → curation → actions. */}
+          <Button
+            component={Link}
+            to={`/manage/catalogue/${param ?? ""}/selections`}
+            leftSection={<IconListDetails size={16} />}
+          >
+            Selections
+          </Button>
           <Button
             component={Link}
             to={`/manage/catalogue/${param}/artwork/add${searchSuffix}`}

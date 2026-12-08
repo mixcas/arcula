@@ -390,9 +390,10 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
   (the skins system is mapped in [the architecture
   map](../../docs/architecture.md)).
 
-- **Public pages** never badge a Draft, never print availability (it is
-  member-only on the wire), and never link a work to the Catalogue's artwork
-  address: the link is `/selection/{slug}/artwork/{slug}` (Q15).
+- **Public pages** never badge a Draft, never display availability (the read
+  carries it so the public PDF can print it), and never link a work to the
+  Catalogue's artwork address: the link is `/selection/{slug}/artwork/{slug}`
+  (Q15).
 - **Manage pages.** `SelectionsPage` is the list, the create modal, a **Delete**
   action on each row with its own confirmation, and checkbox selection with
   **Delete selected** for the checked rows. One dialog serves both: the single
@@ -482,8 +483,9 @@ tier must pin:
 - A per-Selection skin, or a skin picker on the Selection.
 - A dashboard section listing every Selection an account can reach.
 - Per-work captions, notes or ordering inside a Selection beyond `position`.
-- Showing `availability` — "For sale", "Sold" — to a Selection's readers; it is
-  member-only, and widening it is a separate decision about that fact.
+- Displaying `availability` — "For sale", "Sold" — on a public Selection page.
+  The works read carries it so a configured public PDF can print it, but the
+  pages themselves do not show it.
 - A cap on how many Selections a Catalogue may hold.
 - Restoring a deleted Selection from the app.
 - Selection search or facets.

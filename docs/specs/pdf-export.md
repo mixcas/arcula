@@ -1,22 +1,30 @@
-# Collection PDF
+# Catalogue PDF
 
-**Status: implementation-ready.** This is the contract for the Collection PDF
-feature. It is precise enough to ticket without further design decisions; the
-prototype branch and the design templates are evidence, not the source of truth.
+**Status: shipped.** This is the contract for the Catalogue PDF and Selection
+PDF feature as implemented. Configurable PDF settings (#470) made the printed
+fields, page size, cover, photo fit and order a member's saved choice; this
+document describes that behaviour, and the decision record is
+[ADR-0021](../adr/0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md).
 
 The product vocabulary is [GLOSSARY.md](../../GLOSSARY.md)'s: **Catalogue**,
 **Artwork**, **Artwork photo**, **Visitor**, **Owner**, **Collaborator**, and the
-**Catalogue PDF** it defines. This spec predates [ADR-0010](../adr/0010-collector-artist-and-gallery-are-catalogue-kinds-not-account-roles.md),
-which renamed the unit from Collection to Catalogue, so the rest of the document
-still says "Collection" and "Collection PDF" where the code now says
-Catalogue — the feature is the same one.
+**Catalogue PDF** and **Selection PDF** it defines. This spec predates
+[ADR-0010](../adr/0010-collector-artist-and-gallery-are-catalogue-kinds-not-account-roles.md),
+which renamed the unit from Collection to Catalogue, so the earlier sections
+still say "Collection" where the code now says Catalogue; the sections the
+settings feature rewrote say Catalogue. The feature is the same one.
 
 The design record, in order:
 
 - Decision: [ADR-0006](../adr/0006-the-collection-pdf-prints-from-its-own-variant.md)
-  — the photo box, the 0.75 in margin, and why the export has its own
-  `xxlarge` variant.
-- Map: [#125 Collection PDF export](https://github.com/mixcas/arcula/issues/125).
+  — the 0.75 in margin, the `contain` photo fit and why the export has its own
+  `xxlarge` variant; superseded in part by ADR-0021 for the second crop mode
+  and the derived geometry.
+- Decision: [ADR-0021](../adr/0021-a-pdf-prints-from-saved-settings-within-its-source-ceiling.md)
+  — the settings contract, the source ceiling, the money default and the
+  public-link binding.
+- Map: [#125 Collection PDF export](https://github.com/mixcas/arcula/issues/125)
+  and [#470 configurable PDF settings](https://github.com/mixcas/arcula/issues/470).
 - Research: [#126 renderer viability](https://github.com/mixcas/arcula/issues/126)
   and [#127 fonts and the oblique Title](https://github.com/mixcas/arcula/issues/127).
 - Grilling: [#128 access and edge cases](https://github.com/mixcas/arcula/issues/128).
@@ -29,83 +37,98 @@ The design record, in order:
 
 ## What it is
 
-A **Collection PDF** is the public-facing export of a Collection's published,
-live Artworks as one document: a photo page for each of an Artwork's first three
-photos, and a 2 × 3 grid for the Artworks that have no photos, both in the
-Collection's one sorted order. It is an export of the Collection, never a second
-presentation of it.
+A **Catalogue PDF** is the public-facing export of a Catalogue's published, live
+Artworks as one configured document: the entity's name, an optional
+name-and-description cover, and then a photo page for each of an Artwork's first
+three photos or a grid page for the Artworks that have no photos, in the order
+the saved settings choose. Its fields (never more than the Catalogue records),
+page size, cover, photo fit and order are the Catalogue's stored PDF settings;
+a never-configured Catalogue prints the shipped defaults. It is an export of the
+Catalogue, never a second presentation of it.
 
-It is generated **in the browser**. There is no server-side PDF generation and
-no endpoint that answers `application/pdf`; the API's only role is the font
-subset described under **Fonts**.
+A **Selection PDF** is the same document over a Selection's works. It reads the
+Selection's own settings, so it is independent of its Catalogue PDF: the same
+record can print a discreet public document and a commercial curated one. It
+keeps the curator's order by default and includes Drafts, dropping only a work
+deleted in its Catalogue. When the Selection asks for it, the source
+Catalogue's name is printed beside the Selection's on the cover and in every
+page header.
 
-The decisions with their rejected alternatives are the map (#125) and the
-grilling (#128): server-side generation, a raw `application/pdf` response, a
-hard page cap, a Google-hosted fallback font and a link on the public page were
-all considered and rejected there. No separate ADR is written because the
-feature changes no system-wide invariant: the Collection remains the only
-visitor gate ([ADR-0003](../adr/0003-the-collection-gates.md)), the
-export is a read, and no schema or deploy shape changes.
+Both documents are generated **in the browser**. There is no server-side PDF
+generation and no endpoint that answers `application/pdf`; the API's roles are
+the font subset described under **Fonts**, the settings write, and the reads
+that carry the saved settings.
 
-The route is a viewer page:
+The decisions with their rejected alternatives are the map (#125), the
+grilling (#128) and ADR-0021: per-field toggles on the Catalogue's Artwork
+fields, a stored field snapshot, inherited Selection settings, server-side
+generation, a raw `application/pdf` response, a hard page cap, a Google-hosted
+fallback font and a link on the public page were all considered and rejected.
+The Catalogue remains the only visitor gate
+([ADR-0003](../adr/0003-the-collection-gates.md)); the export is a read.
+
+The public routes are viewer pages:
 
 ```
-/collection/:collectionId/pdf
+/catalogue/:catalogueId/pdf
+/selection/:selectionId/pdf
 ```
 
-`:collectionId` is the same `{urlizeName(name)}-{id}` parameter the public
-Collection page uses, read with `parseId` (`packages/shared/src/slug.ts`), so a
-link may carry either the slugged or the bare id.
+`:catalogueId` and `:selectionId` are the same `{urlizeName(name)}-{id}`
+parameters the public pages use, read with `parseId`
+(`packages/shared/src/slug.ts`), so a link may carry either the slugged or the
+bare id. They remain the shareable links; the builder is a separate manage
+route.
 
 ### The decisions the map left open
 
-| Question                            | Decision                                                                                        |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Memory policy and warning threshold | Release converted blobs and the URL; warn at 30 photo pages (15 on a low-memory device); no cap |
-| A wrapped Title inside the margin   | The paint-time skew stands; 72 pt is a layout margin, not an ink boundary; no baked oblique     |
-| Production font fallback            | A self-hosted Noto Sans SC subset served by the API, cached; no Google call per export          |
-| The subset's missing tables         | Not ours: hb-subset (via `subset-font`) writes a complete font, `cmap` and `post` included      |
-| Font serving                        | Keep `public/fonts/` under the one-hour cache; add `font/ttf`; no hashing or preload            |
-| iOS hardware                        | The mobile shell never embeds an iframe; confirm the blob popup once on a device                |
-| The renderer's `Buffer` warning     | Leave it; do not add a polyfill                                                                 |
-| The right column's first row        | The Title row (Dimensions at 641.32), not the Artist row                                        |
-| The grid `--`                       | A fixed, absolutely positioned rule at Title + 157.2 pt                                         |
-| Typography                          | 12 pt body / 10 pt header; the compact scale is not shipped                                     |
+| Question                            | Decision                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Memory policy and warning threshold | Release converted blobs and the URL; warn at 30 photo pages (15 on a low-memory device); no cap  |
+| A wrapped Title inside the margin   | The paint-time skew stands; the margin is a layout margin, not an ink boundary; no baked oblique |
+| Production font fallback            | A self-hosted Noto Sans SC subset served by the API, cached; no Google call per export           |
+| The subset's missing tables         | Not ours: hb-subset (via `subset-font`) writes a complete font, `cmap` and `post` included       |
+| Font serving                        | Keep `public/fonts/` under the one-hour cache; add `font/ttf`; no hashing or preload             |
+| iOS hardware                        | The mobile shell never embeds an iframe; confirm the blob popup once on a device                 |
+| The renderer's `Buffer` warning     | Leave it; do not add a polyfill                                                                  |
+| The metadata's two columns          | Every resolved row, in registry order, flowed by line count (Title and Artist Name leading)      |
+| Typography                          | 12 pt body / 10 pt header; the compact scale is not shipped                                      |
 
 ## Access
 
-The route is public chrome, not a `ProtectedRoute`. Access is decided by the two
-ordinary reads, exactly as the public Collection page decides it.
+The routes are public chrome, not `ProtectedRoute`s. Access is decided by the
+ordinary reads, exactly as the public Catalogue and Selection pages decide it.
 
-| Caller                                      | May export                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------- |
-| Owner or Collaborator                       | Any Collection they can read — public, private or Protected       |
-| Visitor                                     | A public Collection, or a Protected one with a valid Access grant |
-| Visitor, private Collection                 | No — the private state                                            |
-| Visitor, Protected Collection without grant | No — the lock screen, then the ordinary load on success           |
+| Caller                                     | May export                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| Owner or Collaborator                      | Any Catalogue they can read — public, private or Protected       |
+| Visitor                                    | A public Catalogue, or a Protected one with a valid Access grant |
+| Visitor, private Catalogue                 | No — the private state                                           |
+| Visitor, Protected Catalogue without grant | No — the lock screen, then the ordinary load on success          |
+| Selection                                  | The Selection's own gate, exactly as its public page decides it  |
 
-An Owner or Collaborator is never challenged by a Collection's password, and
-sees the manage entry point (below) on private and Protected Collections too.
-The route, not the link, is what enforces this.
+An Owner or Collaborator is never challenged by a Catalogue's password, and sees
+the builder entry point (below) on private and Protected Catalogues too. The
+route, not the link, is what enforces this.
 
-**Content is always published, live Artworks only.** For both an Owner or
-Collaborator and a Visitor: no drafts, no deleted Artworks, no Artwork
+**A Catalogue PDF's content is published, live Artworks only.** For both an
+Owner or Collaborator and a Visitor: no drafts, no deleted Artworks, no Artwork
 documents. A missing `status` reads as `published` (the model's rule
 everywhere); a missing or `null` `deletedAt` reads as live. The list read for an
 Owner or Collaborator includes drafts, so the export filters them again on the
 client; the Visitor's list is already public-only. Neither caller gets a
 different document because of who they are — "published, live only" is one
-rule.
+rule. A Selection PDF keeps its Drafts; see **Configuration**.
 
 ### The two reads
 
-1. `GET /api/v1/collections/:collectionId` — through
-   `collectionService.getCollection`. A `404` resolves `null` and is the
+1. `GET /api/v1/catalogues/:catalogueId` — through
+   `catalogueService.getCatalogue`. A `404` resolves `null` and is the
    **notFound** state; a `403` with code `password-required` is the **locked**
-   state and opens `CollectionLockScreen`; any other `403` is **private**; any
-   other failure is **error**.
-2. `GET /api/v1/collections/:collectionId/artworks` — through
-   `artworkService.getCollectionArtworks`, only once the Collection read has
+   state and opens `LockScreen`; any other `403` is **private**; any other
+   failure is **error**.
+2. `GET /api/v1/catalogues/:catalogueId/artworks` — through
+   `artworkService.getCatalogueArtworks`, only once the Catalogue read has
    succeeded. The service returns live works (drafts included for an Owner or
    Collaborator, published only for a Visitor).
 
@@ -114,6 +137,96 @@ The page reuses `publicFailure` from
 `locked`/`private`/`error` decision rather than re-deriving it. On unlock, the
 lock screen's `onUnlocked` runs the same load again; the grant cookie is now
 set, and the export restarts from the beginning.
+
+**A Catalogue PDF prints published, live Artworks only.** A Selection PDF
+prints the Selection's live works with Drafts included; only a work deleted in
+its source Catalogue leaves it. The Selection's read decides that membership,
+and the plan never adds a status filter of its own.
+
+## Configuration
+
+A Catalogue's and a Selection's PDF are printed from one settings object, owned
+by `packages/shared/src/pdfSettings.ts` and stored whole and nullable on the
+entity:
+
+```ts
+type PdfSettings = {
+  version: 1;
+  pageSize: "letter" | "a4";
+  cover: boolean;
+  crop: "contain" | "cover";
+  sort: "artist-title" | "title" | "date-desc" | "date-asc" | "position";
+  includeCatalogueName: boolean;
+  fields: Partial<Record<ArtworkFieldKey, boolean>>;
+};
+```
+
+The defaults apply when the stored value is `null` or a key is absent:
+`version: 1`, `pageSize: "letter"`, `cover: true`, `crop: "contain"`,
+`includeCatalogueName: false`, `fields: {}`, and `sort` `"artist-title"` for a
+Catalogue or `"position"` for a Selection. `"position"` is a Selection's
+curator order and is invalid for a Catalogue: a stored value that names it
+fails validation and is ignored wholesale, so the read resolves the shipped
+defaults rather than repairing one key. The resolver only fills absent keys;
+validity is the validator's decision. Both page sizes are portrait.
+
+`includeCatalogueName` is a Selection-only credit: the source Catalogue's name
+prints beside the Selection's on the cover and in every page header. A
+Catalogue has no second name, so the flag always resolves false for it even
+when a stored value says otherwise.
+
+### Field resolution
+
+The printed field set is resolved at read time, never stored as a snapshot:
+
+```
+enabled[key] = sourceEnabled[key] && (settings.fields[key] ?? !isMoneyField(key))
+```
+
+`sourceEnabled` is the source Catalogue's resolved Artwork fields. This makes
+three invariants true by construction:
+
+- a PDF cannot print a field the source Catalogue disables;
+- a field the source enables later appears unless the PDF explicitly hid it,
+  and a field the source later disables stops printing;
+- money is off unless explicitly enabled.
+
+A stored `true` for a currently source-disabled field is preserved — it simply
+resolves to hidden — so a later re-enable restores the choice. The write route
+therefore validates the shape (known registry keys, booleans, the enum values)
+but does not reject an entry for a source-disabled field. Title and Artist Name
+are not in the registry: they always print and are not togglable. The two money
+fields are `acquisitionPrice` and `currentValue`; acquisition date is not money.
+All thirteen registry fields are printable, in registry order (`serie`,
+`dateOfCreation`, `medium`, `dimensions`, `editions`, `acquisitionDate`,
+`acquisitionPrice`, `placeOfOrigin`, `provenance`, `notes`, `condition`,
+`currentValue`, `availability`), with Title and Artist Name leading.
+
+A Selection's `sourceEnabled` is its source Catalogue's resolved fields, never
+the Catalogue PDF's field set, so a Selection may print more or fewer fields
+than its Catalogue PDF.
+
+### Storage and writes
+
+Each entity carries a nullable `pdfSettings` jsonb column
+(`0016_pdf_settings`, additive and shipped alone). `null` is the normal state
+and resolves to the defaults at read time; nothing is backfilled. The public
+Catalogue and Selection reads carry the validated settings because a viewer
+cannot apply what it never receives. A malformed stored value is ignored
+wholesale and omitted rather than repaired or thrown on, so the read resolves
+the shipped defaults and a bad row cannot break a public page.
+
+Two member-gated endpoints replace the whole object, or reset it with `null`:
+
+- `PUT /api/v1/catalogues/:catalogueId/pdf-settings`
+- `PUT /api/v1/catalogues/:catalogueId/selections/:selectionId/pdf-settings`
+
+Both require membership of the source Catalogue (owner or collaborator), fill
+absent keys from the defaults before storing, and answer the stored value plus
+`updatedAt`. The write is last-write-wins: there is no merge, revision check or
+conflict response in v1. PDF settings are deliberately not part of
+`PATCH /catalogues/:id`, whose write stays partial and which the settings page
+uses.
 
 ## The page plan
 
@@ -136,16 +249,34 @@ One `Intl.Collator` for the whole document:
 new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 ```
 
-The comparison is:
+The saved setting chooses one of the four shared orders, plus a Selection's
+curator order:
 
-1. `artistName`
-2. `title`
-3. `id`
+| `sort`         | Comparison                                                             |
+| -------------- | ---------------------------------------------------------------------- |
+| `artist-title` | `artistName`, then `title`, then `id` (a Catalogue's default)          |
+| `title`        | `title`, then `artistName`, then `id`                                  |
+| `date-desc`    | derived year, newest first, then `artistName`, `title`, `id`           |
+| `date-asc`     | derived year, oldest first, then `artistName`, `title`, `id`           |
+| `position`     | the Selection's stored order, then `artworkId` (a Selection's default) |
 
 `sensitivity: "base"` makes the order case- and accent-insensitive;
 `numeric: true` makes `2` sort before `10`. The `id` tie-break makes two works
-with identical artist and title stable. A blank artist name is not a case:
+with identical sort keys stable. A blank artist name is not a case:
 `artistName` is required and trimmed by the schema.
+
+`dateOfCreation` is free text by design, so it is never parsed as a calendar
+date. Its comparable year is the **first four-digit run** in the string:
+`"circa 1889"` is 1889, `"1888–1890"` is 1888 and `"Spring 1890"` is 1890. A
+value with no four-digit run — absent, empty, `"n.d."`, `"unknown"` — is
+**undated**, and undated works print **last under both directions**; the
+direction applies only to the year. Equal years fall back to the artist, title
+and id tie-break rather than to the order the works were read in.
+
+The sort never changes membership. A Catalogue PDF prints published, live
+works under every order; a Selection PDF keeps its Drafts under every order.
+The plan sorts a copy, so a Selection's stored order is never rewritten, and
+`position` is the one order that keeps the input exactly.
 
 ### Photo pages
 
@@ -165,107 +296,130 @@ missing or fails still gets its photo pages, with placeholders.
 
 ### The no-photo grid
 
-A work **with no photos** joins the current grid run, in the sorted order. A run
-is six per page — a 2-column × 3-row grid, filled left to right, top to bottom —
-and is flushed when a photo work follows it or the list ends, so a partial grid
-is never deferred past a photo page. A partial run keeps the same geometry and
-the repeated header; a page never spills a seventh block.
+A work **with no photos** joins the current grid run, in the sorted order. The
+grid has two columns; how many works a page holds is derived from the resolved
+field set, from six down to one. The tallest cell the run needs decides the row
+height, and the page takes as many whole rows as the height leaves, capped at
+the design's 2 × 3. A run is flushed when a photo work follows it or the list
+ends, so a partial grid is never deferred past a photo page. A partial run keeps
+the same geometry and the repeated header; no cell spills into another.
 
 A work with photos never appears in the grid, and a work without photos never
 gets a photo page.
 
-### An empty Collection
+### An empty document
 
-A Collection with zero exportable Artworks — including one that holds only
-drafts — produces a **one-page, header-only PDF**: the Collection name at the
-header position and nothing else. The viewer generates it like any other export,
-keeps Download, and shows "This collection has no published artworks." above the
-preview. There is no separate empty state and no disabled control; an Owner or
-Collaborator and a Visitor see the same thing.
+A Catalogue with zero exportable Artworks — including one that holds only
+drafts — produces a **one-page, header-only PDF** after the optional cover: the
+Catalogue's name at the header position and nothing else. A Selection with no
+live works behaves the same. The viewer generates it like any other export,
+keeps Download, and says there is nothing to print above the preview. The
+builder shows the same fact while the draft would print nothing. There is no
+separate empty state and no disabled control.
 
 ### Page count
 
 ```
-photoPages = Σ min(3, |photos(artwork)|)   over exportable works with photos
-gridPages  = Σ ceil(|run| / 6)              over maximal runs of no-photo works
-pages      = photoPages + gridPages       (or 1 when both are zero)
+photoPages = Σ min(3, |photos(artwork)|)   over the document's works with photos
+gridPages  = Σ ceil(|run| / capacity)       over maximal runs of no-photo works
+pages      = photoPages + gridPages         (or 1 when both are zero)
 ```
 
-The count depends only on the data, never on whether an image loads, so a
-successful export and one with failed images have the same page count.
+`capacity` is the resolved field set's grid capacity, 1–6, so the count depends
+on the data and the configuration, never on whether an image loads. The cover,
+when enabled, is one page before those. A successful export and one with
+failed images have the same page count.
 
 ## Page geometry
 
-US Letter portrait, all values in points (`1 pt = 1/72 in`), origin at the
-page's top-left. Every page is **612 × 792 pt** (8.5 × 11 in).
+All values are in points (`1 pt = 1/72 in`), origin at the page's top-left, and
+the page is portrait. Its size is the saved setting:
 
-| Element                          | Value                               |
-| -------------------------------- | ----------------------------------- |
-| Page                             | 612 × 792 pt                        |
-| Left and right margin            | 54 pt                               |
-| Content width                    | 504 pt                              |
-| Header baseline                  | 45.38 pt from the top               |
-| Photo box                        | left 54 pt, top 60 pt, 504 × 580 pt |
-| Photo-page Title baseline        | 665 pt layout; ink about 663.8 pt   |
-| Photo-page right-column baseline | 665 pt from the top                 |
-| Photo-page Artist baseline       | 693.8 pt from the top               |
-| Metadata columns                 | left 54 pt / right 324 pt           |
-| Metadata column width            | 234 pt                              |
-| Grid first Title baseline        | 83.52 pt from the top               |
-| Grid columns                     | 54 pt and 324 pt, 234 pt wide       |
-| Grid block pitch                 | 191.52 pt                           |
-| Grid `--` baseline               | Title baseline + 157.2 pt           |
+| Size   | Width     | Height    |
+| ------ | --------- | --------- |
+| Letter | 612 pt    | 792 pt    |
+| A4     | 595.28 pt | 841.89 pt |
 
-Two rows moved off the template's own numbers and the rest did not. The
-**margin** is 0.75 in rather than 1 in, which gives the photo box 36 pt on each
-side; the **metadata band** starts 23.68 pt lower (665 rather than 641.32), which
-is what pays for the photo box's extra 61 pt of height. Both are the whole trade
-of that band: it is the only knob on the photo's size, and 665 is the last step
-that leaves a 3-line Title with every field present **29 pt** above the paper's
-edge (690 would leave 4 pt). The metadata columns widen from 216 to 234 pt so the
-gutter stays 36 pt across the wider content.
+Every other number is derived from that size and the metadata block the
+resolved field set needs. There is no measured fixed template underneath the
+document.
 
-The **photo box is the whole free rectangle, not a shape chosen for one
-orientation.** A photo is `contain` fitted, so the box's own aspect crops
-nothing: a wider box is free for every work narrower than it, and it is the only
-box a tall work can grow into. What a work actually prints at:
+| Element               | Derivation                                        |
+| --------------------- | ------------------------------------------------- |
+| Side margin           | 54 pt (0.75 in) on both sides                     |
+| Content width         | page width − 108 pt                               |
+| Header baseline       | 45.38 pt from the top, 10 pt type                 |
+| Photo top             | 60 pt from the top                                |
+| Metadata gap          | 18 pt between the photo box and the block         |
+| Photo floor           | 180 pt, the smallest area a page keeps as a photo |
+| Metadata columns      | 2, with a 36 pt gutter                            |
+| Metadata column width | `(contentWidth − 36) / 2`                         |
+| Metadata line height  | 16.27 pt                                          |
+| Bottom printable edge | page height − 54 pt                               |
+| Grid top              | 80 pt from the top                                |
+| Grid columns          | 2                                                 |
+| Grid row gap          | 24 pt                                             |
+| Grid capacity         | 1–6 works, from the resolved field set's height   |
 
-| Work (`xxlarge`) | Prints at    | Bound by |
-| ---------------- | ------------ | -------- |
-| 3:4 portrait     | 435 × 580 pt | height   |
-| 1:1 square       | 504 × 504 pt | width    |
-| 3:2 landscape    | 504 × 336 pt | width    |
+On a photo page the metadata block is placed from the bottom margin upward:
+`metadataTop = bottom − block.height`. The photo box is the whole remaining
+rectangle above it — left margin, photo top, full content width, down to
+`metadataTop − 18`. A verbose field set therefore shrinks the image before it
+shortens the metadata, and the metadata pagination keeps the box at or above
+its floor.
 
-React-PDF lays a line box out from its top, with the baseline at
-`fontSize × 1.06` inside it. A block that wants a baseline at `b` with type size
-`s` is therefore positioned at `top = b − s × 1.06`. This is measured from the
-template and is part of the implementation, not an approximation to rediscover.
+Wrapping is estimated, not measured: a pure resolver has no font metrics. A
+line's width is its character count × type size × `0.52`, a conservative
+average for the body face. The wrapper is greedy on word boundaries, breaks a
+single token longer than the column by character, and is deterministic: the
+renderer draws one `Text` per computed line at its computed top, so what it
+draws is exactly what the resolver laid out.
+
+The block reflows into two columns in registry order, reading down the left and
+then down the right. The split is by line count so the columns end together,
+with Title and Artist Name always leading the left column: a two-row record
+keeps both there rather than splitting the document's only identity across
+columns. The taller column is the block's height. When the block cannot fit
+above the photo floor, the lines are paginated: the first page's capacity is
+the space above the floor, every continuation page's is the page's full height,
+and the overflow continues on metadata-only pages with the same header and no
+second photo. Nothing is clipped.
+
+React-PDF lays a line box out from its top with the baseline `fontSize × 1.06`
+inside it. The header is the one element still placed by baseline
+(`top = baseline − fontSize × 1.06`); every other line is placed at its own
+computed top.
 
 ### The header
 
-The Collection name, once per page, including every grid continuation and the
-empty page:
+The Catalogue's or Selection's name, once per page, including the cover, every
+grid continuation, every metadata continuation and the empty page:
 
 - `fontFamily` Darker Grotesque, **400**, **10 pt**, line-height 1.2;
-- left 72 pt, width 468 pt, baseline 45.38 pt;
-- one line. A name that does not fit 468 pt is ellipsized; it is not wrapped
-  into the photo box. The full name remains the PDF's Title and the filename's
-  source.
+- left 54 pt, width the content width, baseline 45.38 pt;
+- one line. A name that does not fit is ellipsized; it is not wrapped into the
+  photo box. The full name remains the PDF's Title and the filename's source.
 
 There is no "continued" marker, no page number and no other continuation
 signal: the repeated header alone is the signal.
+
+### The cover
+
+`cover: true` (the default) puts one page before the planned pages. It prints
+the entity's name in Bold at 36 pt, and its description beneath at body size
+when there is one. The page is rendered even when the description is empty: the
+setting means what it says, and a cover with only the name still introduces the
+document. There is no cover image or artwork picker.
 
 ## Typography
 
 The scale is the template's own, at 100%:
 
-| Token            |    Value |
-| ---------------- | -------: |
-| Body             |    12 pt |
-| Header           |    10 pt |
-| Line height      | 16.27 pt |
-| Title rhythm     |    30 pt |
-| `--` below Title | 157.2 pt |
+| Token       |    Value |
+| ----------- | -------: |
+| Body        |    12 pt |
+| Header      |    10 pt |
+| Line height | 16.27 pt |
 
 The charted 9 pt body / 7.5 pt header scale (the template's rhythm × 0.75) was
 rejected; it is not shipped and there are no size options in the URL or the UI.
@@ -290,76 +444,74 @@ accepted and are not defects:
   shear pivots at the default origin);
 - a wrapped second line starts left of the first by about **4.07 pt** per line
   at the 16.27 pt line height. A three-line Title may put its last line about
-  4 pt inside the 72 pt left margin. **The 72 pt value is a layout margin, not a
+  4 pt inside the 54 pt left margin. **The 54 pt value is a layout margin, not a
   hard ink boundary**; the Title is not baked into an oblique, not clipped, and
   not auto-shrunk.
-- Titles are never truncated. A title long enough to flow past the available
-  vertical space is allowed to do so and is clipped by the page. The design is a
-  fixed export template; it does not reflow the page.
+- Titles are never truncated. A title long enough to wrap many lines keeps them
+  all: the lines join the metadata block, which paginates rather than clipping.
 
 ### Metadata fields
 
-The fields, in the order the design lists them:
+Every row the resolved field set prints, in registry order, with Title and
+Artist Name leading:
 
-| Field            | Source           | Required |
-| ---------------- | ---------------- | -------- |
-| Title            | `title`          | yes      |
-| Artist Name      | `artistName`     | yes      |
-| Serie            | `serie`          | no       |
-| Medium           | `medium`         | no       |
-| Dimensions       | `dimensions`     | no       |
-| Editions         | `editions`       | no       |
-| Date of Creation | `dateOfCreation` | no       |
-| Place of Origin  | `placeOfOrigin`  | no       |
+| Order | Field             | Source             | Default in a PDF                 |
+| ----: | ----------------- | ------------------ | -------------------------------- |
+|     1 | Title             | `title`            | always printed, not togglable    |
+|     2 | Artist Name       | `artistName`       | always printed, not togglable    |
+|     3 | Serie             | `serie`            | on when the Catalogue records it |
+|     4 | Date of creation  | `dateOfCreation`   | on when the Catalogue records it |
+|     5 | Medium            | `medium`           | on when the Catalogue records it |
+|     6 | Dimensions        | `dimensions`       | on when the Catalogue records it |
+|     7 | Editions          | `editions`         | on when the Catalogue records it |
+|     8 | Acquisition date  | `acquisitionDate`  | on when the Catalogue records it |
+|     9 | Acquisition price | `acquisitionPrice` | off until explicitly enabled     |
+|    10 | Place of origin   | `placeOfOrigin`    | on when the Catalogue records it |
+|    11 | Provenance        | `provenance`       | on when the Catalogue records it |
+|    12 | Notes             | `notes`            | on when the Catalogue records it |
+|    13 | Condition         | `condition`        | on when the Catalogue records it |
+|    14 | Current price     | `currentValue`     | off until explicitly enabled     |
+|    15 | Availability      | `availability`     | on when the Catalogue records it |
 
-Only the values are printed; there are no field labels. An optional field is
-omitted when it is absent, `null`, or empty after trimming. Omitting a field
-moves the fields after it up; it does not leave a blank row. `title` and
-`artistName` are always printed (both are required and trimmed by the schema).
+Only the values are printed; there are no field labels. A value is bare: money
+is the recorded string exactly as the Catalogue holds it, never reformatted, and
+Availability prints its recorded state's word rather than its slug. A row is
+omitted when its value is absent, `null` or empty after trimming; omitting a row
+moves the rows after it up and leaves no blank line. Title and Artist Name are
+required and trimmed by the schema, so they always print.
 
-Acquisition date, acquisition price, current value, provenance, condition and
-notes are not in the document.
+A field the Catalogue does not record is not offered to the PDF at all, and a
+field the PDF hides is simply absent. Every one of the thirteen registry fields
+is printable when the source enables it.
 
 ### Photo-page metadata block
 
-Two columns, both starting at baseline **641.32 pt** — the right column begins
-on the **Title row**, not the Artist row. This is the measured template and is
-the decision.
+The block starts at the computed top, `bottom − block.height`, not at a measured
+baseline. Its two columns both start there:
 
-- **Left column** (left 72 pt, width 216 pt): Title at the 641.32 pt layout
-  baseline, then Artist Name at **670.12 pt**, then Serie and Medium 16.27 pt
-  apart. The template's 30 pt rhythm is the source, but the measured baseline is
-  the acceptance: Artist sits 28.8 pt below the Title's layout baseline and
-  30 pt below its ink. A wrapped Title pushes the rows below it down by its
-  extra lines.
-- **Right column** (left 324 pt, width 216 pt): Dimensions, Editions, Date of
-  Creation, Place of Origin, one 16.27 pt line each, beginning at the 641.32 pt
-  baseline. When Dimensions is empty, Editions begins on that row.
+- **Left column** (left margin, column width): the first lines of the block,
+  Title first, then Artist Name and the following rows.
+- **Right column** (left margin + column width + 36 pt, column width): the
+  remaining lines, continuing in registry order.
 
-The Title wraps within 216 pt and the rows below it move down in flow. The
-right column is independent of the left column's height.
+The split is by line count so both columns end together. The right column is
+independent of the left column's height in the sense that the block's height is
+the taller of the two; both are drawn from the same computed top.
 
 ### Grid block
 
-Each block is a single column of 216 pt:
+A grid cell is a single column at `columnWidth`, or the full content width when
+the capacity has fallen to one work per page:
 
-- Title at the block's first baseline, then the same 30 pt Title rhythm as the
-  photo page;
-- Artist Name, Serie, Medium, Dimensions, Editions, Date of Creation, Place of
-  Origin, one 16.27 pt line each, empty fields omitted;
-- a `--` (two hyphens, Regular 400, body size) at **Title baseline + 157.2 pt**,
-  **absolutely positioned**, not in flow. It is identical in both columns and
-  does not drift when a work omits fields. The template's `--` exists only in
-  the PNG, so this is the PNG measurement.
-- block baselines: `83.52 + row × 191.52` for row 0, 1, 2; column x is 72 pt for
-  the left block and 324 pt for the right.
+- the same resolved rows, in the same registry order, at body size;
+- each row wrapped at the cell's width and drawn as computed lines;
+- cells fill left to right, top to bottom, with the row's height set by its
+  tallest cell and the next row 24 pt below it.
 
-The `--` is a grid divider only; photo pages have no `--`.
-
-A block whose content is taller than the 191.52 pt pitch (a very long title plus
-many fields) is allowed to overrun the pitch and cross the `--`; nothing is
-truncated. This is a fixed template's boundary, recorded rather than hidden by
-auto-sizing.
+There is no grid divider and no `--`: the grid's rule is gone from the shipped
+document. The capacity is the number of whole rows the field set leaves on the
+page, times two, never more than six and never less than one; a record too tall
+to share a page gets a page of its own rather than crossing into another cell.
 
 ## Photos
 
@@ -369,9 +521,11 @@ The ladder is **`xxlarge` → `xlarge` → `original`**, walked by
 `scheduledPhotoSource` in `apps/web/src/components/pdf/photoPipeline.ts`.
 
 - **`xxlarge`** (max 3000 px) is the export's own size, and the reason it
-  exists: the box is 504 × 580 pt, which at 300 dpi needs **2100 × 2417 px**, and
-  `xlarge`'s 2400 cap falls 17 px short of the height. Without it the largest
-  page would print 3 pt under its box.
+  exists: the largest box any page draws is 504 × 580 pt — a Letter page's whole
+  free rectangle before any metadata — which at 300 dpi needs
+  **2100 × 2417 px**, and `xlarge`'s 2400 cap falls 17 px short of the height.
+  Without it the largest page would print 3 pt under its box. A4's box is
+  narrower, so 3000 px still covers every page size the settings allow.
 - **`xlarge`** (max 2400 px) is the fallback for a photo uploaded before
   `xxlarge` existed. It prints the same picture, up to 3 pt shorter.
 - **`original`** is the last resort, and is never embedded directly, even when
@@ -397,9 +551,10 @@ For each distinct scheduled photo, with at most **four** conversions in flight:
 
 1. `fetch(url, { credentials: "same-origin", signal })` — the same-origin grant
    cookie rides along. A non-`ok` response is a failure.
-2. Fit inside the print box at **300 dpi** without enlarging:
+2. Fit inside the raster box at **300 dpi** without enlarging:
    `scale = min(1, boxW / width, boxH / height)`, rounded, at least 1 px.
-   The box is 504 × 580 pt = **2100 × 2417 px** at 300 dpi.
+   The raster box is the 504 × 580 pt upper bound = **2100 × 2417 px** at
+   300 dpi, not the smaller box a particular page draws.
 3. `createImageBitmap(blob, { imageOrientation: "from-image", resizeWidth,
 resizeHeight, resizeQuality: "high" })` — **decoded to the box**, not to the
    source. The source's size is already on the wire (the variant row records its
@@ -412,11 +567,18 @@ resizeHeight, resizeQuality: "high" })` — **decoded to the box**, not to the
    white ground is required or a transparent source turns black.
 5. Encode `image/jpeg` at **quality 0.9** and keep the `Blob`.
 
-The target box is the hard upper bound; never ask the canvas for more than
+The raster box is the hard upper bound; never ask the canvas for more than
 2100 × 2417. `xxlarge` at 3000 × 2250 already exceeds it. The converted JPEG
 keeps its own pixel size; on the page it is placed at its print size
-(`px × 72 / 300` pt), centred in the 504 × 580 pt box, capped at the box and
-never enlarged. This is `contain` with no upscaling: no crop, no distortion.
+(`px × 72 / 300` pt) in the page's derived image box, centred on both axes.
+
+- `crop: "contain"` (the default) scales down until the whole photo fits and
+  never enlarges it: a smaller source keeps its own size, so the box's aspect
+  crops nothing.
+- `crop: "cover"` scales up until the photo fills the box; the overflowing axis
+  extends past the box and the renderer clips it to the box's rectangle.
+
+Both preserve the photo's proportions; neither distorts it.
 
 `ImageBitmap.close()` runs as soon as the JPEG is encoded. Converted blobs are
 released after `toBlob()` resolves (or on cancel/unmount); they are not kept for
@@ -427,11 +589,11 @@ a second generation.
 A failed fetch, decode or encode is **not** an export failure. That photo's page
 keeps its place in the plan and draws:
 
-- the same 504 × 580 pt box at left 54 / top 60;
+- the page's derived image box, the same rectangle the photo would have filled;
 - a 0.75 pt `#c9c9c9` border;
 - "Image unavailable" centred, body size, `#666666`.
 
-The Artwork's metadata and the Collection header still render. There is no
+The Artwork's metadata and the document header still render. There is no
 filename, error code or other internal detail on the page. One failed photo is
 one placeholder page; the page count never changes.
 
@@ -440,17 +602,17 @@ The exception is access. See below.
 ### An expired Access grant
 
 The media proxy answers a missing or unauthorised object with **404**, not
-`403 password-required`; only the Collection read carries that code. So a media
+`403 password-required`; only the document read carries that code. So a media
 `404` or `403` is not immediately a placeholder:
 
-1. re-read the Collection with `collectionService.getCollection`;
+1. re-read the document — `recheckCatalogueAccess` or
+   `recheckSelectionAccess`;
 2. if it rejects `403 password-required`, the grant died: **stop the export,
-   discard the work, show `CollectionLockScreen`**, and on unlock reload and
-   restart the export from the beginning — never a document full of
-   placeholders;
-3. if it rejects any other `403`, access was lost mid-export (the Collection
+   discard the work, show the lock screen**, and on unlock reload and restart
+   the export from the beginning — never a document full of placeholders;
+3. if it rejects any other `403`, access was lost mid-export (the document
    became private): **stop and show the private state**, not placeholders;
-4. if it resolves `null` (`404`), the Collection is no longer available: **stop
+4. if it resolves `null` (`404`), the document is no longer available: **stop
    and show the notFound state**;
 5. if the re-read succeeds, the refusal was a genuinely missing object: draw the
    placeholder and continue;
@@ -542,7 +704,7 @@ path relative to a source module would otherwise break in production.
 
 Client side:
 
-- `cataloguePdfTexts` collects every string the document draws — the Collection name,
+- `cataloguePdfTexts` collects every string the document draws — the document title,
   every Title, every metadata value, and the fixed placeholder copy. It does
   **not** include the photo filename (which is not printed).
 - The character rule lives once, in `packages/shared/src/pdfFallback.ts`:
@@ -629,43 +791,52 @@ blocker.
 
 The `Document` carries:
 
-| Property   | Value               |
-| ---------- | ------------------- |
-| `title`    | the Collection name |
-| `creator`  | `Arcula`            |
-| `producer` | `Arcula`            |
-| `author`   | omitted             |
-| `subject`  | omitted             |
+| Property   | Value                                       |
+| ---------- | ------------------------------------------- |
+| `title`    | the Catalogue's or the Selection's own name |
+| `creator`  | `Arcula`                                    |
+| `producer` | `Arcula`                                    |
+| `author`   | omitted                                     |
+| `subject`  | omitted                                     |
 
 The author is omitted deliberately: the Owner's name is not public data and is
 absent from a Visitor's payload, so the document must not describe itself
 differently depending on who exported it.
 
-The downloaded filename is:
+The downloaded filename is the document's own name:
 
 ```ts
-`${urlizeName(collection.name) || "collection"}.pdf`;
+cataloguePdfFileName(name); // `${urlizeName(name) || "catalogue"}.pdf`
+selectionPdfFileName(name); // `${urlizeName(name) || "selection"}.pdf`
 ```
 
-For example `flores-solares.pdf`. A name with nothing ASCII-urlizable
-(`收藏`, `!!!`) becomes `collection.pdf`.
+For example `flores-solares.pdf`. A Catalogue name with nothing ASCII-urlizable
+(`收藏`, `!!!`) becomes `catalogue.pdf`; a Selection's becomes `selection.pdf`.
 
-## The viewer
+## The viewers
 
-`apps/web/src/routes.tsx` mounts the route lazily:
+`apps/web/src/routePages.tsx` mounts both public routes lazily behind a
+client-only boundary:
 
 ```tsx
-const CollectionPdfPage = React.lazy(
-  () => import("./components/pdf/CollectionPdfPage"),
+const CataloguePdfPage = React.lazy(
+  () => import("./components/pdf/CataloguePdfPage"),
+);
+const SelectionPdfPage = React.lazy(
+  () => import("./components/pdf/SelectionPdfPage"),
 );
 ```
 
 The renderer is a separate chunk (about 450 kB gzip; see **Performance**), so it
 must not be in the main bundle and must not be imported from any page that is
-not the PDF route. The `Suspense` fallback is a centred Mantine `Loader`.
+not one of the PDF routes. The `Suspense` fallback is a centred Mantine
+`Loader`.
 
-The page is app chrome, in the app's Mantine theme, never a skin. It reuses
-`CollectionLockScreen` and `PublicStateMessage`; it does not render `SkinHost`.
+Both pages are app chrome, in the app's Mantine theme, never a skin. They reuse
+`LockScreen` and `PublicStateMessage`; they do not render `SkinHost`. Each
+viewer applies its own entity's saved settings through the same resolver: the
+Catalogue reader resolves the Catalogue's `pdfSettings`, the Selection reader
+the Selection's, so the public address prints the member's configuration.
 
 ### The shell and the bar
 
@@ -687,10 +858,10 @@ rather than a second definition of it.
   screen and state message keep their own measure instead of being boxed
   twice.
 
-The bar is shaped like the header it replaces: the Collection's name on the
-left, in the wordmark's seat, as the page's one top-level heading (`h1`), with
-**Collection PDF** dimmed beneath it. The body carries no title block — the bar
-names the page. The bar's right-hand side holds whatever the export is doing,
+The bar is shaped like the header it replaces: the Catalogue's or Selection's
+name on the left, in the wordmark's seat, as the page's one top-level heading
+(`h1`), with **Catalogue PDF** or **Selection PDF** dimmed beneath it. The body
+carries no title block — the bar names the page. The bar's right-hand side holds whatever the export is doing,
 and the rule for what belongs there is one sentence: **the bar reports work in
 flight and the file that exists; the body carries the message and the call to
 action.** So `preparing` and `rendering` are the bar's alone, over an empty
@@ -702,30 +873,30 @@ bar's view is `pdfBarView(state, run, mobile)` in
 are testable without a renderer, and the bar component renders its answer and
 owns no state, taking only the cancel handler that the one stoppable step needs.
 
-The bar names the Collection whenever a read disclosed it: a `ready` read, or
-the name a `locked` refusal carries
+The bar names the document whenever a read disclosed it: a `ready` read, or the
+name a `locked` refusal carries
 ([ADR-0005](../adr/0005-a-password-is-a-second-condition-on-a-public-collection.md)).
-It says only **Collection PDF** when nothing did — `loading`, `invalid`,
-`notFound`, `private`, `error`, and a locked refusal with no usable name — and
-then has no subtitle, because there is no Collection to name. The name is a
-link to the Collection's canonical page — `/collection/` plus
-`collectionSlug(name, id)` from `packages/shared/src/slug.ts` — only when the
-read succeeded; a locked, private, missing or invalid Collection is named (or
-not) but is not a link.
+It says only **Catalogue PDF** or **Selection PDF** when nothing did —
+`loading`, `invalid`, `notFound`, `private`, `error`, and a locked refusal with
+no usable name — and then has no subtitle, because there is no document to name.
+The name is a link to the document's public page — `/catalogue/` plus
+`catalogueSlug(name, id)`, or `/selection/` plus `selectionSlug(name, id)`,
+from `packages/shared/src/slug.ts` — only when the read succeeded; a locked,
+private, missing or invalid document is named (or not) but is not a link.
 
 ### States
 
 Every state renders under that one bar; only what sits in the body changes.
 
-| State      | The bar                                                | What the body shows                                                       |
-| ---------- | ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `loading`  | **Collection PDF**                                     | centred `Loader`                                                          |
-| `invalid`  | **Collection PDF**                                     | `PublicStateMessage` with the invalid-link copy                           |
-| `notFound` | **Collection PDF**                                     | `PublicStateMessage` with the not-found copy                              |
-| `private`  | **Collection PDF**                                     | `PublicStateMessage` with the private copy                                |
-| `locked`   | the name from the refusal                              | `CollectionLockScreen`; `onUnlocked` reloads and restarts the export      |
-| `error`    | **Collection PDF**, and nothing of the failure         | `PublicStateMessage` (error) plus a **Retry** button that reruns the load |
-| `ready`    | the name, plus the work in flight or the finished file | nothing while work is in flight; otherwise the generation state's own     |
+| State      | The bar                                                           | What the body shows                                                       |
+| ---------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `loading`  | **Catalogue PDF** / **Selection PDF**                             | centred `Loader`                                                          |
+| `invalid`  | **Catalogue PDF** / **Selection PDF**                             | `PublicStateMessage` with the invalid-link copy                           |
+| `notFound` | **Catalogue PDF** / **Selection PDF**                             | `PublicStateMessage` with the not-found copy                              |
+| `private`  | **Catalogue PDF** / **Selection PDF**                             | `PublicStateMessage` with the private copy                                |
+| `locked`   | the name from the refusal                                         | `LockScreen`; `onUnlocked` reloads and restarts the export                |
+| `error`    | **Catalogue PDF** / **Selection PDF**, and nothing of the failure | `PublicStateMessage` (error) plus a **Retry** button that reruns the load |
+| `ready`    | the name, plus the work in flight or the finished file            | nothing while work is in flight; otherwise the generation state's own     |
 
 On `ready` the export starts automatically, unless the large-export warning
 (below) needs an answer first. The viewer does not ask the reader to press
@@ -754,8 +925,11 @@ reported where the export is, over a body that has nothing to say, and every
 state that asks the reader to act — `idle` before a start, `cancelled`, `failed`
 — is a message and a button together in the body, with the bar silent for it.
 
-The export is one `pdf(<CollectionPdf … />).toBlob()` call after all the
-preflight work. The result is held in memory and shown through a `blob:` URL.
+The export is one `pdf(<CataloguePdf … />).toBlob()` call after all the
+preflight work. The document component takes the resolved title, cover, page
+size, crop, page layouts and photo sources, never a Catalogue or a Selection,
+so both viewers render the same document through `exportWorkList`. The result is
+held in memory and shown through a `blob:` URL.
 
 ### Preview, download and mobile
 
@@ -763,15 +937,16 @@ Two surfaces, and each one offers the actions exactly once.
 
 - **Desktop** (not coarse pointer and wider than 700 px): the bar carries
   `{pages} pages · {size}`, **Download** and **Open PDF**, and the body is the
-  document and nothing else — an `iframe` titled **Collection PDF** and pointed
-  at the blob URL, filling the window under the fixed bar. (An empty Collection
-  keeps the one line that says it has no published artworks above the frame.)
+  document and nothing else — an `iframe` titled **Catalogue PDF** or
+  **Selection PDF** and pointed at the blob URL, filling the window under the
+  fixed bar. (An empty document keeps the one line that says there is nothing
+  to print above the frame.)
   Its height is the viewport less `APP_HEADER_HEIGHT` and the body's own
   `AppShell` padding, with a floor for short windows, so the page itself does
   not scroll and the document scrolls inside its own frame. The pages-and-size
   line that used to sit above the preview is gone.
 - **Mobile** (coarse pointer or `max-width: 700px`): once the file exists the
-  bar names the Collection and carries no actions; no iframe either, because
+  bar names the document and carries no actions; no iframe either, because
   iOS's embedded PDF view shows only the first page. The card under the bar is
   the phone's one action surface: it says the PDF is ready, repeats
   `{pages} pages · {size}`, and holds **Open PDF** and **Download**. The
@@ -783,7 +958,7 @@ Two surfaces, and each one offers the actions exactly once.
   `pdfBarView.ts`, `pdfFileSummary(pages, size)`, which wraps the byte
   formatter: megabytes to two decimals, anything smaller rounded up to at least
   one kB. One wording, one rounding.
-- A run is reported only by a `ready` read, so re-reading the Collection, or
+- A run is reported only by a `ready` read, so re-reading the document, or
   restarting the export, drops whatever the previous run reported — its
   progress or its file — with it.
 - **Download** is an `<a download={filename} href={blobUrl}>`; the blob URL is
@@ -795,7 +970,7 @@ Two surfaces, and each one offers the actions exactly once.
   check, not a design decision). If the tap does not open the blob, **Download**
   is the sanctioned path and the viewer adds no third mechanism. Chrome's PDF
   plugin owns the popup's DOM, so an empty DOM there is expected.
-- The blob URL is revoked on unmount, on a new export and when the Collection id
+- The blob URL is revoked on unmount, on a new export and when the document id
   changes. The blob itself is dropped at the same points.
 
 ### The large-export warning
@@ -819,37 +994,89 @@ the viewer on `ready` with a **Generate PDF** button; no work has started.
 
 The threshold is a warning, not a limit: a 63-page export is allowed. The
 measured cost is in **Performance**. The check is deliberately based on the page
-plan, not on the Collection's artwork count, because photo pages are what cost
+plan, not on the document's artwork count, because photo pages are what cost
 memory.
 
-### The manage entry point
+## The builder and the manage entry point
 
-On `/manage/collection/:collectionId`, add a **subtle `Button component="a"`
-labelled `PDF`** immediately after **View** in the left header group:
+The manage surface gains two protected routes, rendered inside the manage shell
+with the same `{urlizeName}-{id}` canonicalisation as the other manage pages:
 
-```tsx
-<Button
-  variant="subtle"
-  component="a"
-  href={`/collection/${collectionSlug(collection.name, collection.id)}/pdf`}
-  target="_blank"
-  rel="noopener noreferrer"
->
-  PDF
-</Button>
-```
+- `/manage/catalogue/:catalogueId/pdf`
+- `/manage/catalogue/:catalogueId/selection/:selectionId/pdf`
 
-- The two outbound read links sit together; the right group stays mutations.
-- It opens in a new tab so the Owner or Collaborator keeps the manage page.
-- It is shown to every Owner and Collaborator on public, private and Protected
-  Collections. The route enforces access; the link does not pre-decide.
-- Nothing is added to the public Collection page.
+The breadcrumb is **Catalogue › PDF**, or **Catalogue › Selection › PDF**. The
+page title is **Catalogue PDF** or **Selection PDF** with the document's name.
+
+### The Share menu
+
+The Catalogue page header and the Selection page header each carry one **Share**
+menu — a `ShareNetwork` icon whose tooltip is also its accessible name — holding
+the two visitor-facing destinations:
+
+- **Web** — the Catalogue's `/catalogue/{slug}` or the Selection's
+  `/selection/{slug}`.
+- **Public PDF** — `/catalogue/{slug}/pdf` or `/selection/{slug}/pdf`.
+
+Both open in a new tab with `rel="noopener noreferrer"`, and neither carries the
+manage search. The PDF control keeps its place in the header and now opens the
+builder rather than the shared file, so the obvious control leads to the
+configuration. The public PDF link itself is unchanged and remains the
+shareable address.
+
+### The builder
+
+The routes render one shared `PdfBuilder`: an options panel and a live
+`<PDFViewer>` of the draft. On a desktop the panel is left and the viewer right;
+on a narrow screen the viewer comes first and the panel below. Save and Reset
+sit at the top of the panel, so they stay reachable without scrolling past the
+preview.
+
+- **Fields.** The panel lists Title and Artist Name, checked and disabled, then
+  exactly the Artwork fields the source Catalogue records, in registry order.
+  A field the Catalogue does not record is not offered. Enabling a money field
+  on a public entity shows an inline warning that anyone with the link can see
+  the value. The map stays sparse: a tick that restates the resolver's default
+  is stored as an absence, and a choice for a currently source-disabled field is
+  preserved.
+- **Page setup and order.** Letter or A4, contain or cover, the cover switch,
+  and the document kind's sort choices — the Catalogue's four, or the same four
+  plus the Selection's **Curator's order**.
+- **Preview.** The draft is rendered through the same resolver and document as
+  the public export, at a downscaled photo rung, debounced at 250 ms, with a
+  visible rendering state. Geometry and text are identical to the final because
+  the layout is in points; only raster resolution differs. A failed preview keeps
+  the resolved document and draws placeholders rather than blocking the panel.
+- **Save and reset.** Save is disabled until the draft differs from the saved
+  value. It writes the whole object — or `null` when the draft is back at the
+  defaults — and adopts the server's answer and `updatedAt` as the new clean
+  baseline. Reset sets the draft to the defaults without writing, so resetting is
+  undoable. A failed Save keeps the draft and shows the error. A dirty draft
+  blocks in-app navigation through a confirmation modal and warns before the tab
+  closes.
+- **The binding.** The builder says that the public PDF uses the saved settings
+  and that a change reaches the shared link only after Save. That is the one
+  safety the public-link binding has: the preview is the draft, the file visitors
+  get is the saved value.
+- **Empty state.** A Catalogue or Selection with nothing to print shows that
+  the public PDF will show the cover and the name, so a blank document reads as
+  the data rather than a failure.
+- **No Download.** The builder has no file action in v1: save, then download
+  from the public viewer, which keeps its existing Download and Open PDF
+  controls.
+
+The public viewer's export path is unchanged: it renders the saved settings at
+the print rung and keeps `pdf().toBlob()` plus its `<iframe>` preview. Nothing is
+added to the public Catalogue or Selection page.
 
 ## Performance
 
-Every figure below was measured against the shipped geometry — the 504 × 580 pt
-box, the 2100 × 2417 px decode target and the `xxlarge` source — after it
-shipped (#149). None of it is inherited from the prototype.
+Every figure below was measured before configurable settings (#470), against
+the 504 × 580 pt upper-bound box, the 2100 × 2417 px decode target and the
+`xxlarge` source, after the variant shipped (#149). None of it is inherited from
+the prototype. The raster target is unchanged by #470, but a document's page
+count now depends on its saved field set, cover and page size, so the fixture
+page counts below are the sample they are, not a formula.
 
 **The method, because a number without one decays into folklore.** The local
 stack (Postgres, SeaweedFS, the API on `:8000`), the web app's **production
@@ -978,42 +1205,83 @@ no server work and no file upload.
 
 The repo's test doctrine applies: test our decisions, not the library's layout.
 A test that would only fail if React-PDF or Mantine changed does not belong.
+The acceptance bar is mutation: change the line a test claims to cover and the
+test must fail.
 
-### Tier 1 — the page plan
+### Tier 1 — the page plans
 
-`buildCollectionPdfPlan` is pure and gets the bulk of the tests:
+`apps/web/tests/cataloguePdfPlan.test.ts` and
+`apps/web/tests/selectionPdfPlan.test.ts` own membership and order:
 
-- drafts are excluded; `status` absent is published;
-- deleted works are excluded; `deletedAt: null` is live;
-- ordering is Artist A–Z then Title A–Z, case- and accent-insensitive,
-  numeric-aware, with `id` breaking an exact tie;
+- a Catalogue excludes drafts (`status` absent is published) and deleted works
+  (`deletedAt: null` is live); a Selection keeps Drafts and drops only a work
+  deleted in its Catalogue;
+- `artist-title` is Artist A–Z then Title A–Z, case- and accent-insensitive,
+  numeric-aware, with `id` breaking an exact tie; `title`, `date-desc` and
+  `date-asc` are the other Catalogue orders; `position` keeps the Selection's
+  stored order and never rewrites it;
+- the date rule is the first four-digit run, and undated works are last in both
+  directions; the direction applies only to the year;
 - a work with 1, 2, 3 and 4 photos yields 1, 2, 3 and 3 pages, in stored order,
   and the fourth photo is not used;
 - a work with photos never appears in the grid; a work without photos never
   appears as a photo page;
-- no-photo works are grouped six per page, in sorted order, with a partial last
-  page;
-- an empty (or all-draft) input yields exactly one `empty` page;
-- the page-count formula holds for a mixed collection.
+- a grid run is split by the supplied capacity, with a partial last page;
+- an empty input yields exactly one `empty` page.
 
-Each test must fail if its rule is mutated (swapped order, four photos,
-five-per-grid, draft included). That is the acceptance bar.
+### Tier 1 — the resolver and the derived geometry
+
+`apps/web/tests/pdfDocumentResolver.test.ts` asserts the whole document as
+data, with no DOM and no react-pdf:
+
+- a null configuration reproduces the shipped Catalogue and Selection
+  documents;
+- the field ceiling: a source-disabled field never prints even when stored
+  `true`; a source-enabled field prints unless the PDF hides it; money is off
+  until explicitly enabled; Title and Artist Name always print;
+- a Selection prints the source Catalogue's fields, never the Catalogue PDF's,
+  and two documents from one source can print different sets;
+- the cover is included by default, prints the name and description before the
+  plan, stays when the description is empty and disappears when switched off;
+- Letter and A4 geometry come from the settings, not from Letter;
+- the metadata reflows into two columns in registry order with Title leading,
+  the image area shrinks before the photo floor, and an over-long block
+  continues rather than clipping;
+- grid capacity is six for the default set, fewer for a verbose set, and one
+  for a record that fills a page;
+- the empty document keeps its header-only page after the cover.
+
+`apps/web/tests/pdfGeometry.test.ts` owns the pure rules underneath it:
+
+- `pdfPageMetrics` derives Letter's numbers and A4's from each size and the
+  54 pt margin;
+- `wrapPdfText` keeps a short value on one line, breaks on word boundaries,
+  breaks a token longer than the column by character, and answers no line for
+  an empty value;
+- `artworkMetadata` reads Title and Artist Name first then registry order,
+  prints money bare and Availability's word, omits blanks without a gap, and
+  follows the rows it is given;
+- `metadataBlock` splits by line count with Title and Artist Name leading left;
+- pagination keeps everything; `placeInBox` contains or covers and never
+  enlarges under contain; `pdfGridCapacity` is monotonic, 1–6.
 
 ### Tier 1 — the image fit, the fallback set and the warning
 
 - `fitInsideBox` returns the source size untouched when it is smaller than the
   box, preserves aspect ratio when it is larger, rounds to at least 1 px, and
-  uses the 2100 × 2417 target at 300 dpi — the number `xxlarge`'s 3000 px exists
-  to reach. Mutating the `min(1, …)` must fail the no-enlarge test.
+  uses the 2100 × 2417 upper-bound target at 300 dpi — the number `xxlarge`'s
+  3000 px exists to reach. Mutating the `min(1, …)` must fail the no-enlarge
+  test.
 - `pdfFallbackCharacters` keeps distinct non-ASCII code points only, sorted;
   ASCII-only text returns an empty string; a mixed string returns the non-ASCII
   subset. `pdfFallbackChunks` splits on code points, not UTF-16 units: 0 → no
   chunks, 1 and 512 → one, 513 → two. Both are the shared module's
   (`packages/shared/src/pdfFallback.ts`), which the web export and the API both
   read.
-- `cataloguePdfTexts` includes the Collection name, every Title, every
-  metadata value and the placeholder copy, and excludes the photo filename. A
-  non-ASCII title reaches the fallback set.
+- `cataloguePdfTexts` and `pdfTexts` include the document title, the cover
+  description, every printed Title, every metadata value and the placeholder
+  copy, and exclude the photo filename. A non-ASCII title reaches the fallback
+  set.
 - `shouldWarnForLargeExport` is true at 30 photo pages and false at 29; true at
   15 when `deviceMemory` is 4 or the layout is mobile; false at 14; false at 15
   with `deviceMemory` 8 on desktop; true at 15 on mobile with `deviceMemory`
@@ -1022,64 +1290,85 @@ five-per-grid, draft included). That is the acceptance bar.
 
 ### API integration
 
-The API suite drives the real app against the local stack, so add the wire-level
-checks the route needs:
+`apps/api/tests/cataloguePdfSettings.api.test.ts` and
+`apps/api/tests/selectionPdfSettings.api.test.ts` drive the real app against the
+local stack:
 
-- `GET /api/v1/pdf/font-fallback?text=…` with non-ASCII text answers 200,
-  `font/ttf`, and a TrueType header (the `0x00010000` / `true` magic). The
-  magic is a correctness floor, not a subsetter test: the PDF embedder cannot
-  take a WOFF2, and that failure would otherwise be silent;
-- the served bytes answer every requested character with a non-zero glyph and
-  an unrequested character with none, carry a readable `post` header, and answer
-  `.notdef` rather than throwing for a code point the face cannot draw,
-  asserted in `pdfFontSubset.test.ts`. This is the floor above: a subset without
-  `cmap` or `post` fails the whole export while looking perfectly valid on the
-  wire, and the emoji-only case is what the space sentinel exists for;
-- empty or ASCII-only text answers 400; more than 512 distinct code points
-  answers 400;
-- no session is required (the Visitor's export needs it).
+- the whole object is stored and answered with `updatedAt`; absent keys are
+  filled from the defaults; `null` resets and the public read omits the key;
+- a collaborator may write as the owner may; a stranger gets the Catalogue's
+  ordinary refusal or the Selection's not-found;
+- the last write wins;
+- an unknown setting or field is a validation refusal, while a stored choice
+  for a currently source-disabled field is accepted;
+- the settings cannot be written through `PATCH /catalogues/:id`;
+- a malformed stored value cannot break the public read: the key is omitted and
+  the read is 200.
 
-The subsetter itself is harfbuzz's behaviour; do not test glyph outlines.
+The font route's own suite stays: non-ASCII text answers 200, `font/ttf` and a
+TrueType header; served bytes answer every requested character and
+`.notdef` rather than throwing; empty, ASCII-only or over-512 text answers 400;
+no session is required. The subsetter itself is harfbuzz's behaviour; do not
+test glyph outlines.
 
-### Component and manual checks
+### Component seam
 
-- Do not assert the rendered PDF's layout, page components, text positions or
-  font names in jsdom. Those are the library and the template, not our logic.
-- The viewer's load has no pure decision worth a component suite beyond what
-  `publicFailure` already covers; do not test the manage link's label or props.
-  The bar's wording per state — the name, the fallback title, the progress
-  label and its fraction, `Building PDF…`, the file's summary — is
-  `pdfBarView`'s own pure suite. The bar's one rendering check is that its
-  report appears exactly once: one **Download** with its filename and one
-  **Open PDF** for a finished file, a **Cancel** that calls the handler while
-  photos are being prepared and none while the renderer runs. A duplicate or a
-  missing control is invisible in review and obvious in a query.
-- **Visual acceptance**, once, against the template: generate the seeded
-  collection at the defaults and compare the photo page and the grid page to
-  `docs/templates/pdf/artwork-page.png` and `artworks-grid.png` at 100 %. Check
-  the header baseline, the photo box, both metadata baselines, the grid pitch
-  and the `--`.
-- **Manual device checks** before release: iOS "Open PDF" opens the blob in a
-  viewer; a 30+ photo-page export shows the warning; a real 12 MP photo at
-  300 dpi is visually acceptable at quality 0.9. These decide no further design
-  question; they confirm the decisions above.
+`apps/web/tests/cataloguePdfBuilder.test.tsx` and
+`apps/web/tests/selectionPdfBuilder.test.tsx` render the builder with
+`<PDFViewer>` stubbed to a marker and assert:
+
+- only the fields the source Catalogue records are listed, Title and Artist
+  name are locked, and the price warning appears only on a public entity;
+- the draft previews without a write, Save is disabled until dirty, Save writes
+  the whole object (or `null` back at the defaults), and Reset returns the draft
+  to defaults without writing;
+- a failed Save keeps the draft and explains itself;
+- the unsaved-changes guard fires on in-app navigation and on tab close only
+  while dirty;
+- the viewer sits above the panel on a narrow screen;
+- the Selection builder reads the Catalogue, then the Selection and its works,
+  settles both slug segments, offers the curator's order and saves the
+  Selection's own settings.
+
+Do not assert the rendered PDF's layout, page components, text positions or font
+names in jsdom. Those are the library and the document, not our logic. The
+viewer's per-state wording is `pdfBarView`'s pure suite; its one rendering check
+is that a finished file shows exactly one **Download** with its filename and one
+**Open PDF**, and that **Cancel** exists while photos are prepared and not while
+the renderer runs.
+
+### Manual checks
+
+- A visual check at both page sizes and both crop modes: the cover, a photo
+  page with a verbose field set, a grid page, and an empty document. Confirm the
+  metadata continues rather than clips and the photo never falls below its
+  floor.
+- Before release: iOS "Open PDF" opens the blob in a viewer; a 30+ photo-page
+  export shows the warning; a real 12 MP photo at 300 dpi is visually acceptable
+  at quality 0.9. These decide no further design question; they confirm the
+  decisions above.
 - The browser console's `Buffer is not defined` warning is expected.
 
 ## What is explicitly out of scope
 
-- Per-field toggles in Collection Settings, or any export options UI.
-- Any link, control or change on the public Collection page or its skins.
-- A cover page, table of contents, page numbers, running footers or a Collection
-  description.
-- Drafts, deleted Artworks and Artwork documents in the document.
-- Acquisition date, acquisition price, current value, provenance, condition and
-  notes.
-- Server-side PDF generation, a raw `application/pdf` endpoint, or storing the
-  generated file.
+- Landscape and A3 page sizes. Both supported sizes are portrait.
+- Branding: a logo, custom fonts, colours, or header/footer contact lines.
+- A cover image or cover-artwork picker; the cover is name and description only.
+- Multiple photos of one work on a page, and grids of artworks that have photos.
+- A currency setting; money prints the recorded string.
+- Per-field typography, per-page templates, a table of contents, page numbers or
+  running footers.
+- Drafts and deleted Artworks in a Catalogue PDF. A Selection PDF keeps its
+  Drafts by design; neither prints a deleted work.
+- Server-side PDF generation, a raw `application/pdf` endpoint, storing the
+  generated file, emailed PDFs, and a public builder.
+- Optimistic concurrency or conflict resolution: the last Save wins.
+- A Download action inside the builder.
+- Owner-only or role-tiered PDF permissions: any member may configure.
+- Any link, control or change on the public Catalogue or Selection page or its
+  skins; the public PDF address is unchanged.
 - PDF/A, tagged, accessible or encrypted PDFs.
-- Emailing, hosting or sharing the generated file; batch or multi-Collection
-  export.
-- Branding, a logo, or a custom font theme.
+- Batch or multi-document export.
 - Additional fallback faces for emoji and scripts outside Noto Sans SC.
 - URL options for dpi, JPEG quality, typography or image source. The prototype's
   `?dpi=`, `?typography=`, `?source=` and `?quality=` flags are not shipped; the

@@ -2,30 +2,38 @@
  * The Selection PDF's export adapter.
  *
  * It is not a second exporter: `exportWorkList` owns the photo pipeline, the
- * abort semantics and the renderer. This resolves the Selection's four facts
- * and hands them over — its own name as the title, the source Catalogue's
- * printed field set, a plan in the curator's order with Drafts kept, and the
- * Selection's own access recheck. The works read supplies the photos verbatim,
- * including the `selection` scope that admits a Draft's bytes.
+ * abort semantics and the renderer. This resolves the Selection's document
+ * facts through the same pure resolver the Catalogue uses — its own name as
+ * the title, the source Catalogue's resolved Artwork fields as the ceiling, a
+ * plan in the curator's order with Drafts kept, and the Selection's own stored
+ * PDF settings. The works read supplies the photos verbatim, including the
+ * `selection` scope that admits a Draft's bytes.
  */
 
-import type { Artwork, SelectionPublicRead } from "@arcula/shared";
+import {
+  resolveArtworkFields,
+  type Artwork,
+  type SelectionPublicRead,
+} from "@arcula/shared";
 
-import { artworkPdfFields, pdfTexts } from "./cataloguePdfPreflight";
 import {
   exportWorkList,
   type CataloguePdfResult,
   type ExportOptions,
 } from "./exportCatalogue";
+import { resolvePdfDocument } from "./pdfDocumentResolver";
 import { recheckSelectionAccess } from "./selectionPdfAccess";
-import { buildSelectionPdfPlan } from "./selectionPdfPlan";
 
 /**
  * Render the Selection and answer the file.
  *
  * `pages` is the curator's order; a Draft is printed, a deleted work is not.
- * The fields are the source Catalogue's, carried on the public Selection read,
- * so a visitor's export matches the member's.
+ * The settings travel with the Selection, not its source Catalogue, because a
+ * Selection PDF is independent of the Catalogue PDF's choices. The field base
+ * is the source Catalogue's Artwork fields, carried on the public Selection
+ * read — never that Catalogue's PDF settings — so a visitor's export matches
+ * the member's and the VIP document can print more than the public Catalogue
+ * PDF.
  */
 export async function exportSelection(
   selectionRead: SelectionPublicRead,
@@ -33,18 +41,28 @@ export async function exportSelection(
   options: ExportOptions = {},
 ): Promise<CataloguePdfResult> {
   const { selection } = selectionRead;
-  const pages = buildSelectionPdfPlan(works);
-  const fields = artworkPdfFields(
-    selectionRead.kind,
-    selectionRead.artworkFields,
-  );
+  const resolved = resolvePdfDocument({
+    kind: "selection",
+    title: selection.name,
+    catalogueName: selectionRead.catalogueName,
+    description: selection.description,
+    works,
+    sourceEnabled: resolveArtworkFields(
+      selectionRead.kind,
+      selectionRead.artworkFields,
+    ).enabled,
+    settings: selection.pdfSettings ?? null,
+  });
 
   return exportWorkList(
     {
-      title: selection.name,
-      fields,
-      pages,
-      texts: pdfTexts(selection.name, pages, fields),
+      title: resolved.title,
+      catalogueName: resolved.catalogueName,
+      cover: resolved.cover,
+      pageSize: resolved.settings.pageSize,
+      crop: resolved.settings.crop,
+      pages: resolved.pages,
+      texts: resolved.texts,
       recheckAccess: () => recheckSelectionAccess(selection.id),
     },
     options,
