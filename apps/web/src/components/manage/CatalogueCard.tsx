@@ -48,6 +48,9 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const [failedUrl, setFailedUrl] = React.useState<string | undefined>(
     undefined,
   );
+  // The dashboard contract is an ordered array; this slice paints only the
+  // newest cover. The remaining URLs are the mosaic's to render.
+  const coverUrl = catalogue.coverUrls[0];
 
   return (
     <Card
@@ -93,24 +96,23 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
-        {catalogue.coverUrl !== undefined &&
-          catalogue.coverUrl !== failedUrl && (
-            // Absolutely filling the reserved panel is what keeps the layout
-            // still as the image arrives; `cover` crops it to the card's one
-            // rhythm. Empty alt: the cover is decoration on the Catalogue.
-            <img
-              src={catalogue.coverUrl}
-              alt=""
-              onError={() => setFailedUrl(catalogue.coverUrl)}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-              }}
-            />
-          )}
+        {coverUrl !== undefined && coverUrl !== failedUrl && (
+          // Absolutely filling the reserved panel is what keeps the layout
+          // still as the image arrives; `cover` crops it to the card's one
+          // rhythm. Empty alt: the cover is decoration on the Catalogue.
+          <img
+            src={coverUrl}
+            alt=""
+            onError={() => setFailedUrl(coverUrl)}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+            }}
+          />
+        )}
       </Box>
 
       <Stack

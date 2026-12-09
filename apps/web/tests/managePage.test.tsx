@@ -114,6 +114,7 @@ const catalogue: CatalogueDashboardRead = {
   isPublic: true,
   role: "owner",
   artworkCount: 0,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
 };
@@ -128,19 +129,22 @@ const sharedCatalogue: CatalogueDashboardRead = {
   role: "collaborator",
   ownerName: "Sofía Lara",
   artworkCount: 0,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
 };
 
-/** A catalogue whose earliest live work has a usable photo: the member-only
- *  media route the API answers, painted over the monogram panel. */
+/** A catalogue whose newest live works have usable photos: the member-only
+ *  media routes the API answers, newest first. The card paints the first. */
 const coveredCatalogue: CatalogueDashboardRead = {
   ...catalogue,
   id: "ffffffffffffffffffff",
   name: "Con Portada",
-  artworkCount: 1,
-  coverUrl:
-    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Fphoto_medium.webp",
+  artworkCount: 2,
+  coverUrls: [
+    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Fnewest_square_sm.webp",
+    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Folder_square_sm.webp",
+  ],
 };
 
 /** `count` distinct owned catalogues, so an at-cap case can fill the cap. */
@@ -435,13 +439,15 @@ describe("a catalogue card on the dashboard", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("paints the cover over the reserved monogram panel, cropped and decorative", async () => {
+  it("paints the newest cover, the first URL, over the reserved monogram panel", async () => {
     const { container } = renderPage([coveredCatalogue]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
     const cover = container.querySelector("img");
     expect(cover).not.toBeNull();
-    expect(cover).toHaveAttribute("src", coveredCatalogue.coverUrl);
+    // The array is the server's order: the card paints the first entry, never
+    // a re-sorted one.
+    expect(cover).toHaveAttribute("src", coveredCatalogue.coverUrls[0]);
     // An empty alt makes the image decorative: the card's name already names
     // the destination, so a screen reader must not hear it twice.
     expect(cover).toHaveAttribute("alt", "");
@@ -486,7 +492,7 @@ describe("a catalogue card on the dashboard", () => {
     // on the monogram forever because the previous URL failed.
     const refreshed: CatalogueDashboardRead = {
       ...coveredCatalogue,
-      coverUrl: "/api/v1/media?key=refreshed_medium.webp",
+      coverUrls: ["/api/v1/media?key=refreshed_square_sm.webp"],
     };
     rerender(
       <MantineProvider>
@@ -498,7 +504,7 @@ describe("a catalogue card on the dashboard", () => {
 
     const cover = container.querySelector("img");
     expect(cover).not.toBeNull();
-    expect(cover).toHaveAttribute("src", refreshed.coverUrl);
+    expect(cover).toHaveAttribute("src", refreshed.coverUrls[0]);
     expect(screen.getByText("C")).toBeInTheDocument();
     expect(
       screen.getByText("C").closest("[aria-hidden='true']"),

@@ -74,13 +74,14 @@ export async function makeArtwork(
   userId: string,
   catalogueId: string,
   opts: {
+    id?: string;
     title?: string;
     status?: ArtworkStatus;
     deletedAt?: Date | null;
     createdAt?: Date;
   } = {},
 ): Promise<string> {
-  const id = uuid();
+  const id = opts.id ?? uuid();
   await db.insert(artworksTable).values({
     id,
     userId,

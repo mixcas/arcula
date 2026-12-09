@@ -25,6 +25,7 @@ const row = {
   isPublic: true,
   role: "owner",
   artworkCount: 3,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 2, nanoseconds: 0 },
 };
