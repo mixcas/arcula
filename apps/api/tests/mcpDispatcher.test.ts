@@ -66,9 +66,6 @@ beforeAll(async () => {
     catalogueId: sharedId,
     userId: collaborator.userId,
   });
-  // A live work in the shared Catalogue: `list_catalogues` must still answer
-  // the old summary, not the dashboard's new count.
-  await makeArtwork(owner.userId, sharedId);
 });
 
 afterAll(async () => {

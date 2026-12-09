@@ -15,6 +15,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ManagePage from "@/components/manage/ManagePage";
+import CatalogueCard from "@/components/manage/CatalogueCard";
 import { catalogueService } from "@/services/catalogueService";
 import {
   CATALOGUE_LIMITS,
@@ -463,6 +464,41 @@ describe("a catalogue card on the dashboard", () => {
     // The broken <img> is removed from the DOM; the browser never has a
     // node left to draw its broken-image glyph into.
     expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("C")).toBeInTheDocument();
+    expect(
+      screen.getByText("C").closest("[aria-hidden='true']"),
+    ).not.toBeNull();
+  });
+
+  it("paints a refreshed cover after an earlier URL failed", () => {
+    const { container, rerender } = render(
+      <MantineProvider>
+        <MemoryRouter>
+          <CatalogueCard catalogue={coveredCatalogue} />
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+
+    // The same card receives a new URL — a refreshed list — and must not stay
+    // on the monogram forever because the previous URL failed.
+    const refreshed: CatalogueDashboardRead = {
+      ...coveredCatalogue,
+      coverUrl: "/api/v1/media?key=refreshed_medium.webp",
+    };
+    rerender(
+      <MantineProvider>
+        <MemoryRouter>
+          <CatalogueCard catalogue={refreshed} />
+        </MemoryRouter>
+      </MantineProvider>,
+    );
+
+    const cover = container.querySelector("img");
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute("src", refreshed.coverUrl);
     expect(screen.getByText("C")).toBeInTheDocument();
     expect(
       screen.getByText("C").closest("[aria-hidden='true']"),
