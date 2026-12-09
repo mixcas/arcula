@@ -13,7 +13,7 @@
  * painted absolutely over it, so the card never resizes as images arrive.
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { Badge, Box, Button, Card, Group, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconFileTypePdf, IconWorld } from "@tabler/icons-react";
@@ -66,6 +66,27 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const { kindColor } = catalogueSurface(catalogue.kind);
   const { coverUrls } = catalogue;
 
+  // Failures are kept per URL rather than as one "the mosaic broke" flag:
+  // a refreshed list that carries different works paints them, because their
+  // URLs were never seen. A URL that failed stays out for this mount, so a
+  // tile is dropped rather than shown broken, and the monogram returns when
+  // none survives.
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
+  const failTile = (url: string): void => {
+    setFailedUrls((previous) => {
+      if (previous.has(url)) return previous;
+      const next = new Set(previous);
+      next.add(url);
+      return next;
+    });
+  };
+  // The layout is chosen from the survivors and they keep the server's order,
+  // so four tiles whose first request fails are drawn as the three-tile
+  // arrangement rather than a four-tile grid with a hole.
+  const survivingUrls = coverUrls.filter((url) => !failedUrls.has(url));
+
   return (
     <Card
       component="li"
@@ -110,7 +131,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
-        {coverUrls.length > 0 && (
+        {survivingUrls.length > 0 && (
           // Absolutely filling the reserved panel is what keeps the layout
           // still as the images arrive; the grid keeps the 2px gutter and
           // `cover` crops each tile to one rhythm. Empty alt and the
@@ -118,17 +139,18 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
           // already names the destination, and there is no per-tile control.
           <Box
             data-testid="catalogue-mosaic"
-            style={mosaicGridStyle(coverUrls.length)}
+            style={mosaicGridStyle(survivingUrls.length)}
           >
-            {coverUrls.map((url, index) => (
+            {survivingUrls.map((url, index) => (
               <img
                 key={url}
                 src={url}
                 alt=""
                 loading="lazy"
                 decoding="async"
+                onError={() => failTile(url)}
                 style={
-                  coverUrls.length === 3 && index === 0
+                  survivingUrls.length === 3 && index === 0
                     ? { ...mosaicTileStyle, gridRow: "span 2" }
                     : mosaicTileStyle
                 }
