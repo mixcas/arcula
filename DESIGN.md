@@ -1421,16 +1421,23 @@ a still-readable Selection means the object is missing and prints the
 placeholder, a dead grant re-locks, a Selection made private or deleted while
 the export ran ends it in the page's own state.
 
-The dashboard lists owned and shared catalogues together with a kind badge, a
-role badge and the owner's name on a shared row; its cap counter counts owned
-catalogues only. The kind badge wears the kind's colour — Portfolio orange,
-Inventory lime, Collection indigo — while the role badge stays neutral grey, so
-a row carries one colour axis. A shared catalogue is readable and editable: the
-manage page's write controls work for a collaborator exactly as for the owner,
-because the server answers them by membership. Above that list sit the pending
-invitations addressed to the signed-in account, each naming its catalogue and
-inviter and offering decline only — acceptance is the mailed link, and the card
-says so.
+The dashboard lists owned and shared catalogues together as full-width
+horizontal cards in the API's name order — a media column on the left and a
+copy column on the right — so one catalogue and ten read the same way. Each
+card's name is a real link to its manage page and its hit area stretches over
+the whole card; the copy column names the kind, the live Artwork count (drafts
+included, deleted works excluded: "1 artwork", "12 artworks") and, on a shared
+card only, a neutral grey Collaborator badge, because ownership is the default
+and no card carries an Owner badge or the owner's name. Two text buttons, Web
+and Public PDF, open the catalogue's visitor-facing page and PDF in new tabs,
+and the card has no hover-only affordance. The dashboard's cap counter counts
+owned catalogues only. The kind badge wears the kind's colour — Portfolio orange,
+Inventory lime, Collection indigo — so a card carries one colour axis. A shared
+catalogue is readable and editable: the manage page's write controls work for a
+collaborator exactly as for the owner, because the server answers them by
+membership. Above that list sit the pending invitations addressed to the
+signed-in account, each naming its catalogue and inviter and offering decline
+only — acceptance is the mailed link, and the card says so.
 
 One pure module answers what a kind means for the surface, and one answers what
 a Catalogue records. `src/catalogueSurface.ts` returns, for a kind, the kind's
