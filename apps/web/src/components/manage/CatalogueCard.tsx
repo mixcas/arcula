@@ -37,14 +37,22 @@ const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
  * The mosaic's grid. The layout rule lives in DESIGN.md ("The frontend");
  * this only translates the surviving tile count into cells. Placement follows
  * the array order, so the first cell is the newest and nothing here re-sorts.
+ *
+ * The tracks are `minmax(0, 1fr)`, not `1fr`: a grid item's automatic minimum
+ * is its intrinsic height, so `1fr` rows grow to the square image's height
+ * inside the shorter panel and the bottom row is clipped. A zero minimum lets
+ * the rows share the panel exactly, and `cover` then crops every tile top and
+ * bottom around the centre.
  */
 const mosaicGridStyle = (tiles: number): React.CSSProperties => ({
   position: "absolute",
   inset: 0,
   display: "grid",
   gap: 2,
-  gridTemplateColumns: tiles > 1 ? "1fr 1fr" : "1fr",
-  gridTemplateRows: tiles > 2 ? "1fr 1fr" : "1fr",
+  gridTemplateColumns:
+    tiles > 1 ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
+  gridTemplateRows:
+    tiles > 2 ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
 });
 
 /** Every tile fills and is cropped to its cell, so one rhythm holds. */

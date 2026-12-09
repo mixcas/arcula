@@ -483,7 +483,7 @@ describe("a catalogue card on the dashboard", () => {
     // The array is the server's order: the card paints what it receives.
     expect(tiles[0]).toHaveAttribute("src", covered.coverUrls[0]);
     // One URL is one cell, not half of a two-column layout with a hole.
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
   });
 
   it("splits two URLs into two equal columns, newest on the left", async () => {
@@ -500,7 +500,9 @@ describe("a catalogue card on the dashboard", () => {
       covered.coverUrls,
     );
     // Two equal columns; neither tile spans, so both stay the same width.
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr)",
+    );
     expect(tiles[0].style.gridRow).toBe("");
     expect(tiles[1].style.gridRow).toBe("");
   });
@@ -520,8 +522,10 @@ describe("a catalogue card on the dashboard", () => {
     );
     // Two rows of equal height; the newest tile spans both and the other two
     // stack in the right column.
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
-    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr)",
+    );
+    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
     expect(tiles[0].style.gridRow).toBe("span 2");
     expect(tiles[1].style.gridRow).toBe("");
     expect(tiles[2].style.gridRow).toBe("");
@@ -542,8 +546,10 @@ describe("a catalogue card on the dashboard", () => {
     expect(Array.from(tiles).map((tile) => tile.getAttribute("src"))).toEqual(
       covered.coverUrls,
     );
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
-    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr)",
+    );
+    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
     for (const tile of tiles) {
       expect(tile.style.gridRow).toBe("");
     }
@@ -645,8 +651,10 @@ describe("a mosaic tile whose request fails", () => {
     const mosaic = screen.getByTestId("catalogue-mosaic");
     // Three survivors are the three-tile arrangement, not a four-tile grid
     // with a hole: two rows, and the newest surviving tile spans both.
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
-    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr)",
+    );
+    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
     expect(tiles[0].style.gridRow).toBe("span 2");
     expect(tiles[1].style.gridRow).toBe("");
     expect(tiles[2].style.gridRow).toBe("");
@@ -666,8 +674,10 @@ describe("a mosaic tile whose request fails", () => {
     const mosaic = screen.getByTestId("catalogue-mosaic");
     // Two survivors are two equal columns on one row; the three-tile span
     // must not survive the failed tile.
-    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
-    expect(mosaic.style.gridTemplateRows).toBe("1fr");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr)",
+    );
+    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr)");
     expect(tiles[0].style.gridRow).toBe("");
     expect(tiles[1].style.gridRow).toBe("");
   });
@@ -712,7 +722,7 @@ describe("a mosaic tile whose request fails", () => {
       mosaicTiles(container).map((tile) => tile.getAttribute("src")),
     ).toEqual(after.coverUrls);
     expect(screen.getByTestId("catalogue-mosaic").style.gridTemplateRows).toBe(
-      "1fr 1fr",
+      "minmax(0, 1fr) minmax(0, 1fr)",
     );
   });
 });
