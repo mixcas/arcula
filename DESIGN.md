@@ -1454,16 +1454,25 @@ media route, newest first. A work with no photo, a photo with no usable
 older work backfills; the array is shorter when fewer works are usable and empty
 when none is. The tiles absolutely fill the panel with a 2px gutter and
 `object-fit: cover`, so they arrive without shifting the card and crop to one
-rhythm across sources. The layout is chosen from the surviving tiles and never
-leaves an empty cell: one fills the panel, two are equal columns, three put the
-newest large on the left with two stacked on the right, and four form a 2×2
-grid in reading order. Empty alt text and the decorative panel make the mosaic
-silent: the name already identifies the card, and there is no per-tile link,
-button or hover-only affordance. A tile whose request fails leaves the rendered
-set and the layout recomputes for the remainder — failure is tracked per URL, so
-a refreshed list carrying different works paints them. When every tile fails, or
-no photo is usable, no image renders at all and the monogram is the whole panel,
-so the broken-image glyph never appears. There is no cover picker and no stored
+rhythm across sources. The grid paints the panel's own shade-3 colour behind
+the tiles, so the gutter shows that colour: without it the fallback letter
+kept behind the mosaic would appear as a sliver between tiles. The tracks are
+sized to share the panel's height and width exactly, with a zero minimum rather
+than a default one, because a grid item's automatic minimum is its intrinsic
+size: a square photo would otherwise expand a row past the panel's shorter
+height and push the bottom tiles out, and on a narrow panel it would widen a
+column past the panel's width. The layout is chosen from the surviving tiles
+and never leaves an empty cell: one fills the panel, two are equal columns,
+three put the newest large on the left with two stacked on the right, and four
+form a 2×2 grid in reading order. Empty alt text and the decorative panel make
+the mosaic silent: the name already identifies the card, and there is no
+per-tile link, button or hover-only affordance. A tile whose request fails
+leaves the rendered set and the layout recomputes for the remainder — failure
+is tracked per URL, so a refreshed list carrying different works paints them.
+The monogram remains behind the mosaic — the grid covers it whenever a mosaic
+renders — and is the whole panel in the zero-image state: when every tile
+fails, or no photo is usable, no image renders at all, so the broken-image
+glyph never appears. There is no cover picker and no stored
 cover: adding, replacing or deleting a photo changes the card on the next
 dashboard load.
 

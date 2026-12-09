@@ -20,6 +20,7 @@ import { IconFileTypePdf, IconWorld } from "@tabler/icons-react";
 import { catalogueSlug } from "@arcula/shared";
 import type { CatalogueDashboardRead } from "@arcula/shared";
 import { catalogueSurface, kindColorVar } from "@/catalogueSurface";
+import { mosaicGridStyle, mosaicLayout } from "@/mosaicLayout";
 import CatalogueKindBadge from "./CatalogueKindBadge";
 
 /**
@@ -32,28 +33,6 @@ const artworkCountLabel = (count: number): string =>
 
 /** The first character of the name, for the fallback monogram. */
 const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
-
-/**
- * The mosaic's grid. The layout rule lives in DESIGN.md ("The frontend");
- * this only translates the surviving tile count into cells. Placement follows
- * the array order, so the first cell is the newest and nothing here re-sorts.
- *
- * The tracks are `minmax(0, 1fr)`, not `1fr`: a grid item's automatic minimum
- * is its intrinsic height, so `1fr` rows grow to the square image's height
- * inside the shorter panel and the bottom row is clipped. A zero minimum lets
- * the rows share the panel exactly, and `cover` then crops every tile top and
- * bottom around the centre.
- */
-const mosaicGridStyle = (tiles: number): React.CSSProperties => ({
-  position: "absolute",
-  inset: 0,
-  display: "grid",
-  gap: 2,
-  gridTemplateColumns:
-    tiles > 1 ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
-  gridTemplateRows:
-    tiles > 2 ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
-});
 
 /** Every tile fills and is cropped to its cell, so one rhythm holds. */
 const mosaicTileStyle: React.CSSProperties = {
@@ -70,6 +49,8 @@ interface CatalogueCardProps {
 const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const slug = catalogueSlug(catalogue.name, catalogue.id);
   const { kindColor } = catalogueSurface(catalogue.kind);
+  // The panel's shade, and by definition the gutter's: the grid paints it too.
+  const panelBackground = kindColorVar(kindColor, 3);
   const { coverUrls } = catalogue;
 
   // Failures are kept per URL rather than as one "the mosaic broke" flag:
@@ -92,6 +73,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   // so four tiles whose first request fails are drawn as the three-tile
   // arrangement rather than a four-tile grid with a hole.
   const survivingUrls = coverUrls.filter((url) => !failedUrls.has(url));
+  const layout = mosaicLayout(survivingUrls.length);
 
   return (
     <Card
@@ -125,7 +107,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
-          background: kindColorVar(kindColor, 3),
+          background: panelBackground,
         }}
       >
         <Text
@@ -146,8 +128,8 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
           <Box
             data-testid="catalogue-mosaic"
             style={{
-              ...mosaicGridStyle(survivingUrls.length),
-              background: kindColorVar(kindColor, 3),
+              ...mosaicGridStyle(layout),
+              background: panelBackground,
             }}
           >
             {survivingUrls.map((url, index) => (
@@ -159,7 +141,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
                 decoding="async"
                 onError={() => failTile(url)}
                 style={
-                  survivingUrls.length === 3 && index === 0
+                  layout.newestSpansRows && index === 0
                     ? { ...mosaicTileStyle, gridRow: "span 2" }
                     : mosaicTileStyle
                 }

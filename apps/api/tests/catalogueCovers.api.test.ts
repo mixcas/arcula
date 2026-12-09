@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   artworkPhotoVariants as artworkPhotoVariantsTable,
   artworkPhotos as artworkPhotosTable,
+  catalogueCollaborators as collaboratorsTable,
 } from "@arcula/db";
 import {
   catalogueDashboardReadSchema,
@@ -382,6 +383,29 @@ describe("GET /catalogues — the dashboard covers", () => {
       squareSmOf(catalogues.tie, tieWorkIds[5], tiePhotoIds[5]),
       squareSmOf(catalogues.tie, tieWorkIds[4], tiePhotoIds[4]),
     ]);
+  });
+
+  it("gives a collaborator the same ordered covers on the shared catalogue", async () => {
+    // Story 6: a shared Catalogue's card is as recognisable as an owned one.
+    // The `tie` catalogue is private and owned by `owner`, so only the
+    // membership row puts it on the collaborator's dashboard.
+    const mate = await freshUser("CoversCollaborator");
+    await db.insert(collaboratorsTable).values({
+      catalogueId: catalogues.tie,
+      userId: mate.userId,
+    });
+
+    const res = await req("GET", "/api/v1/catalogues", {
+      cookies: mate.cookies,
+    });
+    expect(res.status).toBe(200);
+    const rows = catalogueDashboardReadSchema.array().parse(await json(res));
+    const row = rowFor(rows, catalogues.tie);
+    expect(row.role).toBe("collaborator");
+    expect(row.coverUrls).toEqual(
+      rowFor(await listRows(), catalogues.tie).coverUrls,
+    );
+    expect(row.coverUrls).toHaveLength(4);
   });
 
   it("counts the draft as live and puts its photo first", async () => {

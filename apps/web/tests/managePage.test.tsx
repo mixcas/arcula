@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import CatalogueCard from "@/components/manage/CatalogueCard";
 import ManagePage from "@/components/manage/ManagePage";
+import { catalogueSurface, kindColorVar } from "@/catalogueSurface";
+import { mosaicGridStyle, mosaicLayout } from "@/mosaicLayout";
 import { catalogueService } from "@/services/catalogueService";
 import {
   CATALOGUE_LIMITS,
@@ -148,6 +150,10 @@ const catalogueWithCovers = (...photos: string[]): CatalogueDashboardRead => ({
   artworkCount: photos.length,
   coverUrls: photos.map(mediaUrl),
 });
+
+/** The grid the pure layout module prescribes for `tiles`: a page assertion
+ *  names the count, and the module's tier-1 suite pins the CSS it produces. */
+const expectedGrid = (tiles: number) => mosaicGridStyle(mosaicLayout(tiles));
 
 /** `count` distinct owned catalogues, so an at-cap case can fill the cap. */
 const ownedCatalogues = (count: number): CatalogueDashboardRead[] =>
@@ -483,7 +489,9 @@ describe("a catalogue card on the dashboard", () => {
     // The array is the server's order: the card paints what it receives.
     expect(tiles[0]).toHaveAttribute("src", covered.coverUrls[0]);
     // One URL is one cell, not half of a two-column layout with a hole.
-    expect(mosaic.style.gridTemplateColumns).toBe("minmax(0, 1fr)");
+    expect(mosaic.style.gridTemplateColumns).toBe(
+      expectedGrid(1).gridTemplateColumns,
+    );
   });
 
   it("splits two URLs into two equal columns, newest on the left", async () => {
@@ -501,7 +509,7 @@ describe("a catalogue card on the dashboard", () => {
     );
     // Two equal columns; neither tile spans, so both stay the same width.
     expect(mosaic.style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(2).gridTemplateColumns,
     );
     expect(tiles[0].style.gridRow).toBe("");
     expect(tiles[1].style.gridRow).toBe("");
@@ -522,10 +530,15 @@ describe("a catalogue card on the dashboard", () => {
     );
     // Two rows of equal height; the newest tile spans both and the other two
     // stack in the right column.
+    // jsdom has no layout, so these structural tracks are the contract that
+    // stops a square photo growing a cell and clipping the mosaic; the
+    // browser check is the behavioural proof.
     expect(mosaic.style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(3).gridTemplateColumns,
     );
-    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(mosaic.style.gridTemplateRows).toBe(
+      expectedGrid(3).gridTemplateRows,
+    );
     expect(tiles[0].style.gridRow).toBe("span 2");
     expect(tiles[1].style.gridRow).toBe("");
     expect(tiles[2].style.gridRow).toBe("");
@@ -547,9 +560,11 @@ describe("a catalogue card on the dashboard", () => {
       covered.coverUrls,
     );
     expect(mosaic.style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(4).gridTemplateColumns,
     );
-    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(mosaic.style.gridTemplateRows).toBe(
+      expectedGrid(4).gridTemplateRows,
+    );
     for (const tile of tiles) {
       expect(tile.style.gridRow).toBe("");
     }
@@ -562,16 +577,22 @@ describe("a catalogue card on the dashboard", () => {
     expect(screen.getByTestId("catalogue-mosaic").style.gap).toBe("2px");
   });
 
-  it("paints the panel colour behind the grid, so the monogram cannot show through the gutter", async () => {
+  it("paints the panel's kind shade behind the grid, so the monogram cannot show through the gutter", async () => {
     renderPage([catalogueWithCovers("a", "b", "c", "d")]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
     const mosaic = screen.getByTestId("catalogue-mosaic");
     const panel = mosaic.closest<HTMLElement>("[aria-hidden='true']")!;
-    // The gutter is a real 2px gap, so whatever is painted behind the grid is
-    // what the gap shows. Matching the panel's own colour keeps the fallback
-    // letter from appearing as a sliver between tiles.
-    expect(mosaic.style.background).toBe(panel.style.background);
+    // The gutter is a real 2px gap, so the grid must paint what the gap shows.
+    // Pinned to the kind's shade-3 value, not to the panel's own style: one
+    // shared constant is what keeps the fallback letter from appearing as a
+    // sliver between tiles.
+    const panelShade = kindColorVar(
+      catalogueSurface("collection").kindColor,
+      3,
+    );
+    expect(panel.style.background).toBe(panelShade);
+    expect(mosaic.style.background).toBe(panelShade);
   });
 
   it("positions the mosaic absolutely inside the reserved panel", async () => {
@@ -652,9 +673,11 @@ describe("a mosaic tile whose request fails", () => {
     // Three survivors are the three-tile arrangement, not a four-tile grid
     // with a hole: two rows, and the newest surviving tile spans both.
     expect(mosaic.style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(3).gridTemplateColumns,
     );
-    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(mosaic.style.gridTemplateRows).toBe(
+      expectedGrid(3).gridTemplateRows,
+    );
     expect(tiles[0].style.gridRow).toBe("span 2");
     expect(tiles[1].style.gridRow).toBe("");
     expect(tiles[2].style.gridRow).toBe("");
@@ -675,9 +698,11 @@ describe("a mosaic tile whose request fails", () => {
     // Two survivors are two equal columns on one row; the three-tile span
     // must not survive the failed tile.
     expect(mosaic.style.gridTemplateColumns).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(2).gridTemplateColumns,
     );
-    expect(mosaic.style.gridTemplateRows).toBe("minmax(0, 1fr)");
+    expect(mosaic.style.gridTemplateRows).toBe(
+      expectedGrid(2).gridTemplateRows,
+    );
     expect(tiles[0].style.gridRow).toBe("");
     expect(tiles[1].style.gridRow).toBe("");
   });
@@ -722,7 +747,7 @@ describe("a mosaic tile whose request fails", () => {
       mosaicTiles(container).map((tile) => tile.getAttribute("src")),
     ).toEqual(after.coverUrls);
     expect(screen.getByTestId("catalogue-mosaic").style.gridTemplateRows).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr)",
+      expectedGrid(3).gridTemplateRows,
     );
   });
 });
