@@ -8,7 +8,8 @@
 // so older works backfill". That means the suite has to pin: newest not
 // earliest, the `id` tie-break, drafts in, deleted out, the primary photo only,
 // backfill past a photo-less work, past a missing Variant and past a Variant
-// whose content type cannot name an object, a shorter array when fewer than
+// whose content type names no photo object (a document PDF included), a
+// shorter array when fewer than
 // four survive, an empty array when none does, the URL shape, and the contract
 // staying off the public list, the single read and the MCP summary.
 //
@@ -268,12 +269,15 @@ beforeAll(async () => {
   backfillPhotoB = await addPhoto(backfillWorkB);
 
   // The newest four primaries carry a `square_sm` Variant whose content type
-  // cannot name an object; the two older works are usable. If the unusable
-  // rows were ranked before being discarded, the window would be spent on them
-  // and the backfill would come up empty.
+  // names no photo object — null, a type the map never admits, and a document
+  // PDF, which names an object but not a photo one. The two older works are
+  // usable. If the unusable rows were ranked before being discarded, the
+  // window would be spent on them and the backfill would come up empty; if a
+  // document type were admitted, its `.pdf` cover would lead the array.
   catalogues.backfillUnusable = await makeCoverCatalogue(
     "Ggg Backfill Unusable",
   );
+  const unusableTypes = [null, "image/gif", "application/pdf", null];
   for (let i = 0; i < 4; i += 1) {
     const work = await makeArtwork(owner.userId, catalogues.backfillUnusable, {
       title: `Unusable ${i}`,
@@ -283,7 +287,7 @@ beforeAll(async () => {
       variants: [
         {
           key: "square_sm",
-          contentType: i % 2 === 0 ? null : "image/gif",
+          contentType: unusableTypes[i],
         },
       ],
     });
@@ -380,8 +384,11 @@ describe("GET /catalogues — the dashboard covers", () => {
     ]);
   });
 
-  it("counts drafts as live and puts the newest first", async () => {
+  it("counts the draft as live and puts its photo first", async () => {
     const row = rowFor(await listRows(), catalogues.draft);
+    // The count includes the draft (the dashboard is the member's view) and
+    // the draft's newer photo leads the covers.
+    expect(row.artworkCount).toBe(2);
     expect(row.coverUrls).toEqual([
       squareSmOf(catalogues.draft, draftWork, draftPhoto),
       squareSmOf(catalogues.draft, publishedWork, publishedPhoto),
@@ -427,11 +434,11 @@ describe("GET /catalogues — the dashboard covers", () => {
     expect(row.coverUrls.join("")).not.toContain(anotherWithoutPhoto);
   });
 
-  it("skips an unusable Variant and still backfills to four usable works", async () => {
+  it("skips unusable Variants and backfills from the two older usable works", async () => {
     const row = rowFor(await listRows(), catalogues.backfillUnusable);
-    // Four newer works have a Variant whose content type names no object; the
-    // two older usable photos are what remain, and the window must not have
-    // been spent on the unusable rows.
+    // Four newer works have a Variant whose content type names no photo
+    // object; the two older usable photos are what remain, and the window must
+    // not have been spent on the unusable rows.
     expect(row.coverUrls).toEqual([
       squareSmOf(
         catalogues.backfillUnusable,
@@ -466,15 +473,21 @@ describe("GET /catalogues — the dashboard covers", () => {
 
   it("emits an empty array, never a missing key, when nothing is usable", async () => {
     const row = rowFor(await listRows(), catalogues.none);
-    expect(row).toHaveProperty("coverUrls");
     expect(row.coverUrls).toEqual([]);
   });
 
-  it("emits an array on every row, even an empty one", async () => {
-    const rows = await listRows();
+  it("never carries the retired single cover on any row", async () => {
+    const res = await req("GET", "/api/v1/catalogues", {
+      cookies: owner.cookies,
+    });
+    expect(res.status).toBe(200);
+    const rows = await json<Record<string, unknown>[]>(res);
     expect(rows.length).toBeGreaterThan(0);
+    // Read raw, not through the schema: zod strips unknown keys, so a parsed
+    // row could never show a retired field the server still sent. Array-ness
+    // needs no separate check here — `listRows` parses every row with the
+    // schema that requires the array.
     for (const row of rows) {
-      expect(Array.isArray(row.coverUrls)).toBe(true);
       expect(row).not.toHaveProperty("coverUrl");
     }
   });

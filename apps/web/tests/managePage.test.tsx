@@ -549,14 +549,14 @@ describe("a catalogue card on the dashboard", () => {
     }
   });
 
-  it("keeps a 2px gutter between every pair of tiles", async () => {
+  it("sets a 2px gap on the mosaic grid", async () => {
     renderPage([catalogueWithCovers("a", "b", "c", "d")]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
     expect(screen.getByTestId("catalogue-mosaic").style.gap).toBe("2px");
   });
 
-  it("absolutely fills the reserved panel so the card cannot resize", async () => {
+  it("positions the mosaic absolutely inside the reserved panel", async () => {
     renderPage([catalogueWithCovers("a", "b", "c", "d")]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
@@ -567,7 +567,7 @@ describe("a catalogue card on the dashboard", () => {
     expect(mosaic.style.inset).toBe("0px");
   });
 
-  it("crops every tile to its cell and loads it as decoration", async () => {
+  it("keeps the mosaic decorative and lazy-loads every tile", async () => {
     const covered = catalogueWithCovers("a", "b", "c");
     const { container } = renderPage([covered]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
@@ -593,6 +593,18 @@ describe("a catalogue card on the dashboard", () => {
       expect(tile).toHaveAttribute("alt", "");
       expect(tile).toHaveAttribute("loading", "lazy");
       expect(tile).toHaveAttribute("decoding", "async");
+    }
+  });
+
+  it("fills each tile's cell and crops it with object-fit", async () => {
+    const { container } = renderPage([catalogueWithCovers("a", "b", "c")]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    );
+    expect(tiles).toHaveLength(3);
+    for (const tile of tiles) {
       // Every tile fills its cell and is cropped to it, so one rhythm holds
       // across sources of different shapes.
       expect(tile.style.width).toBe("100%");

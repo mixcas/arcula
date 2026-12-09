@@ -65,4 +65,18 @@ describe("catalogueDashboardReadSchema", () => {
     expect(parsed.coverUrls).toEqual(covers);
     expect(parsed).not.toHaveProperty("coverUrl");
   });
+
+  it("rejects more than four covers, the card's ceiling", () => {
+    const five = Array.from(
+      { length: 5 },
+      (_, index) => `/api/v1/media?key=cover-${String(index)}.webp`,
+    );
+    expect(
+      catalogueDashboardReadSchema.safeParse({
+        ...row,
+        artworkCount: 5,
+        coverUrls: five,
+      }).success,
+    ).toBe(false);
+  });
 });

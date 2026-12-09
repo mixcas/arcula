@@ -71,9 +71,9 @@ export async function listReadableCatalogues(
     return {
       ...document,
       artworkCount: artworkCounts.get(catalogue.id) ?? 0,
-      // Always an array: an empty list is the card's monogram fallback, and a
-      // missing key would be a contract the schema refuses.
-      coverUrls: coverUrls.get(catalogue.id) ?? [],
+      // The cover map carries every requested id, empty included, so there is
+      // nothing to coalesce: absence is encoded once, as the empty array.
+      coverUrls: coverUrls.get(catalogue.id)!,
     };
   });
 }

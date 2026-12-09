@@ -316,26 +316,39 @@ export const parseMediaKey = (key: string): ParsedMediaKey | null => {
 // Extensions are returned WITHOUT a leading dot; the key builders add the
 // `.` themselves. Keeping the dot out of this map keeps a single owner of
 // "where the dot goes" and makes the "never bin" property assertable.
-const EXT_BY_TYPE: Record<string, string> = {
+const EXT_BY_TYPE = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
   "application/pdf": "pdf",
-};
+} as const satisfies Record<string, string>;
 
-export const extensionFor = (contentType: string | undefined): string | null =>
-  contentType !== undefined && contentType !== ""
-    ? (EXT_BY_TYPE[contentType] ?? null)
+/** A content type the media allowlist admits. */
+export type MediaContentType = keyof typeof EXT_BY_TYPE;
+
+/** The image half of the map: the only types a photo Variant can carry. A
+ *  document's PDF names no photo object. */
+export type PhotoContentType = Extract<MediaContentType, `image/${string}`>;
+
+export function extensionFor(contentType: MediaContentType): string;
+export function extensionFor(contentType: string | undefined): string | null;
+export function extensionFor(contentType: string | undefined): string | null {
+  return contentType !== undefined && contentType !== ""
+    ? ((EXT_BY_TYPE as Record<string, string>)[contentType] ?? null)
     : null;
+}
 
 /**
- * The content types that can name an object, for a read that must narrow in
- * SQL instead of fetching a candidate it will only discard. Derived from the
- * same map `extensionFor` uses, so the SQL allowlist and the extension lookup
- * cannot drift.
+ * The content types a photo Variant can carry, for a read that narrows in SQL
+ * instead of fetching a candidate it will only discard. Derived from the same
+ * map `extensionFor` uses, so the SQL allowlist and the extension lookup
+ * cannot drift. Photo-only on purpose: a read ranking photos must not admit
+ * `application/pdf`, which names a document object.
  */
-export const MEDIA_CONTENT_TYPES: readonly string[] = Object.freeze(
-  Object.keys(EXT_BY_TYPE),
+export const PHOTO_CONTENT_TYPES: readonly PhotoContentType[] = Object.freeze(
+  Object.keys(EXT_BY_TYPE).filter((type): type is PhotoContentType =>
+    type.startsWith("image/"),
+  ),
 );
 
 /**

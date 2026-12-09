@@ -183,7 +183,7 @@ export const catalogueReadSchema = z.object({
  * web service fails at the boundary rather than rendering a missing field as
  * zero. It is derived on every read, never stored.
  *
- * `coverUrls` is the dashboard's ordered cover array: up to four
+ * `coverUrls` is the dashboard's ordered cover array of 0 to 4
  * authenticated media paths, newest Artwork first, each the primary
  * (`order = 0`) photo's `square_sm` Variant of a live Artwork. It is always
  * present — an empty array when nothing is usable, never a missing key — so
@@ -194,7 +194,7 @@ export const catalogueReadSchema = z.object({
  */
 export const catalogueDashboardReadSchema = catalogueReadSchema.extend({
   artworkCount: z.number().int().nonnegative(),
-  coverUrls: z.array(z.string()),
+  coverUrls: z.array(z.string()).max(4),
 });
 
 /**

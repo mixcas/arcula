@@ -34,11 +34,9 @@ const artworkCountLabel = (count: number): string =>
 const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
 
 /**
- * The mosaic's grid, chosen by how many URLs arrived rather than by their
- * shapes: one cell, two equal columns, the newest spanning two rows on the
- * left with two stacked on the right, or a 2x2 grid. The tiles are placed in
- * the order the server sent, so "newest" is the first cell and nothing here
- * re-sorts.
+ * The mosaic's grid. The layout rule lives in DESIGN.md ("The frontend");
+ * this only translates the surviving tile count into cells. Placement follows
+ * the array order, so the first cell is the newest and nothing here re-sorts.
  */
 const mosaicGridStyle = (tiles: number): React.CSSProperties => ({
   position: "absolute",
@@ -132,11 +130,9 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
           {initialOf(catalogue.name)}
         </Text>
         {survivingUrls.length > 0 && (
-          // Absolutely filling the reserved panel is what keeps the layout
-          // still as the images arrive; the grid keeps the 2px gutter and
-          // `cover` crops each tile to one rhythm. Empty alt and the
-          // decorative panel make the whole mosaic silent: the card's name
-          // already names the destination, and there is no per-tile control.
+          // Absolute fill keeps the card still as images arrive; the panel is
+          // decorative and the tiles carry no control of their own. The rule
+          // is DESIGN.md ("The frontend").
           <Box
             data-testid="catalogue-mosaic"
             style={mosaicGridStyle(survivingUrls.length)}
