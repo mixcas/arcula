@@ -329,6 +329,16 @@ export const extensionFor = (contentType: string | undefined): string | null =>
     : null;
 
 /**
+ * The content types that can name an object, for a read that must narrow in
+ * SQL instead of fetching a candidate it will only discard. Derived from the
+ * same map `extensionFor` uses, so the SQL allowlist and the extension lookup
+ * cannot drift.
+ */
+export const MEDIA_CONTENT_TYPES: readonly string[] = Object.freeze(
+  Object.keys(EXT_BY_TYPE),
+);
+
+/**
  * The proxy path that serves an object. GET responses fill their `url`
  * fields with these, and the stage/process responses return them so
  * the form can render previews straight from the staged objects without
