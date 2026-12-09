@@ -30,4 +30,20 @@ describe("catalogueDashboardReadSchema", () => {
     });
     expect(parsed.artworkCount).toBe(0);
   });
+
+  it("carries an optional cover URL and keeps it absent when there is none", () => {
+    const coverUrl =
+      "/api/v1/media?key=artworks%2Fns%2Fcat%2Fart%2Fphotos%2Fp_medium.webp";
+    const parsed = catalogueDashboardReadSchema.parse({
+      ...row,
+      artworkCount: 1,
+      coverUrl,
+    });
+    // A row with no live photo simply has no key; the card reads that as the
+    // monogram fallback rather than a broken image.
+    expect(parsed.coverUrl).toBe(coverUrl);
+    expect(
+      catalogueDashboardReadSchema.parse({ ...row, artworkCount: 0 }),
+    ).not.toHaveProperty("coverUrl");
+  });
 });

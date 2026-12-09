@@ -3,6 +3,7 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -128,6 +129,17 @@ const sharedCatalogue: CatalogueDashboardRead = {
   artworkCount: 0,
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
+};
+
+/** A catalogue whose earliest live work has a usable photo: the member-only
+ *  media route the API answers, painted over the monogram panel. */
+const coveredCatalogue: CatalogueDashboardRead = {
+  ...catalogue,
+  id: "ffffffffffffffffffff",
+  name: "Con Portada",
+  artworkCount: 1,
+  coverUrl:
+    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Fphoto_medium.webp",
 };
 
 /** `count` distinct owned catalogues, so an at-cap case can fill the cap. */
@@ -413,9 +425,47 @@ describe("a catalogue card on the dashboard", () => {
   });
 
   it("shows the name's first character on a decorative panel when there is no cover", async () => {
-    renderPage([catalogue]);
+    const { container } = renderPage([catalogue]);
 
     const monogram = await screen.findByText("F");
     expect(monogram.closest("[aria-hidden='true']")).not.toBeNull();
+    // No cover means no image at all, not a broken one: the reserved panel is
+    // the monogram itself.
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("paints the cover over the reserved monogram panel, cropped and decorative", async () => {
+    const { container } = renderPage([coveredCatalogue]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const cover = container.querySelector("img");
+    expect(cover).not.toBeNull();
+    expect(cover).toHaveAttribute("src", coveredCatalogue.coverUrl);
+    // An empty alt makes the image decorative: the card's name already names
+    // the destination, so a screen reader must not hear it twice.
+    expect(cover).toHaveAttribute("alt", "");
+    // The image fills the panel rather than sizing it, so it arrives without
+    // shifting the card; `cover` is what keeps one rhythm across sources.
+    expect(cover!.style.position).toBe("absolute");
+    expect(cover!.style.objectFit).toBe("cover");
+    expect(cover!.closest("[aria-hidden='true']")).not.toBeNull();
+    // The monogram remains beneath the painted cover.
+    expect(screen.getByText("C")).toBeInTheDocument();
+  });
+
+  it("hides a failed cover so the monogram stays visible and no glyph appears", async () => {
+    const { container } = renderPage([coveredCatalogue]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const cover = container.querySelector("img")!;
+    fireEvent.error(cover);
+
+    // The broken <img> is removed from the DOM; the browser never has a
+    // node left to draw its broken-image glyph into.
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("C")).toBeInTheDocument();
+    expect(
+      screen.getByText("C").closest("[aria-hidden='true']"),
+    ).not.toBeNull();
   });
 });

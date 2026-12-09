@@ -182,9 +182,16 @@ export const catalogueReadSchema = z.object({
  * single read stay the plain document, and the count is required here so the
  * web service fails at the boundary rather than rendering a missing field as
  * zero. It is derived on every read, never stored.
+ *
+ * `coverUrl` is the dashboard's optional cover: the `medium` photo of the
+ * earliest-created live Artwork that has one, served through the authenticated
+ * media route. A catalogue with no live photo omits the key, which the card
+ * reads as its monogram fallback. Like the count, it is derived on every read
+ * and never stored; the public list and the single read never carry it.
  */
 export const catalogueDashboardReadSchema = catalogueReadSchema.extend({
   artworkCount: z.number().int().nonnegative(),
+  coverUrl: z.string().optional(),
 });
 
 /**

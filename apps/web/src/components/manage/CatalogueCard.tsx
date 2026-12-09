@@ -40,6 +40,10 @@ interface CatalogueCardProps {
 const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const slug = catalogueSlug(catalogue.name, catalogue.id);
   const { kindColor } = catalogueSurface(catalogue.kind);
+  // A cover that fails to load is hidden, not left behind: an <img> with a dead
+  // src is what draws the browser's broken-image glyph. Removing it leaves the
+  // monogram — already painted beneath — as the whole panel content.
+  const [coverFailed, setCoverFailed] = React.useState(false);
 
   return (
     <Card
@@ -59,16 +63,20 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
       }}
     >
       {/* Decorative: the name in the copy column identifies the card, so the
-          monogram must not be read a second time. */}
+          monogram must not be read a second time. The panel is always the same
+          reserved box; a cover is painted over the monogram, never instead of
+          a differently sized element. */}
       <Box
         aria-hidden="true"
         style={{
+          position: "relative",
           flex: "0 0 33%",
           maxWidth: 320,
           minWidth: 0,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          overflow: "hidden",
           background: kindColorVar(kindColor, 3),
         }}
       >
@@ -81,6 +89,23 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
+        {catalogue.coverUrl !== undefined && !coverFailed && (
+          // Absolutely filling the reserved panel is what keeps the layout
+          // still as the image arrives; `cover` crops it to the card's one
+          // rhythm. Empty alt: the cover is decoration on the Catalogue.
+          <img
+            src={catalogue.coverUrl}
+            alt=""
+            onError={() => setCoverFailed(true)}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+            }}
+          />
+        )}
       </Box>
 
       <Stack
