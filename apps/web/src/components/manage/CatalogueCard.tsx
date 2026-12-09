@@ -132,10 +132,15 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         {survivingUrls.length > 0 && (
           // Absolute fill keeps the card still as images arrive; the panel is
           // decorative and the tiles carry no control of their own. The rule
-          // is DESIGN.md ("The frontend").
+          // is DESIGN.md ("The frontend"). The grid paints the panel's own
+          // colour: the 2px gutter is a real gap, and without it the letter
+          // kept behind the mosaic shows through as a sliver between tiles.
           <Box
             data-testid="catalogue-mosaic"
-            style={mosaicGridStyle(survivingUrls.length)}
+            style={{
+              ...mosaicGridStyle(survivingUrls.length),
+              background: kindColorVar(kindColor, 3),
+            }}
           >
             {survivingUrls.map((url, index) => (
               <img

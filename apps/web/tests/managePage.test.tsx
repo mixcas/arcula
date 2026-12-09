@@ -556,6 +556,18 @@ describe("a catalogue card on the dashboard", () => {
     expect(screen.getByTestId("catalogue-mosaic").style.gap).toBe("2px");
   });
 
+  it("paints the panel colour behind the grid, so the monogram cannot show through the gutter", async () => {
+    renderPage([catalogueWithCovers("a", "b", "c", "d")]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    const panel = mosaic.closest<HTMLElement>("[aria-hidden='true']")!;
+    // The gutter is a real 2px gap, so whatever is painted behind the grid is
+    // what the gap shows. Matching the panel's own colour keeps the fallback
+    // letter from appearing as a sliver between tiles.
+    expect(mosaic.style.background).toBe(panel.style.background);
+  });
+
   it("positions the mosaic absolutely inside the reserved panel", async () => {
     renderPage([catalogueWithCovers("a", "b", "c", "d")]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
