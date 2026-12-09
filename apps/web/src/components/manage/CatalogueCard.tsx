@@ -9,8 +9,8 @@
  * visible.
  *
  * The media column is reserved at the card's full height for every catalogue:
- * the monogram is the permanent fallback a cover is painted over, not a
- * placeholder that gives way to a differently sized element.
+ * the monogram is the permanent fallback, and the mosaic of recent works is
+ * painted absolutely over it, so the card never resizes as images arrive.
  */
 
 import React from "react";
@@ -33,6 +33,30 @@ const artworkCountLabel = (count: number): string =>
 /** The first character of the name, for the fallback monogram. */
 const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
 
+/**
+ * The mosaic's grid, chosen by how many URLs arrived rather than by their
+ * shapes: one cell, two equal columns, the newest spanning two rows on the
+ * left with two stacked on the right, or a 2x2 grid. The tiles are placed in
+ * the order the server sent, so "newest" is the first cell and nothing here
+ * re-sorts.
+ */
+const mosaicGridStyle = (tiles: number): React.CSSProperties => ({
+  position: "absolute",
+  inset: 0,
+  display: "grid",
+  gap: 2,
+  gridTemplateColumns: tiles > 1 ? "1fr 1fr" : "1fr",
+  gridTemplateRows: tiles > 2 ? "1fr 1fr" : "1fr",
+});
+
+/** Every tile fills and is cropped to its cell, so one rhythm holds. */
+const mosaicTileStyle: React.CSSProperties = {
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+};
+
 interface CatalogueCardProps {
   catalogue: CatalogueDashboardRead;
 }
@@ -40,17 +64,7 @@ interface CatalogueCardProps {
 const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const slug = catalogueSlug(catalogue.name, catalogue.id);
   const { kindColor } = catalogueSurface(catalogue.kind);
-  // A cover that fails to load is hidden, not left behind: an <img> with a dead
-  // src is what draws the browser's broken-image glyph. Removing it leaves the
-  // monogram — already painted beneath — as the whole panel content. The failed
-  // URL is tracked rather than a boolean so a refreshed list handing the card a
-  // different cover paints it instead of hiding every later image forever.
-  const [failedUrl, setFailedUrl] = React.useState<string | undefined>(
-    undefined,
-  );
-  // The dashboard contract is an ordered array; this slice paints only the
-  // newest cover. The remaining URLs are the mosaic's to render.
-  const coverUrl = catalogue.coverUrls[0];
+  const { coverUrls } = catalogue;
 
   return (
     <Card
@@ -70,9 +84,9 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
       }}
     >
       {/* Decorative: the name in the copy column identifies the card, so the
-          monogram must not be read a second time. The panel is always the same
-          reserved box; a cover is painted over the monogram, never instead of
-          a differently sized element. */}
+          monogram and the mosaic must not be read again. The panel is always
+          the same reserved box; the mosaic is painted over the monogram,
+          never instead of a differently sized element. */}
       <Box
         aria-hidden="true"
         style={{
@@ -96,22 +110,31 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
-        {coverUrl !== undefined && coverUrl !== failedUrl && (
+        {coverUrls.length > 0 && (
           // Absolutely filling the reserved panel is what keeps the layout
-          // still as the image arrives; `cover` crops it to the card's one
-          // rhythm. Empty alt: the cover is decoration on the Catalogue.
-          <img
-            src={coverUrl}
-            alt=""
-            onError={() => setFailedUrl(coverUrl)}
-            style={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
+          // still as the images arrive; the grid keeps the 2px gutter and
+          // `cover` crops each tile to one rhythm. Empty alt and the
+          // decorative panel make the whole mosaic silent: the card's name
+          // already names the destination, and there is no per-tile control.
+          <Box
+            data-testid="catalogue-mosaic"
+            style={mosaicGridStyle(coverUrls.length)}
+          >
+            {coverUrls.map((url, index) => (
+              <img
+                key={url}
+                src={url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                style={
+                  coverUrls.length === 3 && index === 0
+                    ? { ...mosaicTileStyle, gridRow: "span 2" }
+                    : mosaicTileStyle
+                }
+              />
+            ))}
+          </Box>
         )}
       </Box>
 
