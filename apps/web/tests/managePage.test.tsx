@@ -401,6 +401,17 @@ describe("a catalogue card on the dashboard", () => {
     expect(screen.queryByText("by Sofía Lara")).not.toBeInTheDocument();
   });
 
+  it("lays the media column and copy column out as one horizontal row", async () => {
+    renderPage([catalogue]);
+
+    const card = await screen.findByRole("listitem");
+    // Mantine's Card defaults to a vertical stack; the card opts into the
+    // horizontal orientation its flex row depends on. The attribute is the
+    // public hook the Card stylesheet reads, so this fails if the prop is
+    // dropped even though jsdom does no layout.
+    expect(card).toHaveAttribute("data-orientation", "horizontal");
+  });
+
   it("shows the name's first character on a decorative panel when there is no cover", async () => {
     renderPage([catalogue]);
 

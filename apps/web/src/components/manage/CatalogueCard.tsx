@@ -44,6 +44,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   return (
     <Card
       component="li"
+      orientation="horizontal"
       withBorder
       shadow="sm"
       p={0}
