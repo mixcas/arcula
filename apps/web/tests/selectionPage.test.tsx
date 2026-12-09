@@ -651,7 +651,10 @@ describe("SelectionPage", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Share" }));
-    const items = await screen.findAllByRole("menuitem");
+    // The provider's test environment removes the menu's open transition, so
+    // the items are up once the click settles; the wait only gives a starved
+    // worker room to flush it (the same race `cataloguePage.test.tsx` pins).
+    const items = await screen.findAllByRole("menuitem", {}, { timeout: 3000 });
     const web = items.find((item) => item.textContent === "Web");
     const publicPdf = items.find((item) => item.textContent === "Public PDF");
     expect(web).toBeDefined();
