@@ -31,8 +31,11 @@ import CatalogueKindBadge from "./CatalogueKindBadge";
 const artworkCountLabel = (count: number): string =>
   `${count} ${count === 1 ? "artwork" : "artworks"}`;
 
-/** The first character of the name, for the fallback monogram. */
-const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
+/** The first character of the name, for the fallback monogram. The monogram
+ *  is a decoration of the name rather than a quote of it, so a name saved in
+ *  lower case still gets a capital. */
+const initialOf = (name: string): string =>
+  Array.from(name.trim())[0]?.toUpperCase() ?? "";
 
 /** Every tile fills and is cropped to its cell, so one rhythm holds. */
 const mosaicTileStyle: React.CSSProperties = {
