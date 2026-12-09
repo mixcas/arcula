@@ -59,10 +59,11 @@ let primaryPhoto = "";
 let siblingPhoto = "";
 
 /** The tie catalogue: equal `createdAt`, the higher id must come first. */
-let tieLowId = "";
-let tieHighId = "";
-let tieLowPhoto = "";
-let tieHighPhoto = "";
+/** The tie catalogue: eight works sharing `createdAt`, inserted with ascending
+ *  ids, so the id-descending order the contract promises is the reverse of
+ *  insertion order. More than four candidates forces a real sort. */
+const tieWorkIds: string[] = [];
+const tiePhotoIds: string[] = [];
 
 let draftWork = "";
 let draftPhoto = "";
@@ -173,26 +174,23 @@ beforeAll(async () => {
     orderedPhotos.push(await addPhoto(work));
   }
 
-  // Equal creation time sorts by id descending. Inserting the lower id first
-  // means an unstable createdAt-only order would answer it first.
+  // Equal creation time sorts by id descending. Eight works share one stamp
+  // and are inserted with ascending ids, so an `ORDER BY createdAt DESC` with
+  // no id tie-break answers the oldest ids (or dissolves into whatever order
+  // the sort happened to produce) instead of the newest four. A group larger
+  // than the four covers forces a real sort rather than a stable two-row case.
   catalogues.tie = await makeCoverCatalogue("Bbb Tie Covers");
-  // Two unique ids whose lexical order is fixed by the first character, so the
-  // ordering assertion does not depend on a shared database's leftovers.
-  tieLowId = `0${uuid().slice(1)}`;
-  tieHighId = `f${uuid().slice(1)}`;
+  const tieBase = uuid().slice(0, 24);
   const tiedAt = new Date("2026-01-01T10:00:00.000Z");
-  tieLowId = await makeArtwork(owner.userId, catalogues.tie, {
-    id: tieLowId,
-    title: "Tie Low",
-    createdAt: tiedAt,
-  });
-  tieHighId = await makeArtwork(owner.userId, catalogues.tie, {
-    id: tieHighId,
-    title: "Tie High",
-    createdAt: tiedAt,
-  });
-  tieLowPhoto = await addPhoto(tieLowId);
-  tieHighPhoto = await addPhoto(tieHighId);
+  for (let i = 1; i <= 8; i += 1) {
+    const work = await makeArtwork(owner.userId, catalogues.tie, {
+      id: `${tieBase}${i.toString(16).padStart(8, "0")}`,
+      title: `Tie ${i}`,
+      createdAt: tiedAt,
+    });
+    tieWorkIds.push(work);
+    tiePhotoIds.push(await addPhoto(work));
+  }
 
   // A draft is live for the dashboard: it is the newest work and supplies the
   // first cover.
@@ -372,9 +370,13 @@ describe("GET /catalogues — the dashboard covers", () => {
 
   it("breaks equal creation times by Artwork id descending", async () => {
     const row = rowFor(await listRows(), catalogues.tie);
+    // The four largest ids in the eight-work tie group, descending. Without
+    // the id tie-break the sort answers the ascending, insertion-order ids.
     expect(row.coverUrls).toEqual([
-      squareSmOf(catalogues.tie, tieHighId, tieHighPhoto),
-      squareSmOf(catalogues.tie, tieLowId, tieLowPhoto),
+      squareSmOf(catalogues.tie, tieWorkIds[7], tiePhotoIds[7]),
+      squareSmOf(catalogues.tie, tieWorkIds[6], tiePhotoIds[6]),
+      squareSmOf(catalogues.tie, tieWorkIds[5], tiePhotoIds[5]),
+      squareSmOf(catalogues.tie, tieWorkIds[4], tiePhotoIds[4]),
     ]);
   });
 
