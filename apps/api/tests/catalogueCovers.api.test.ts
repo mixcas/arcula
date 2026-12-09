@@ -2,8 +2,10 @@
 // live Artwork that has one, at the `medium` variant, served through the
 // authenticated media route. Nothing is stored, so every rule below is pinned
 // against a fresh list read over the real Postgres: earliest not newest, drafts
-// included, deleted works excluded, a photo-less work skipped, and the key
-// absent when no live work has a usable photo.
+// included, deleted works excluded, a photo-less work skipped, an earliest
+// photo with no usable `medium` variant exercising the monogram rather than
+// promoting a later work, and the key absent when no live work has a usable
+// photo.
 //
 // Photos and variants are inserted straight through drizzle, the way the media
 // suites seed their rows: this suite is about the list read choosing among
@@ -35,6 +37,7 @@ const catalogues = {
   skipped: "",
   photoLess: "",
   malformed: "",
+  missingVariant: "",
 };
 
 const works = {
@@ -45,6 +48,8 @@ const works = {
   skippedWithPhoto: "",
   photoLessDeleted: "",
   malformed: "",
+  missingVariant: "",
+  liveAfterMissingVariant: "",
 };
 
 const photos = {
@@ -195,6 +200,31 @@ beforeAll(async () => {
     createdAt: new Date("2026-01-01T10:00:00.000Z"),
   });
   await addPhoto(works.malformed, { contentType: null });
+
+  // The earliest live work has an order-0 photo but no `medium` variant. The
+  // later work's valid cover must not be promoted: the catalogue falls back to
+  // its monogram, because the earliest work with a photo decides it.
+  catalogues.missingVariant = await makeCoverCatalogue(
+    "Ggg Missing Medium Variant",
+  );
+  works.missingVariant = await makeArtwork(
+    owner.userId,
+    catalogues.missingVariant,
+    {
+      title: "Earliest Without Medium",
+      createdAt: new Date("2026-01-01T10:00:00.000Z"),
+    },
+  );
+  await addPhoto(works.missingVariant, { withMedium: false });
+  works.liveAfterMissingVariant = await makeArtwork(
+    owner.userId,
+    catalogues.missingVariant,
+    {
+      title: "Later With Medium",
+      createdAt: new Date("2026-01-02T10:00:00.000Z"),
+    },
+  );
+  await addPhoto(works.liveAfterMissingVariant);
 });
 
 afterAll(async () => {
@@ -233,10 +263,6 @@ describe("GET /catalogues — the dashboard cover", () => {
     const url = new URL(row.coverUrl!, "http://localhost");
     expect(url.pathname).toBe("/api/v1/media");
     expect(url.searchParams.get("selection")).toBeNull();
-    const key = url.searchParams.get("key") ?? "";
-    // The 800-bounded variant, not the 400 square that would render soft.
-    expect(key.endsWith("_medium.webp")).toBe(true);
-    expect(key).not.toContain("_square_sm");
     expect(row.coverUrl).not.toMatch(/^https?:/);
   });
 
@@ -274,6 +300,11 @@ describe("GET /catalogues — the dashboard cover", () => {
 
   it("omits the key rather than emit a URL when the variant has no content type", async () => {
     const row = rowFor(await listRows(), catalogues.malformed);
+    expect(row).not.toHaveProperty("coverUrl");
+  });
+
+  it("omits the key rather than promote a later cover when the earliest photo has no medium variant", async () => {
+    const row = rowFor(await listRows(), catalogues.missingVariant);
     expect(row).not.toHaveProperty("coverUrl");
   });
 

@@ -577,8 +577,8 @@ dashboard reads `GET /catalogues` — owned and shared together, name-ordered,
 each row with `role` and a shared row with the owner's `ownerName`, the live
 `artworkCount`, and a `coverUrl` when the catalogue's own works supply one — and
 its cap counter counts owned catalogues only, because the tier cap gates
-creation. The count and the cover are derived on every read and never stored;
-the public list and the single read stay the plain document.
+creation. That read is the only one carrying the count and the cover: the
+public list and the single read stay the plain document.
 
 Soft delete is a `deletedAt` stamp: the work leaves every live list, the bytes
 stay, and the catalogue's **Deleted** view lists the stamped works, most

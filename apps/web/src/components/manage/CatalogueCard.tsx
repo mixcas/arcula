@@ -42,8 +42,12 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const { kindColor } = catalogueSurface(catalogue.kind);
   // A cover that fails to load is hidden, not left behind: an <img> with a dead
   // src is what draws the browser's broken-image glyph. Removing it leaves the
-  // monogram — already painted beneath — as the whole panel content.
-  const [coverFailed, setCoverFailed] = React.useState(false);
+  // monogram — already painted beneath — as the whole panel content. The failed
+  // URL is tracked rather than a boolean so a refreshed list handing the card a
+  // different cover paints it instead of hiding every later image forever.
+  const [failedUrl, setFailedUrl] = React.useState<string | undefined>(
+    undefined,
+  );
 
   return (
     <Card
@@ -89,23 +93,24 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
-        {catalogue.coverUrl !== undefined && !coverFailed && (
-          // Absolutely filling the reserved panel is what keeps the layout
-          // still as the image arrives; `cover` crops it to the card's one
-          // rhythm. Empty alt: the cover is decoration on the Catalogue.
-          <img
-            src={catalogue.coverUrl}
-            alt=""
-            onError={() => setCoverFailed(true)}
-            style={{
-              position: "absolute",
-              inset: 0,
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
-          />
-        )}
+        {catalogue.coverUrl !== undefined &&
+          catalogue.coverUrl !== failedUrl && (
+            // Absolutely filling the reserved panel is what keeps the layout
+            // still as the image arrives; `cover` crops it to the card's one
+            // rhythm. Empty alt: the cover is decoration on the Catalogue.
+            <img
+              src={catalogue.coverUrl}
+              alt=""
+              onError={() => setFailedUrl(catalogue.coverUrl)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+              }}
+            />
+          )}
       </Box>
 
       <Stack

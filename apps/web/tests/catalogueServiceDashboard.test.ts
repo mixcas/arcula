@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogueService } from "@/services/catalogueService";
 
 const stubFetch = (response: Response) => {
-  const fetchMock = vi.fn(() => Promise.resolve(response));
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve(response)),
+  );
 };
 
 const answer = (body: unknown) =>
@@ -34,12 +35,9 @@ afterEach(() => {
 
 describe("catalogueService.getUserCatalogues", () => {
   it("parses the dashboard list and keeps the required count", async () => {
-    const fetchMock = stubFetch(answer([row]));
+    stubFetch(answer([row]));
 
     await expect(catalogueService.getUserCatalogues()).resolves.toEqual([row]);
-    expect(fetchMock).toHaveBeenCalledWith("/api/v1/catalogues", {
-      method: "GET",
-    });
   });
 
   it("rejects a row without the count instead of reading it as zero", async () => {

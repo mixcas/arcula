@@ -124,10 +124,16 @@ offset }` and the facets counted over the filtered set. The verdict is
   retry no-op; the vision read that picks the first photo or a named entry and
   the `large` → `medium` → `square_lg` Variant; and the guarded remote fetch
   plus the URL attach that ends in the same pipeline. None imports a Hono type.
-- `catalogueList.ts` · `catalogueCounts.ts` — the reads the Catalogue tools
-  share: the signed-in owned-or-shared list (`catalogueScope.ts` is the filter,
-  each row's role and a shared row's owner name) and a Catalogue's live works
-  by status (a member gets every status, a visitor published only).
+- `catalogueList.ts` · `catalogueCounts.ts` · `catalogueCovers.ts` — the
+  Catalogue reads: the signed-in owned-or-shared list
+  (`catalogueScope.ts` is the filter; each row's role and a shared row's owner
+  name, the live `artworkCount` from the grouped count, and a derived
+  `coverUrl` when the earliest live work with an order-0 photo supplies a
+  usable `medium` variant — the public list, the single read and the MCP
+  summary stay plain), a Catalogue's live works by status (a member gets every
+  status, a visitor published only), and the cover read itself: one ordered
+  query per list, reduced in memory so a work whose photo has no usable
+  variant omits the key rather than promoting a later work.
 - `selectionWrite.ts` · `selectionRead.ts` — the Selection's write cores and
   reads: create, rename/describe/publish/protect and delete (one transaction
   that stamps the row, closes its grants and touches no work, photo or
