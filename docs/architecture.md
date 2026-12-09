@@ -127,13 +127,14 @@ offset }` and the facets counted over the filtered set. The verdict is
 - `catalogueList.ts` · `catalogueCounts.ts` · `catalogueCovers.ts` — the
   Catalogue reads: the signed-in owned-or-shared list
   (`catalogueScope.ts` is the filter; each row's role and a shared row's owner
-  name, the live `artworkCount` from the grouped count, and a derived
-  `coverUrl` when the earliest live work with an order-0 photo supplies a
-  usable `medium` variant — the public list, the single read and the MCP
-  summary stay plain), a Catalogue's live works by status (a member gets every
-  status, a visitor published only), and the cover read itself: one ordered
-  query per list, reduced in memory so a work whose photo has no usable
-  variant omits the key rather than promoting a later work.
+  name, the live `artworkCount` from the grouped count, and `coverUrls` — the
+  newest-first authenticated media URLs of up to four recent works' `square_sm`
+  photos; the public list, the single read and the MCP summary stay plain), a
+  Catalogue's live works by status (a member gets every status, a visitor
+  published only), and the cover read itself: one bounded, ranked query per
+  list, reduced in memory, four newest live works by `createdAt` then id with
+  drafts included and deleted works absent, and a work with no photo or no
+  usable `square_sm` Variant skipped so an older work backfills.
 - `selectionWrite.ts` · `selectionRead.ts` — the Selection's write cores and
   reads: create, rename/describe/publish/protect and delete (one transaction
   that stamps the row, closes its grants and touches no work, photo or

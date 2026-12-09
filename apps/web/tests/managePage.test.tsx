@@ -3,6 +3,7 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -13,6 +14,7 @@ import { MantineProvider } from "@mantine/core";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import CatalogueCard from "@/components/manage/CatalogueCard";
 import ManagePage from "@/components/manage/ManagePage";
 import { catalogueService } from "@/services/catalogueService";
 import {
@@ -175,6 +177,34 @@ const renderPage = (catalogues: CatalogueDashboardRead[]) => {
     </MantineProvider>,
   );
 };
+
+/**
+ * One card, mounted on its own so a test can hand it a second `coverUrls`
+ * array without remounting — the same component instance a refreshed
+ * dashboard list updates. The page suite's own fixtures are reused.
+ */
+const renderCard = (catalogue: CatalogueDashboardRead) => {
+  const tree = (next: CatalogueDashboardRead) => (
+    <MantineProvider>
+      <MemoryRouter>
+        <CatalogueCard catalogue={next} />
+      </MemoryRouter>
+    </MantineProvider>
+  );
+  const view = render(tree(catalogue));
+  return {
+    ...view,
+    rerenderCard: (next: CatalogueDashboardRead) => view.rerender(tree(next)),
+  };
+};
+
+/** The tiles actually painted, in DOM order. */
+const mosaicTiles = (container: HTMLElement): HTMLImageElement[] =>
+  Array.from(
+    container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    ),
+  );
 
 /**
  * The New-catalogue control, per its state: below the cap it is a link
@@ -569,5 +599,96 @@ describe("a catalogue card on the dashboard", () => {
       expect(tile.style.height).toBe("100%");
       expect(tile.style.objectFit).toBe("cover");
     }
+  });
+});
+
+describe("a mosaic tile whose request fails", () => {
+  it("leaves the rendered set and re-lays the survivors as three tiles, in order", () => {
+    const covered = catalogueWithCovers("newest", "second", "third", "oldest");
+    const { container } = renderCard(covered);
+    expect(mosaicTiles(container)).toHaveLength(4);
+
+    // Any tile can fail: here the top-right one. The three survivors keep
+    // the order the server sent — dropping the tile must not re-sort.
+    fireEvent.error(mosaicTiles(container)[1]);
+
+    const tiles = mosaicTiles(container);
+    expect(tiles.map((tile) => tile.getAttribute("src"))).toEqual([
+      covered.coverUrls[0],
+      covered.coverUrls[2],
+      covered.coverUrls[3],
+    ]);
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    // Three survivors are the three-tile arrangement, not a four-tile grid
+    // with a hole: two rows, and the newest surviving tile spans both.
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    expect(tiles[0].style.gridRow).toBe("span 2");
+    expect(tiles[1].style.gridRow).toBe("");
+    expect(tiles[2].style.gridRow).toBe("");
+  });
+
+  it("collapses three URLs to the two-column layout when one fails", () => {
+    const covered = catalogueWithCovers("newest", "second", "third");
+    const { container } = renderCard(covered);
+
+    fireEvent.error(mosaicTiles(container)[2]);
+
+    const tiles = mosaicTiles(container);
+    expect(tiles.map((tile) => tile.getAttribute("src"))).toEqual([
+      covered.coverUrls[0],
+      covered.coverUrls[1],
+    ]);
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    // Two survivors are two equal columns on one row; the three-tile span
+    // must not survive the failed tile.
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateRows).toBe("1fr");
+    expect(tiles[0].style.gridRow).toBe("");
+    expect(tiles[1].style.gridRow).toBe("");
+  });
+
+  it("returns to the monogram when the only URL fails", () => {
+    const { container } = renderCard(catalogueWithCovers("only"));
+
+    fireEvent.error(mosaicTiles(container)[0]);
+
+    expect(screen.queryByTestId("catalogue-mosaic")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    // The reserved panel is still the card's monogram, never empty.
+    expect(screen.getByText("C")).toBeInTheDocument();
+  });
+
+  it("leaves the monogram as the whole panel when every URL fails", () => {
+    const { container } = renderCard(catalogueWithCovers("first", "second"));
+
+    fireEvent.error(mosaicTiles(container)[0]);
+    fireEvent.error(mosaicTiles(container)[0]);
+
+    expect(screen.queryByTestId("catalogue-mosaic")).toBeNull();
+    // No broken-image glyph: the failed <img> elements are gone, not hidden.
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("C")).toBeInTheDocument();
+  });
+
+  it("paints a refreshed list carrying different URLs", () => {
+    const before = catalogueWithCovers("old-newest", "old-older");
+    const { container, rerenderCard } = renderCard(before);
+
+    fireEvent.error(mosaicTiles(container)[0]);
+    expect(mosaicTiles(container)).toHaveLength(1);
+
+    // A new dashboard read answers a different set of works. The earlier
+    // failure is keyed to its URL, so it must not hide these images: a single
+    // "the mosaic broke" flag would leave the panel with only the monogram.
+    const after = catalogueWithCovers("new-newest", "new-older", "new-oldest");
+    rerenderCard(after);
+
+    expect(
+      mosaicTiles(container).map((tile) => tile.getAttribute("src")),
+    ).toEqual(after.coverUrls);
+    expect(screen.getByTestId("catalogue-mosaic").style.gridTemplateRows).toBe(
+      "1fr 1fr",
+    );
   });
 });
