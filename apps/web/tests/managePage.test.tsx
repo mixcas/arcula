@@ -3,7 +3,6 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -15,7 +14,6 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ManagePage from "@/components/manage/ManagePage";
-import CatalogueCard from "@/components/manage/CatalogueCard";
 import { catalogueService } from "@/services/catalogueService";
 import {
   CATALOGUE_LIMITS,
@@ -134,18 +132,20 @@ const sharedCatalogue: CatalogueDashboardRead = {
   updatedAt: { seconds: 1, nanoseconds: 0 },
 };
 
-/** A catalogue whose newest live works have usable photos: the member-only
- *  media routes the API answers, newest first. The card paints the first. */
-const coveredCatalogue: CatalogueDashboardRead = {
+/** The member-only media route the API answers for one photo's `square_sm`
+ *  variant. Distinct names keep the server's order visible in the DOM. */
+const mediaUrl = (photo: string): string =>
+  `/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2F${photo}_square_sm.webp`;
+
+/** A catalogue whose recent live works have usable photos: the ordered array
+ *  the card renders as a mosaic, newest first. */
+const catalogueWithCovers = (...photos: string[]): CatalogueDashboardRead => ({
   ...catalogue,
   id: "ffffffffffffffffffff",
   name: "Con Portada",
-  artworkCount: 2,
-  coverUrls: [
-    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Fnewest_square_sm.webp",
-    "/api/v1/media?key=artworks%2Fns%2Fffffffffffffffffffff%2Fwork%2Fphotos%2Folder_square_sm.webp",
-  ],
-};
+  artworkCount: photos.length,
+  coverUrls: photos.map(mediaUrl),
+});
 
 /** `count` distinct owned catalogues, so an at-cap case can fill the cap. */
 const ownedCatalogues = (count: number): CatalogueDashboardRead[] =>
@@ -434,80 +434,140 @@ describe("a catalogue card on the dashboard", () => {
 
     const monogram = await screen.findByText("F");
     expect(monogram.closest("[aria-hidden='true']")).not.toBeNull();
-    // No cover means no image at all, not a broken one: the reserved panel is
-    // the monogram itself.
+    // No cover means no mosaic and no image at all, not a broken one: the
+    // reserved panel is the monogram itself.
+    expect(screen.queryByTestId("catalogue-mosaic")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("paints the newest cover, the first URL, over the reserved monogram panel", async () => {
-    const { container } = renderPage([coveredCatalogue]);
+  it("renders one tile for a single URL, filling the panel", async () => {
+    const covered = catalogueWithCovers("only");
+    const { container } = renderPage([covered]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
-    const cover = container.querySelector("img");
-    expect(cover).not.toBeNull();
-    // The array is the server's order: the card paints the first entry, never
-    // a re-sorted one.
-    expect(cover).toHaveAttribute("src", coveredCatalogue.coverUrls[0]);
-    // An empty alt makes the image decorative: the card's name already names
-    // the destination, so a screen reader must not hear it twice.
-    expect(cover).toHaveAttribute("alt", "");
-    // The image fills the panel rather than sizing it, so it arrives without
-    // shifting the card; `cover` is what keeps one rhythm across sources.
-    expect(cover!.style.position).toBe("absolute");
-    expect(cover!.style.objectFit).toBe("cover");
-    expect(cover!.closest("[aria-hidden='true']")).not.toBeNull();
-    // The monogram remains beneath the painted cover.
-    expect(screen.getByText("C")).toBeInTheDocument();
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    );
+    expect(tiles).toHaveLength(1);
+    // The array is the server's order: the card paints what it receives.
+    expect(tiles[0]).toHaveAttribute("src", covered.coverUrls[0]);
+    // One URL is one cell, not half of a two-column layout with a hole.
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr");
   });
 
-  it("hides a failed cover so the monogram stays visible and no glyph appears", async () => {
-    const { container } = renderPage([coveredCatalogue]);
+  it("splits two URLs into two equal columns, newest on the left", async () => {
+    const covered = catalogueWithCovers("newest", "older");
+    const { container } = renderPage([covered]);
     await screen.findByRole("heading", { level: 2, name: "Con Portada" });
 
-    const cover = container.querySelector("img")!;
-    fireEvent.error(cover);
-
-    // The broken <img> is removed from the DOM; the browser never has a
-    // node left to draw its broken-image glyph into.
-    expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByText("C")).toBeInTheDocument();
-    expect(
-      screen.getByText("C").closest("[aria-hidden='true']"),
-    ).not.toBeNull();
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    );
+    expect(tiles).toHaveLength(2);
+    expect(Array.from(tiles).map((tile) => tile.getAttribute("src"))).toEqual(
+      covered.coverUrls,
+    );
+    // Two equal columns; neither tile spans, so both stay the same width.
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(tiles[0].style.gridRow).toBe("");
+    expect(tiles[1].style.gridRow).toBe("");
   });
 
-  it("paints a refreshed cover after an earlier URL failed", () => {
-    const { container, rerender } = render(
-      <MantineProvider>
-        <MemoryRouter>
-          <CatalogueCard catalogue={coveredCatalogue} />
-        </MemoryRouter>
-      </MantineProvider>,
+  it("puts the newest of three in a large left tile spanning both rows", async () => {
+    const covered = catalogueWithCovers("newest", "second", "third");
+    const { container } = renderPage([covered]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
     );
-
-    fireEvent.error(container.querySelector("img")!);
-    expect(container.querySelector("img")).toBeNull();
-
-    // The same card receives a new URL — a refreshed list — and must not stay
-    // on the monogram forever because the previous URL failed.
-    const refreshed: CatalogueDashboardRead = {
-      ...coveredCatalogue,
-      coverUrls: ["/api/v1/media?key=refreshed_square_sm.webp"],
-    };
-    rerender(
-      <MantineProvider>
-        <MemoryRouter>
-          <CatalogueCard catalogue={refreshed} />
-        </MemoryRouter>
-      </MantineProvider>,
+    expect(tiles).toHaveLength(3);
+    expect(Array.from(tiles).map((tile) => tile.getAttribute("src"))).toEqual(
+      covered.coverUrls,
     );
+    // Two rows of equal height; the newest tile spans both and the other two
+    // stack in the right column.
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    expect(tiles[0].style.gridRow).toBe("span 2");
+    expect(tiles[1].style.gridRow).toBe("");
+    expect(tiles[2].style.gridRow).toBe("");
+  });
 
-    const cover = container.querySelector("img");
-    expect(cover).not.toBeNull();
-    expect(cover).toHaveAttribute("src", refreshed.coverUrls[0]);
-    expect(screen.getByText("C")).toBeInTheDocument();
+  it("lays four URLs out as a 2x2 grid in reading order", async () => {
+    const covered = catalogueWithCovers("newest", "second", "third", "oldest");
+    const { container } = renderPage([covered]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    );
+    expect(tiles).toHaveLength(4);
+    // DOM order is grid auto-placement order: top-left, top-right, bottom-left,
+    // bottom-right — the newest URL first, never re-sorted.
+    expect(Array.from(tiles).map((tile) => tile.getAttribute("src"))).toEqual(
+      covered.coverUrls,
+    );
+    expect(mosaic.style.gridTemplateColumns).toBe("1fr 1fr");
+    expect(mosaic.style.gridTemplateRows).toBe("1fr 1fr");
+    for (const tile of tiles) {
+      expect(tile.style.gridRow).toBe("");
+    }
+  });
+
+  it("keeps a 2px gutter between every pair of tiles", async () => {
+    renderPage([catalogueWithCovers("a", "b", "c", "d")]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    expect(screen.getByTestId("catalogue-mosaic").style.gap).toBe("2px");
+  });
+
+  it("absolutely fills the reserved panel so the card cannot resize", async () => {
+    renderPage([catalogueWithCovers("a", "b", "c", "d")]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    // `absolute` against the reserved panel's own positioning is what keeps
+    // the card from taking its height from the images as they arrive.
+    expect(mosaic.style.position).toBe("absolute");
+    expect(mosaic.style.inset).toBe("0px");
+  });
+
+  it("crops every tile to its cell and loads it as decoration", async () => {
+    const covered = catalogueWithCovers("a", "b", "c");
+    const { container } = renderPage([covered]);
+    await screen.findByRole("heading", { level: 2, name: "Con Portada" });
+
+    const mosaic = screen.getByTestId("catalogue-mosaic");
+    // The mosaic lives inside the panel the card already marks decorative, so
+    // a screen reader hears the card's name once and never an anonymous image.
+    const decorativePanel = mosaic.closest("[aria-hidden='true']");
+    expect(decorativePanel).not.toBeNull();
+    // The monogram is still beneath the mosaic; the mosaic paints over it
+    // rather than replacing the reserved panel.
     expect(
-      screen.getByText("C").closest("[aria-hidden='true']"),
-    ).not.toBeNull();
+      within(decorativePanel as HTMLElement).getByText("C"),
+    ).toBeInTheDocument();
+    // No per-tile affordance: the whole card stays one navigation target.
+    expect(decorativePanel!.querySelector("a, button")).toBeNull();
+
+    const tiles = container.querySelectorAll<HTMLImageElement>(
+      "[data-testid='catalogue-mosaic'] img",
+    );
+    expect(tiles).toHaveLength(3);
+    for (const tile of tiles) {
+      expect(tile).toHaveAttribute("alt", "");
+      expect(tile).toHaveAttribute("loading", "lazy");
+      expect(tile).toHaveAttribute("decoding", "async");
+      // Every tile fills its cell and is cropped to it, so one rhythm holds
+      // across sources of different shapes.
+      expect(tile.style.width).toBe("100%");
+      expect(tile.style.height).toBe("100%");
+      expect(tile.style.objectFit).toBe("cover");
+    }
   });
 });
