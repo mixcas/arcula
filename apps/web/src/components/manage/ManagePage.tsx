@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Text, Button, Group, Card, Badge, Paper, Stack } from "@mantine/core";
+import { Text, Button, Group, Paper, Stack } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconStackPlus } from "@tabler/icons-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,14 +7,14 @@ import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
-import { catalogueLimitForTier, catalogueSlug } from "@arcula/shared";
-import type { Catalogue } from "@arcula/shared";
-import CatalogueKindBadge from "./CatalogueKindBadge";
+import { catalogueLimitForTier } from "@arcula/shared";
+import type { CatalogueDashboardRead } from "@arcula/shared";
+import CatalogueCard from "./CatalogueCard";
 import PendingInvitations from "./PendingInvitations";
 
 const ManagePage: React.FC = () => {
   const { currentUser, me } = useAuth();
-  const [catalogues, setCatalogues] = useState<Catalogue[]>([]);
+  const [catalogues, setCatalogues] = useState<CatalogueDashboardRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,7 +86,9 @@ const ManagePage: React.FC = () => {
       <PendingInvitations />
 
       <Group mb="xl" justify="space-between" align="center">
-        <Text size="h1">My catalogues</Text>
+        <Text component="h1" fz="2xl">
+          My catalogues
+        </Text>
         <Group gap="sm">
           <Text size="sm" c="dim">
             {owned.length} of {limit} catalogue
@@ -126,37 +128,15 @@ const ManagePage: React.FC = () => {
           </Stack>
         </Paper>
       ) : (
-        <div>
+        <Stack
+          component="ul"
+          gap="md"
+          style={{ listStyle: "none", paddingInlineStart: 0, margin: 0 }}
+        >
           {catalogues.map((catalogue) => (
-            <Card key={catalogue.id} shadow="sm" p="lg" mb="md">
-              <Group>
-                <Text size="h3">{catalogue.name}</Text>
-                {/* The kind is named on every row, owned or shared: a reader
-                    must know whether this is a Portfolio, a Collection or an
-                    Inventory before opening it, and its colour says so at a
-                    glance. */}
-                <CatalogueKindBadge kind={catalogue.kind} />
-                {/* The role is named, not implied: a shared catalogue sits
-                    beside an owned one, and who owns it is the fact the row
-                    adds. The owner's name rides the shared row alone. */}
-                <Badge variant="light" color="gray">
-                  {catalogue.role === "collaborator" ? "Collaborator" : "Owner"}
-                </Badge>
-                {catalogue.ownerName && (
-                  <Text size="sm" c="dim">
-                    by {catalogue.ownerName}
-                  </Text>
-                )}
-                <Button
-                  component={Link}
-                  to={`/manage/catalogue/${catalogueSlug(catalogue.name, catalogue.id)}`}
-                >
-                  View
-                </Button>
-              </Group>
-            </Card>
+            <CatalogueCard key={catalogue.id} catalogue={catalogue} />
           ))}
-        </div>
+        </Stack>
       )}
     </>
   );

@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import React from "react";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -16,13 +22,15 @@ import {
 } from "@arcula/shared";
 
 /**
- * The dashboard's cap reflection: the "N of the cap" counter, the
- * New-catalogue button's link, and its disabled state at the cap.
+ * The dashboard: its cap reflection and its catalogue cards.
  *
  * Enforcement is the API's (409 limit-reached — pinned by
- * `catalogues.api.test.ts`); these tests pin the reflection: the count
- * the UI shows, and that a capped button is a dead link, not a live one
- * that would land on a form the server refuses.
+ * `catalogues.api.test.ts`); the cap tests here pin the reflection: the count
+ * the UI shows, and that a capped button is a dead link, not a live one that
+ * would land on a form the server refuses. The card tests pin the external
+ * contract the member sees: one list item per catalogue, the manage link and
+ * its slug, the two visitor-facing actions, the count copy, the
+ * Collaborator-only role badge and the monogram fallback.
  */
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -278,19 +286,125 @@ describe("the empty dashboard", () => {
   });
 });
 
-describe("a shared row on the dashboard", () => {
-  it("names the role and the owner on the shared row, and the owner alone", async () => {
+describe("a catalogue card on the dashboard", () => {
+  it("renders one list item per catalogue, each linked by its name to its manage page", async () => {
     renderPage([catalogue, sharedCatalogue]);
 
-    await waitFor(() =>
-      expect(screen.getByText("Estudio Compartido")).toBeInTheDocument(),
+    const list = await screen.findByRole("list");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+
+    // The hrefs are worked examples of the slug rule, not a call to the same
+    // helper the component uses: a rename must move the navigation, and a
+    // hardcoded address is the only assertion that notices.
+    expect(
+      screen.getByRole("link", { name: "Flores Solares" }),
+    ).toHaveAttribute(
+      "href",
+      "/manage/catalogue/flores-solares-cccccccccccccccccccc",
     );
-    // Two rows, two roles: the shared one carries the collaborator badge and
-    // the owner's display name, the owned one carries the owner badge and no
-    // name — you are the owner of it. `getAllByText` counts the name so a
-    // second `by …` line appearing anywhere is a failure, not a style.
+    expect(
+      screen.getByRole("link", { name: "Estudio Compartido" }),
+    ).toHaveAttribute(
+      "href",
+      "/manage/catalogue/estudio-compartido-dddddddddddddddddddd",
+    );
+  });
+
+  it("steps the page heading and each card name down a semantic level", async () => {
+    renderPage([catalogue]);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "My catalogues" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Flores Solares" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers Web and Public PDF as separate new-tab links on every card", async () => {
+    renderPage([catalogue, sharedCatalogue]);
+    await screen.findByRole("heading", { level: 2, name: "Flores Solares" });
+
+    const web = within(screen.getAllByRole("listitem")[0]).getByRole("link", {
+      name: "Web",
+    });
+    expect(web).toHaveAttribute(
+      "href",
+      "/catalogue/flores-solares-cccccccccccccccccccc",
+    );
+    expect(web).toHaveAttribute("target", "_blank");
+    expect(web).toHaveAttribute("rel", "noopener noreferrer");
+
+    const pdf = within(screen.getAllByRole("listitem")[0]).getByRole("link", {
+      name: "Public PDF",
+    });
+    expect(pdf).toHaveAttribute(
+      "href",
+      "/catalogue/flores-solares-cccccccccccccccccccc/pdf",
+    );
+    expect(pdf).toHaveAttribute("target", "_blank");
+    expect(pdf).toHaveAttribute("rel", "noopener noreferrer");
+
+    // A shared card behaves exactly like an owned one: same two actions.
+    expect(
+      within(screen.getAllByRole("listitem")[1]).getByRole("link", {
+        name: "Web",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getAllByRole("listitem")[1]).getByRole("link", {
+        name: "Public PDF",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the card link first in keyboard order, then Web, then Public PDF", async () => {
+    renderPage([catalogue]);
+    await screen.findByRole("heading", { level: 2, name: "Flores Solares" });
+
+    const cardLinks = within(screen.getAllByRole("listitem")[0]).getAllByRole(
+      "link",
+    );
+    expect(cardLinks.map((link) => link.textContent)).toEqual([
+      "Flores Solares",
+      "Web",
+      "Public PDF",
+    ]);
+  });
+
+  it("counts live artworks with the singular only for one", async () => {
+    renderPage([
+      { ...catalogue, artworkCount: 1 },
+      { ...sharedCatalogue, artworkCount: 12 },
+      {
+        ...catalogue,
+        id: "eeeeeeeeeeeeeeeeeeee",
+        name: "Vacía",
+        artworkCount: 0,
+      },
+    ]);
+
+    expect(await screen.findByText("1 artwork")).toBeInTheDocument();
+    expect(screen.getByText("12 artworks")).toBeInTheDocument();
+    expect(screen.getByText("0 artworks")).toBeInTheDocument();
+  });
+
+  it("badges a shared card as Collaborator, with no Owner badge or owner name", async () => {
+    renderPage([catalogue, sharedCatalogue]);
+
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Estudio Compartido",
+    });
     expect(screen.getByText("Collaborator")).toBeInTheDocument();
-    expect(screen.getByText("Owner")).toBeInTheDocument();
-    expect(screen.getAllByText("by Sofía Lara")).toHaveLength(1);
+    expect(screen.queryByText("Owner")).not.toBeInTheDocument();
+    expect(screen.queryByText("by Sofía Lara")).not.toBeInTheDocument();
+  });
+
+  it("shows the name's first character on a decorative panel when there is no cover", async () => {
+    renderPage([catalogue]);
+
+    const monogram = await screen.findByText("F");
+    expect(monogram.closest("[aria-hidden='true']")).not.toBeNull();
   });
 });
