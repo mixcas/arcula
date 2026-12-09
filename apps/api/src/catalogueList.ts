@@ -24,14 +24,14 @@ import { displayName, serializeCatalogue } from "./serialize";
 /**
  * Every live catalogue the account owns or collaborates on, name-ordered, each
  * row carrying the caller's `role` — and, on a shared row, the owner's display
- * name — plus the live Artwork count and derived cover URL the dashboard cards
+ * name — plus the live Artwork count and derived cover URLs the dashboard cards
  * render.
  *
  * At most three queries, whatever the number of rows: the catalogue read (one
  * query, so the two membership halves share one collation and a stray
  * membership row for the owner cannot list the catalogue twice), then one
- * grouped count over every returned id and one ordered cover read over the same
- * ids. Nothing is counted or fetched per card.
+ * grouped count over every returned id and one ordered, bounded cover read over
+ * the same ids. Nothing is counted or fetched per card.
  */
 export async function listReadableCatalogues(
   userId: string,
@@ -68,13 +68,12 @@ export async function listReadableCatalogues(
             ownerName: displayName(ownerName, ownerEmail),
             audience: "member",
           });
-    const coverUrl = coverUrls.get(catalogue.id);
     return {
       ...document,
       artworkCount: artworkCounts.get(catalogue.id) ?? 0,
-      // A catalogue with no live photo has no key at all; the card reads that
-      // as its monogram fallback.
-      ...(coverUrl === undefined ? {} : { coverUrl }),
+      // The cover map carries every requested id, empty included, so there is
+      // nothing to coalesce: absence is encoded once, as the empty array.
+      coverUrls: coverUrls.get(catalogue.id)!,
     };
   });
 }

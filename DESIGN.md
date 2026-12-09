@@ -575,9 +575,10 @@ by the owner and collaborators at every status, never by a visitor
 ([ADR-0004](docs/adr/0004-collections-are-shared-by-membership.md)). The
 dashboard reads `GET /catalogues` — owned and shared together, name-ordered,
 each row with `role` and a shared row with the owner's `ownerName`, the live
-`artworkCount`, and a `coverUrl` when the catalogue's own works supply one — and
+`artworkCount`, and `coverUrls`: up to four authenticated media paths, newest
+Artwork first, each the `square_sm` photo of a recent live work — and
 its cap counter counts owned catalogues only, because the tier cap gates
-creation. That read is the only one carrying the count and the cover: the
+creation. That read is the only one carrying the count and the covers: the
 public list and the single read stay the plain document.
 
 Soft delete is a `deletedAt` stamp: the work leaves every live list, the bytes
@@ -1443,20 +1444,37 @@ signed-in account, each naming its catalogue and inviter and offering decline
 only — acceptance is the mailed link, and the card says so.
 
 The media column is a reserved panel in the kind's shade-3 colour with the
-catalogue's initial, marked decorative. The cover is derived on every list read
-and never stored: the order-0 (primary) photo of the earliest-created live
-Artwork that has one, in the live list's own order (`createdAt`, then id), at
-the `medium` variant — largest side 800, chosen so the column stays sharp on a
-2× display — served through the member-only media route. Drafts are live for
-this rule and deleted Artworks never contribute; a work with no photo is skipped
-for the next live work with one. A catalogue with no usable live photo omits
-`coverUrl` and keeps the monogram. The image is painted absolutely over that
-panel with `object-fit: cover`, so it arrives without shifting the card and
-crops to one rhythm across sources; it has empty alt text because the name
-already identifies the card, and a failed request hides it so the monogram
-remains and the browser's broken-image glyph never appears. There is no cover
-picker and no stored cover: adding, replacing or deleting a photo changes the
-card on the next dashboard load.
+catalogue's initial, marked decorative. The mosaic is derived on every list read
+and never stored: the four most recently created live Artworks (`createdAt`
+descending, ties by id descending — drafts are live here, deleted works never
+contribute), each contributing its order-0 (primary) photo at the `square_sm`
+Variant — 400 square and already cover-cropped — served through the member-only
+media route, newest first. A work with no photo, a photo with no usable
+`square_sm` Variant, and a Variant that cannot name an object are skipped so an
+older work backfills; the array is shorter when fewer works are usable and empty
+when none is. The tiles absolutely fill the panel with a 2px gutter and
+`object-fit: cover`, so they arrive without shifting the card and crop to one
+rhythm across sources. The grid paints the panel's own shade-3 colour behind
+the tiles, so the gutter shows that colour: without it the fallback letter
+kept behind the mosaic would appear as a sliver between tiles. The tracks are
+sized to share the panel's height and width exactly, with a zero minimum rather
+than a default one, because a grid item's automatic minimum is its intrinsic
+size: a square photo would otherwise expand a row past the panel's shorter
+height and push the bottom tiles out, and on a narrow panel it would widen a
+column past the panel's width. The layout is chosen from the surviving tiles
+and never leaves an empty cell: one fills the panel, two are equal columns,
+three put the newest large on the left with two stacked on the right, and four
+form a 2×2 grid in reading order. Empty alt text and the decorative panel make
+the mosaic silent: the name already identifies the card, and there is no
+per-tile link, button or hover-only affordance. A tile whose request fails
+leaves the rendered set and the layout recomputes for the remainder — failure
+is tracked per URL, so a refreshed list carrying different works paints them.
+The monogram remains behind the mosaic — the grid covers it whenever a mosaic
+renders — and is the whole panel in the zero-image state: when every tile
+fails, or no photo is usable, no image renders at all, so the broken-image
+glyph never appears. There is no cover picker and no stored
+cover: adding, replacing or deleting a photo changes the card on the next
+dashboard load.
 
 One pure module answers what a kind means for the surface, and one answers what
 a Catalogue records. `src/catalogueSurface.ts` returns, for a kind, the kind's

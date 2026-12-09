@@ -1,21 +1,14 @@
-// The dashboard card's cover URL, derived on every list read.
+// The dashboard card's covers, derived on every list read.
 //
-// The rule is the earliest-created **live** Artwork that has a photo: its
-// order-0 photo at the `medium` variant. The live list's own order is
-// `createdAt` then id, so a cover is stable until the Catalogue's works move.
-// A draft is live — the dashboard is the member's view — and a soft-deleted
-// work never contributes. A work with no photo is skipped in favour of the
-// next live work with one, but a work whose order-0 photo has no usable
-// `medium` variant still decides the Catalogue: its cover is omitted rather
-// than a later work's photo being promoted.
-//
-// One ordered read answers the cover for every row: the query is narrowed to
-// the caller's catalogue ids and the reduction to the first row per catalogue
-// happens in memory, so the dashboard stays a constant number of queries
-// however many cards it draws. Nothing is stored and no object is fetched;
-// the URL is the authenticated media proxy path, never a public object URL.
+// The selection rule — which works, which photo, which Variant, and what is
+// skipped — is stated in DESIGN.md ("The frontend"). This module owns the
+// query that applies it: one bounded, ranked read for every catalogue the
+// caller sees, so only four candidates per catalogue leave Postgres and the
+// dashboard stays a constant number of queries however many cards it draws.
+// The reduction to authenticated proxy URLs happens in memory; nothing is
+// stored and no object is fetched.
 
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import {
   artworks as artworksTable,
   artworkPhotoVariants as artworkPhotoVariantsTable,
@@ -23,11 +16,16 @@ import {
 } from "@arcula/db";
 import { db } from "./db";
 import {
+  PHOTO_CONTENT_TYPES,
   extensionFor,
   finalPhotoKey,
   mediaNamespaceOf,
   mediaUrl,
+  type PhotoContentType,
 } from "./media/keys";
+
+/** The most covers a dashboard card draws. */
+const COVER_LIMIT = 4;
 
 /** The catalogue facts the key algebra needs. A row is enough; the caller
  *  already holds the whole catalogue read. */
@@ -38,27 +36,35 @@ interface CoverCatalogue {
 }
 
 /**
- * The cover URL of every named Catalogue that has one, in one ordered read.
- * The earliest live work with an order-0 photo decides the Catalogue: if that
- * photo has no usable `medium` variant, the Catalogue is absent from the map,
- * so the caller omits the key and the card keeps its monogram. Only a work
- * with no photo at all is skipped for the next live work with one.
+ * The covers of every named Catalogue — the empty array when nothing is
+ * usable — in one ordered read. A caller never coalesces: absence has one
+ * encoding, the empty array, and every requested id is present.
  */
 export async function catalogueCoverUrls(
   catalogues: readonly CoverCatalogue[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, string[]>> {
   if (catalogues.length === 0) return new Map();
 
-  const rows = await db
+  // Rank only usable candidates: the inner joins drop a work with no primary
+  // photo and a primary photo with no `square_sm` Variant, and the photo
+  // content-type allowlist drops a Variant that could not name an object.
+  // Ranking after those filters is what lets an older work backfill instead of
+  // the window being spent on a candidate that yields no URL.
+  const ranked = db
     .select({
-      catalogueId: artworksTable.catalogueId,
-      artworkId: artworksTable.id,
-      photoId: artworkPhotosTable.id,
-      contentType: artworkPhotoVariantsTable.contentType,
+      catalogueId: sql<string>`${artworksTable.catalogueId}`.as("catalogueId"),
+      artworkId: sql<string>`${artworksTable.id}`.as("artworkId"),
+      photoId: sql<string>`${artworkPhotosTable.id}`.as("photoId"),
+      contentType:
+        sql<PhotoContentType>`${artworkPhotoVariantsTable.contentType}`.as(
+          "contentType",
+        ),
+      rank: sql<number>`row_number() over (
+        partition by ${artworksTable.catalogueId}
+        order by ${artworksTable.createdAt} desc, ${artworksTable.id} desc
+      )`.as("rank"),
     })
     .from(artworksTable)
-    // The primary photo is order 0. This join is inner because a work with no
-    // photo is genuinely skipped for the next live work that has one.
     .innerJoin(
       artworkPhotosTable,
       and(
@@ -66,15 +72,15 @@ export async function catalogueCoverUrls(
         eq(artworkPhotosTable.order, 0),
       ),
     )
-    // The variant is a left join so a photo without a usable `medium` variant
-    // still surfaces as the Catalogue's first candidate: whether that row
-    // yields a URL is decided below, and a later work must not be promoted.
-    .leftJoin(
+    .innerJoin(
       artworkPhotoVariantsTable,
       and(
         eq(artworkPhotoVariantsTable.parentKind, "photo"),
         eq(artworkPhotoVariantsTable.parentId, artworkPhotosTable.id),
-        eq(artworkPhotoVariantsTable.key, "medium"),
+        eq(artworkPhotoVariantsTable.key, "square_sm"),
+        inArray(artworkPhotoVariantsTable.contentType, [
+          ...PHOTO_CONTENT_TYPES,
+        ]),
       ),
     )
     .where(
@@ -86,49 +92,43 @@ export async function catalogueCoverUrls(
         isNull(artworksTable.deletedAt),
       ),
     )
-    .orderBy(
-      asc(artworksTable.catalogueId),
-      asc(artworksTable.createdAt),
-      asc(artworksTable.id),
-    );
+    .as("ranked_covers");
+
+  const rows = await db
+    .select({
+      catalogueId: ranked.catalogueId,
+      artworkId: ranked.artworkId,
+      photoId: ranked.photoId,
+      contentType: ranked.contentType,
+    })
+    .from(ranked)
+    .where(lte(ranked.rank, COVER_LIMIT))
+    .orderBy(asc(ranked.catalogueId), asc(ranked.rank));
 
   const byId = new Map(
     catalogues.map((catalogue) => [catalogue.id, catalogue]),
   );
-  const covers = new Map<string, string>();
-  // A catalogue is decided by its first candidate row — the earliest live work
-  // with an order-0 photo — whether or not that row yields a URL. A missing
-  // variant or a malformed content type must not silently promote a later
-  // work's photo, because the rule names the earliest work with a photo.
-  const decided = new Set<string>();
+  const covers = new Map<string, string[]>(
+    catalogues.map((catalogue) => [catalogue.id, []]),
+  );
   for (const row of rows) {
-    if (decided.has(row.catalogueId)) continue;
-    decided.add(row.catalogueId);
-
     const catalogue = byId.get(row.catalogueId);
     if (catalogue === undefined) continue;
 
-    // The stored variant's content type is the extension's only source. A
-    // missing variant row (left join gives null) or a null/unaccepted type is
-    // unusable: omit the cover (the card falls back to the monogram) rather
-    // than emit a URL that would 404, and rather than fail the whole dashboard
-    // list over one legacy photo.
-    const ext = extensionFor(row.contentType ?? undefined);
-    if (ext === null) continue;
-
-    covers.set(
-      catalogue.id,
-      mediaUrl(
-        finalPhotoKey(
-          mediaNamespaceOf(catalogue),
-          catalogue.id,
-          row.artworkId,
-          row.photoId,
-          "medium",
-          ext,
+    covers
+      .get(catalogue.id)!
+      .push(
+        mediaUrl(
+          finalPhotoKey(
+            mediaNamespaceOf(catalogue),
+            catalogue.id,
+            row.artworkId,
+            row.photoId,
+            "square_sm",
+            extensionFor(row.contentType),
+          ),
         ),
-      ),
-    );
+      );
   }
   return covers;
 }

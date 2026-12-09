@@ -27,23 +27,56 @@ describe("catalogueDashboardReadSchema", () => {
     const parsed = catalogueDashboardReadSchema.parse({
       ...row,
       artworkCount: 0,
+      coverUrls: [],
     });
     expect(parsed.artworkCount).toBe(0);
   });
 
-  it("carries an optional cover URL and keeps it absent when there is none", () => {
-    const coverUrl =
-      "/api/v1/media?key=artworks%2Fns%2Fcat%2Fart%2Fphotos%2Fp_medium.webp";
+  it("requires the ordered cover array, empty included, and retires the single field", () => {
+    // A dashboard row without the array is a parse failure, even when it still
+    // carries the retired single cover: the array is the one contract.
+    expect(
+      catalogueDashboardReadSchema.safeParse({
+        ...row,
+        artworkCount: 0,
+        coverUrl: "/api/v1/media?key=retired_medium.webp",
+      }).success,
+    ).toBe(false);
+
+    const empty = catalogueDashboardReadSchema.parse({
+      ...row,
+      artworkCount: 0,
+      coverUrls: [],
+    });
+    expect(empty.coverUrls).toEqual([]);
+
+    const covers = [
+      "/api/v1/media?key=artworks%2Fns%2Fcat%2Fart%2Fphotos%2Ffirst_square_sm.webp",
+      "/api/v1/media?key=artworks%2Fns%2Fcat%2Fart%2Fphotos%2Fsecond_square_sm.webp",
+    ];
     const parsed = catalogueDashboardReadSchema.parse({
       ...row,
-      artworkCount: 1,
-      coverUrl,
+      artworkCount: 2,
+      coverUrls: covers,
+      // The retired key rode along: it must not survive the parse.
+      coverUrl: "/api/v1/media?key=retired_medium.webp",
     });
-    // A row with no live photo simply has no key; the card reads that as the
-    // monogram fallback rather than a broken image.
-    expect(parsed.coverUrl).toBe(coverUrl);
+    // The order is the server's and the schema passes it through untouched.
+    expect(parsed.coverUrls).toEqual(covers);
+    expect(parsed).not.toHaveProperty("coverUrl");
+  });
+
+  it("rejects more than four covers, the card's ceiling", () => {
+    const five = Array.from(
+      { length: 5 },
+      (_, index) => `/api/v1/media?key=cover-${String(index)}.webp`,
+    );
     expect(
-      catalogueDashboardReadSchema.parse({ ...row, artworkCount: 0 }),
-    ).not.toHaveProperty("coverUrl");
+      catalogueDashboardReadSchema.safeParse({
+        ...row,
+        artworkCount: 5,
+        coverUrls: five,
+      }).success,
+    ).toBe(false);
   });
 });

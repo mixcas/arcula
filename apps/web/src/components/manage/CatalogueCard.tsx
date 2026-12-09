@@ -9,17 +9,18 @@
  * visible.
  *
  * The media column is reserved at the card's full height for every catalogue:
- * the monogram is the permanent fallback a cover is painted over, not a
- * placeholder that gives way to a differently sized element.
+ * the monogram is the permanent fallback, and the mosaic of recent works is
+ * painted absolutely over it, so the card never resizes as images arrive.
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { Badge, Box, Button, Card, Group, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconFileTypePdf, IconWorld } from "@tabler/icons-react";
 import { catalogueSlug } from "@arcula/shared";
 import type { CatalogueDashboardRead } from "@arcula/shared";
 import { catalogueSurface, kindColorVar } from "@/catalogueSurface";
+import { mosaicGridStyle, mosaicLayout } from "@/mosaicLayout";
 import CatalogueKindBadge from "./CatalogueKindBadge";
 
 /**
@@ -33,6 +34,14 @@ const artworkCountLabel = (count: number): string =>
 /** The first character of the name, for the fallback monogram. */
 const initialOf = (name: string): string => Array.from(name.trim())[0] ?? "";
 
+/** Every tile fills and is cropped to its cell, so one rhythm holds. */
+const mosaicTileStyle: React.CSSProperties = {
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+};
+
 interface CatalogueCardProps {
   catalogue: CatalogueDashboardRead;
 }
@@ -40,14 +49,31 @@ interface CatalogueCardProps {
 const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
   const slug = catalogueSlug(catalogue.name, catalogue.id);
   const { kindColor } = catalogueSurface(catalogue.kind);
-  // A cover that fails to load is hidden, not left behind: an <img> with a dead
-  // src is what draws the browser's broken-image glyph. Removing it leaves the
-  // monogram — already painted beneath — as the whole panel content. The failed
-  // URL is tracked rather than a boolean so a refreshed list handing the card a
-  // different cover paints it instead of hiding every later image forever.
-  const [failedUrl, setFailedUrl] = React.useState<string | undefined>(
-    undefined,
+  // The panel's shade, and by definition the gutter's: the grid paints it too.
+  const panelBackground = kindColorVar(kindColor, 3);
+  const { coverUrls } = catalogue;
+
+  // Failures are kept per URL rather than as one "the mosaic broke" flag:
+  // a refreshed list that carries different works paints them, because their
+  // URLs were never seen. A URL that failed stays out for this mount, so a
+  // tile is dropped rather than shown broken, and the monogram returns when
+  // none survives.
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
   );
+  const failTile = (url: string): void => {
+    setFailedUrls((previous) => {
+      if (previous.has(url)) return previous;
+      const next = new Set(previous);
+      next.add(url);
+      return next;
+    });
+  };
+  // The layout is chosen from the survivors and they keep the server's order,
+  // so four tiles whose first request fails are drawn as the three-tile
+  // arrangement rather than a four-tile grid with a hole.
+  const survivingUrls = coverUrls.filter((url) => !failedUrls.has(url));
+  const layout = mosaicLayout(survivingUrls.length);
 
   return (
     <Card
@@ -67,9 +93,9 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
       }}
     >
       {/* Decorative: the name in the copy column identifies the card, so the
-          monogram must not be read a second time. The panel is always the same
-          reserved box; a cover is painted over the monogram, never instead of
-          a differently sized element. */}
+          monogram and the mosaic must not be read again. The panel is always
+          the same reserved box; the mosaic is painted over the monogram,
+          never instead of a differently sized element. */}
       <Box
         aria-hidden="true"
         style={{
@@ -81,7 +107,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
-          background: kindColorVar(kindColor, 3),
+          background: panelBackground,
         }}
       >
         <Text
@@ -93,24 +119,36 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
         >
           {initialOf(catalogue.name)}
         </Text>
-        {catalogue.coverUrl !== undefined &&
-          catalogue.coverUrl !== failedUrl && (
-            // Absolutely filling the reserved panel is what keeps the layout
-            // still as the image arrives; `cover` crops it to the card's one
-            // rhythm. Empty alt: the cover is decoration on the Catalogue.
-            <img
-              src={catalogue.coverUrl}
-              alt=""
-              onError={() => setFailedUrl(catalogue.coverUrl)}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-              }}
-            />
-          )}
+        {survivingUrls.length > 0 && (
+          // Absolute fill keeps the card still as images arrive; the panel is
+          // decorative and the tiles carry no control of their own. The rule
+          // is DESIGN.md ("The frontend"). The grid paints the panel's own
+          // colour: the 2px gutter is a real gap, and without it the letter
+          // kept behind the mosaic shows through as a sliver between tiles.
+          <Box
+            data-testid="catalogue-mosaic"
+            style={{
+              ...mosaicGridStyle(layout),
+              background: panelBackground,
+            }}
+          >
+            {survivingUrls.map((url, index) => (
+              <img
+                key={url}
+                src={url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={() => failTile(url)}
+                style={
+                  layout.newestSpansRows && index === 0
+                    ? { ...mosaicTileStyle, gridRow: "span 2" }
+                    : mosaicTileStyle
+                }
+              />
+            ))}
+          </Box>
+        )}
       </Box>
 
       <Stack
