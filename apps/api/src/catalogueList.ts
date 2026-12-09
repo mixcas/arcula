@@ -14,7 +14,9 @@ import {
   catalogues as cataloguesTable,
   user as userTable,
 } from "@arcula/db";
-import type { CatalogueRead } from "@arcula/shared";
+import type { CatalogueDashboardRead } from "@arcula/shared";
+import { catalogueCoverUrls } from "./catalogueCovers";
+import { catalogueArtworkCounts } from "./catalogueCounts";
 import { collaboratorJoin, readableCataloguesWhere } from "./catalogueScope";
 import { db } from "./db";
 import { displayName, serializeCatalogue } from "./serialize";
@@ -22,15 +24,18 @@ import { displayName, serializeCatalogue } from "./serialize";
 /**
  * Every live catalogue the account owns or collaborates on, name-ordered, each
  * row carrying the caller's `role` — and, on a shared row, the owner's display
- * name.
+ * name — plus the live Artwork count and derived cover URL the dashboard cards
+ * render.
  *
- * One query, so the two halves share one collation and a stray membership row
- * for the owner cannot list the catalogue twice: the owner column decides the
- * role, and the join only says "shared with this account".
+ * At most three queries, whatever the number of rows: the catalogue read (one
+ * query, so the two membership halves share one collation and a stray
+ * membership row for the owner cannot list the catalogue twice), then one
+ * grouped count over every returned id and one ordered cover read over the same
+ * ids. Nothing is counted or fetched per card.
  */
 export async function listReadableCatalogues(
   userId: string,
-): Promise<CatalogueRead[]> {
+): Promise<CatalogueDashboardRead[]> {
   const rows = await db
     .select({
       catalogue: cataloguesTable,
@@ -43,19 +48,33 @@ export async function listReadableCatalogues(
     .where(readableCataloguesWhere(userId))
     .orderBy(asc(cataloguesTable.name));
 
+  const catalogues = rows.map(({ catalogue }) => catalogue);
+  const [artworkCounts, coverUrls] = await Promise.all([
+    catalogueArtworkCounts(catalogues.map((catalogue) => catalogue.id)),
+    catalogueCoverUrls(catalogues),
+  ]);
+
   return rows.map(({ catalogue, ownerName, ownerEmail }) => {
-    if (catalogue.userId === userId) {
-      return serializeCatalogue(catalogue, {
-        role: "owner",
-        audience: "member",
-      });
-    }
-    // The glossary's "the owner's display name, falling back to email": an
-    // account with no usable name is named by its address.
-    return serializeCatalogue(catalogue, {
-      role: "collaborator",
-      ownerName: displayName(ownerName, ownerEmail),
-      audience: "member",
-    });
+    const document =
+      catalogue.userId === userId
+        ? serializeCatalogue(catalogue, {
+            role: "owner",
+            audience: "member",
+          })
+        : // The glossary's "the owner's display name, falling back to email":
+          // an account with no usable name is named by its address.
+          serializeCatalogue(catalogue, {
+            role: "collaborator",
+            ownerName: displayName(ownerName, ownerEmail),
+            audience: "member",
+          });
+    const coverUrl = coverUrls.get(catalogue.id);
+    return {
+      ...document,
+      artworkCount: artworkCounts.get(catalogue.id) ?? 0,
+      // A catalogue with no live photo has no key at all; the card reads that
+      // as its monogram fallback.
+      ...(coverUrl === undefined ? {} : { coverUrl }),
+    };
   });
 }

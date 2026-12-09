@@ -102,6 +102,15 @@ describe("list_catalogues", () => {
     expect(answer).toEqual({ total: 0, catalogues: [] });
   });
 
+  it("keeps the dashboard's artwork count out of every summary row", async () => {
+    const answer = await listCatalogues(owner.userId);
+
+    expect(answer.catalogues.length).toBeGreaterThan(0);
+    for (const row of answer.catalogues) {
+      expect(row).not.toHaveProperty("artworkCount");
+    }
+  });
+
   it("refuses a tool name the registry does not hold", async () => {
     await expect(
       dispatchTool({

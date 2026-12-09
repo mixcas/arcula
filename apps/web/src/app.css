@@ -15,3 +15,20 @@
 @import "@mantine/carousel/styles.css";
 @import "@mantine/notifications/styles.css";
 @import "mantine-datatable/styles.css";
+
+/*
+ * The dashboard card's title is also the whole card's link: the title stays in
+ * the real anchor — so text selection, the status-bar URL and the accessible
+ * name stay honest — and one pseudo-element stretches its hit area over the
+ * card. The card is `position: relative`; the two action buttons sit on
+ * `position: relative; z-index: 1` so they remain clickable above it.
+ */
+.catalogue-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.catalogue-card__link:focus-visible::after {
+  outline: 2px solid var(--mantine-color-dark-9);
+  outline-offset: 2px;
+}

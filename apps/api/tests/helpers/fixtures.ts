@@ -14,7 +14,11 @@ import {
   catalogueInvitations as invitationsTable,
   catalogues as cataloguesTable,
 } from "@arcula/db";
-import type { ArtworkFieldDeviations, CatalogueKind } from "@arcula/shared";
+import type {
+  ArtworkFieldDeviations,
+  ArtworkStatus,
+  CatalogueKind,
+} from "@arcula/shared";
 import { req, uuid } from "./api";
 import { db } from "../../src/db";
 import {
@@ -69,17 +73,23 @@ export async function seedCatalogues(
 export async function makeArtwork(
   userId: string,
   catalogueId: string,
+  opts: {
+    title?: string;
+    status?: ArtworkStatus;
+    deletedAt?: Date | null;
+    createdAt?: Date;
+  } = {},
 ): Promise<string> {
   const id = uuid();
   await db.insert(artworksTable).values({
     id,
     userId,
     catalogueId,
-    title: "Test Artwork",
+    title: opts.title ?? "Test Artwork",
     artistName: "Test Artist",
-    status: "published",
-    deletedAt: null,
-    createdAt: new Date(),
+    status: opts.status ?? "published",
+    deletedAt: opts.deletedAt ?? null,
+    createdAt: opts.createdAt ?? new Date(),
     updatedAt: new Date(),
   });
   return id;

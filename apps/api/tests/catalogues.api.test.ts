@@ -16,11 +16,15 @@ import {
   catalogues as cataloguesTable,
   user as userTable,
 } from "@arcula/db";
-import { CATALOGUE_LIMITS, MINTED_ID_RE } from "@arcula/shared";
+import {
+  CATALOGUE_LIMITS,
+  MINTED_ID_RE,
+  catalogueDashboardReadSchema,
+} from "@arcula/shared";
 import { canSeeCatalogue, membershipOf } from "../src/access";
 import { closeDb, db } from "../src/db";
 import { err, freshUser, json, listedArtworks, req, uuid } from "./helpers/api";
-import { makeCatalogue, seedCatalogues } from "./helpers/fixtures";
+import { makeArtwork, makeCatalogue, seedCatalogues } from "./helpers/fixtures";
 
 /** The wire timestamp is `{ seconds, nanoseconds }`. */
 function isWireTimestamp(value: unknown): void {
@@ -1183,5 +1187,95 @@ describe("a protected catalogue's members", () => {
       expect(list.status).toBe(403);
       expect((await err(list)).code).toBe("forbidden");
     }
+  });
+});
+
+// The dashboard list's derived count: how many live Artworks a Catalogue
+// holds, drafts included and deleted excluded, counted for every row in one
+// grouped read rather than per card. The dashboard contract requires the
+// field; the public list and the single read stay the plain document.
+describe("GET /catalogues — the dashboard artwork count", () => {
+  let counter: { cookies: string; userId: string };
+  let alphaId = "";
+
+  beforeAll(async () => {
+    counter = await freshUser("Count");
+    alphaId = await makeCatalogue(counter.userId, {
+      name: "Alpha Count",
+      isPublic: true,
+    });
+    await makeCatalogue(counter.userId, {
+      name: "Beta Empty",
+      isPublic: true,
+    });
+    const gammaId = await makeCatalogue(counter.userId, {
+      name: "Gamma Deleted",
+      isPublic: true,
+    });
+    const deltaId = await makeCatalogue(counter.userId, {
+      name: "Delta Other",
+      isPublic: true,
+    });
+
+    // Alpha: a live published work, a live draft, and a deleted work. The
+    // draft counts; the deleted work does not.
+    await makeArtwork(counter.userId, alphaId, {
+      title: "Published",
+      status: "published",
+    });
+    await makeArtwork(counter.userId, alphaId, {
+      title: "Draft",
+      status: "draft",
+    });
+    await makeArtwork(counter.userId, alphaId, {
+      title: "Deleted",
+      status: "published",
+      deletedAt: new Date(),
+    });
+
+    // Delta's live works must stay out of Alpha's and every other row's
+    // count: the grouped read filters by the catalogue id, not just liveness.
+    await makeArtwork(counter.userId, deltaId);
+    await makeArtwork(counter.userId, deltaId);
+
+    // Gamma's only works are deleted: its count is zero, not the soft-deleted
+    // row's existence.
+    await makeArtwork(counter.userId, gammaId, { deletedAt: new Date() });
+  });
+
+  it("answers the dashboard contract with each row's own live count, name-ordered", async () => {
+    const res = await req("GET", "/api/v1/catalogues", {
+      cookies: counter.cookies,
+    });
+    expect(res.status).toBe(200);
+    // The response parses with the shared dashboard schema, so a dropped
+    // `artworkCount` fails here rather than rendering as zero.
+    const rows = catalogueDashboardReadSchema.array().parse(await json(res));
+
+    expect(rows.map((row) => row.name)).toEqual([
+      "Alpha Count",
+      "Beta Empty",
+      "Delta Other",
+      "Gamma Deleted",
+    ]);
+    const byName = new Map(rows.map((row) => [row.name, row]));
+    expect(byName.get("Alpha Count")?.artworkCount).toBe(2);
+    expect(byName.get("Beta Empty")?.artworkCount).toBe(0);
+    expect(byName.get("Delta Other")?.artworkCount).toBe(2);
+    expect(byName.get("Gamma Deleted")?.artworkCount).toBe(0);
+  });
+
+  it("keeps the count off the public list and the single catalogue read", async () => {
+    const publicRows = await json<Record<string, unknown>[]>(
+      await req("GET", "/api/v1/catalogues"),
+    );
+    const publicAlpha = publicRows.find((row) => row.id === alphaId);
+    expect(publicAlpha).toBeDefined();
+    expect("artworkCount" in publicAlpha!).toBe(false);
+
+    const single = await json<Record<string, unknown>>(
+      await req("GET", `/api/v1/catalogues/${alphaId}`),
+    );
+    expect("artworkCount" in single).toBe(false);
   });
 });

@@ -574,8 +574,11 @@ the catalogue, and the owner is not duplicated there. Documents are readable
 by the owner and collaborators at every status, never by a visitor
 ([ADR-0004](docs/adr/0004-collections-are-shared-by-membership.md)). The
 dashboard reads `GET /catalogues` — owned and shared together, name-ordered,
-each row with `role` and a shared row with the owner's `ownerName` — and its
-cap counter counts owned catalogues only, because the tier cap gates creation.
+each row with `role` and a shared row with the owner's `ownerName`, the live
+`artworkCount`, and a `coverUrl` when the catalogue's own works supply one — and
+its cap counter counts owned catalogues only, because the tier cap gates
+creation. That read is the only one carrying the count and the cover: the
+public list and the single read stay the plain document.
 
 Soft delete is a `deletedAt` stamp: the work leaves every live list, the bytes
 stay, and the catalogue's **Deleted** view lists the stamped works, most
@@ -1421,16 +1424,39 @@ a still-readable Selection means the object is missing and prints the
 placeholder, a dead grant re-locks, a Selection made private or deleted while
 the export ran ends it in the page's own state.
 
-The dashboard lists owned and shared catalogues together with a kind badge, a
-role badge and the owner's name on a shared row; its cap counter counts owned
-catalogues only. The kind badge wears the kind's colour — Portfolio orange,
-Inventory lime, Collection indigo — while the role badge stays neutral grey, so
-a row carries one colour axis. A shared catalogue is readable and editable: the
-manage page's write controls work for a collaborator exactly as for the owner,
-because the server answers them by membership. Above that list sit the pending
-invitations addressed to the signed-in account, each naming its catalogue and
-inviter and offering decline only — acceptance is the mailed link, and the card
-says so.
+The dashboard lists owned and shared catalogues together as full-width
+horizontal cards in the API's name order — a media column on the left and a
+copy column on the right — so one catalogue and ten read the same way. Each
+card's name is a real link to its manage page and its hit area stretches over
+the whole card; the copy column names the kind, the live Artwork count (drafts
+included, deleted works excluded: "1 artwork", "12 artworks") and, on a shared
+card only, a neutral grey Collaborator badge, because ownership is the default
+and no card carries an Owner badge or the owner's name. Two text buttons, Web
+and Public PDF, open the catalogue's visitor-facing page and PDF in new tabs,
+and the card has no hover-only affordance. The dashboard's cap counter counts
+owned catalogues only. The kind badge wears the kind's colour — Portfolio orange,
+Inventory lime, Collection indigo — so a card carries one colour axis. A shared
+catalogue is readable and editable: the manage page's write controls work for a
+collaborator exactly as for the owner, because the server answers them by
+membership. Above that list sit the pending invitations addressed to the
+signed-in account, each naming its catalogue and inviter and offering decline
+only — acceptance is the mailed link, and the card says so.
+
+The media column is a reserved panel in the kind's shade-3 colour with the
+catalogue's initial, marked decorative. The cover is derived on every list read
+and never stored: the order-0 (primary) photo of the earliest-created live
+Artwork that has one, in the live list's own order (`createdAt`, then id), at
+the `medium` variant — largest side 800, chosen so the column stays sharp on a
+2× display — served through the member-only media route. Drafts are live for
+this rule and deleted Artworks never contribute; a work with no photo is skipped
+for the next live work with one. A catalogue with no usable live photo omits
+`coverUrl` and keeps the monogram. The image is painted absolutely over that
+panel with `object-fit: cover`, so it arrives without shifting the card and
+crops to one rhythm across sources; it has empty alt text because the name
+already identifies the card, and a failed request hides it so the monogram
+remains and the browser's broken-image glyph never appears. There is no cover
+picker and no stored cover: adding, replacing or deleting a photo changes the
+card on the next dashboard load.
 
 One pure module answers what a kind means for the surface, and one answers what
 a Catalogue records. `src/catalogueSurface.ts` returns, for a kind, the kind's
