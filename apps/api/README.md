@@ -162,9 +162,14 @@ and a missing catalogue `404`. Only deleting the catalogue and the
 access-administration routes below stay owner-only. A save records
 `artworks.userId` as the catalogue's owner, never the session user:
 it is a mirror, not an authorization fact. `GET /catalogues` returns owned
-and shared catalogues together, name-ordered, each row with `role` and — on
-a shared row — the owner's display name as `ownerName`; the public list keeps
-its shape, and the dashboard's cap counter counts owned live catalogues only.
+and shared catalogues together, name-ordered, each row with `role`, the live
+`artworkCount` (drafts included, soft-deleted works excluded) and `coverUrls` —
+always an array of up to four authenticated media paths, newest Artwork first,
+each the primary (`order = 0`) photo's `square_sm` Variant of a live Artwork,
+with unusable candidates skipped so older works backfill — plus, on a shared
+row, the owner's display name as `ownerName`. The public list, the single read
+and the MCP summary keep their plain shape, and the dashboard's cap counter
+counts owned live catalogues only.
 Final media keys use the catalogue's fixed `mediaNamespaceId`, staging is per
 uploader, and the proxy's staging branch admits the uploader whose prefix holds
 the object while they are still a member of the catalogue.

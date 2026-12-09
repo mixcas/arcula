@@ -174,6 +174,30 @@ export const catalogueReadSchema = z.object({
 });
 
 /**
+ * The signed-in dashboard list's contract: the base catalogue document plus
+ * the live Artwork count every row carries. A draft counts (the dashboard is
+ * the member's view), a soft-deleted work does not.
+ *
+ * Deliberately separate from `catalogueReadSchema`: the public list and the
+ * single read stay the plain document, and the count is required here so the
+ * web service fails at the boundary rather than rendering a missing field as
+ * zero. It is derived on every read, never stored.
+ *
+ * `coverUrls` is the dashboard's ordered cover array of 0 to 4
+ * authenticated media paths, newest Artwork first, each the primary
+ * (`order = 0`) photo's `square_sm` Variant of a live Artwork. It is always
+ * present — an empty array when nothing is usable, never a missing key — so
+ * the card can tell "no cover" (monogram) from an older contract. The retired
+ * single `coverUrl` is not part of the shape. Like the count, the array is
+ * derived on every read and never stored; the public list and the single read
+ * never carry it.
+ */
+export const catalogueDashboardReadSchema = catalogueReadSchema.extend({
+  artworkCount: z.number().int().nonnegative(),
+  coverUrls: z.array(z.string()).max(4),
+});
+
+/**
  * The answer to `PUT /catalogues/{cid}/pdf-settings`: the stored value —
  * `null` after a reset — and the stamp the write landed at. The client's Save
  * uses the stamp as its new clean baseline and to say when it last landed.
@@ -228,15 +252,24 @@ export type ArtworkPage = z.infer<typeof artworkPageSchema>;
 
 export type CatalogueRead = z.infer<typeof catalogueReadSchema>;
 
+export type CatalogueDashboardRead = z.infer<
+  typeof catalogueDashboardReadSchema
+>;
+
 // One direction only, and that is deliberate: the wire shape must be a valid
 // `Artwork`/`Catalogue` (asserted below), so anything the service layer
 // parses can flow into every existing consumer untyped. The reverse is NOT
 // asserted — the client types stay looser than the wire (absent-optional
 // fields, `Timestamp | null`) so legacy documents still type-check for code
-// that reads them without going through this parse.
+// that reads them without going through this parse. The dashboard row is a
+// base row with one more fact, so it must satisfy the same client type.
 type ArtworkWireIsArtwork = ArtworkRead extends Artwork ? true : never;
 type CatalogueWireIsCatalogue = CatalogueRead extends Catalogue ? true : never;
+type CatalogueDashboardWireIsCatalogue =
+  CatalogueDashboardRead extends Catalogue ? true : never;
 const artworkWireIsArtwork: ArtworkWireIsArtwork = true;
 const catalogueWireIsCatalogue: CatalogueWireIsCatalogue = true;
+const catalogueDashboardWireIsCatalogue: CatalogueDashboardWireIsCatalogue = true;
 void artworkWireIsArtwork;
 void catalogueWireIsCatalogue;
+void catalogueDashboardWireIsCatalogue;
