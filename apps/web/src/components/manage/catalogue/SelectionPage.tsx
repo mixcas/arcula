@@ -587,7 +587,7 @@ const SelectionPage: React.FC = () => {
     <>
       {head}
       <PageHeading>{selection.name}</PageHeading>
-      <Stack gap="xl">
+      <Stack gap="xl" mt={{ base: 0, md: "xl" }}>
         <Group justify="space-between" align="center" gap="xl">
           <Button
             component={Link}

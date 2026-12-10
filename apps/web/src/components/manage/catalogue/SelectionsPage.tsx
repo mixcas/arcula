@@ -434,7 +434,13 @@ const SelectionsPage: React.FC = () => {
     <>
       {head}
       <PageHeading>{PAGE_NAME}</PageHeading>
-      <Group justify="space-between" align="center" mb="xl" gap="xl">
+      <Group
+        justify="space-between"
+        align="center"
+        mb="xl"
+        mt={{ base: 0, md: "xl" }}
+        gap="xl"
+      >
         <Button
           component={Link}
           to={`/manage/catalogue/${param ?? ""}`}

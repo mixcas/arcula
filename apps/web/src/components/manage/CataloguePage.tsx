@@ -293,7 +293,13 @@ const CataloguePage: React.FC = () => {
     <>
       {head}
       <PageHeading>{catalogue.name}</PageHeading>
-      <Group justify="space-between" align="center" mb="xl" wrap="wrap">
+      <Group
+        justify="space-between"
+        align="center"
+        mb="xl"
+        mt={{ base: 0, md: "xl" }}
+        wrap="wrap"
+      >
         <Group wrap="wrap" gap="sm" align="center">
           <TextInput
             value={inputValue}
