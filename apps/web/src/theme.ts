@@ -64,6 +64,22 @@ export const mantineTheme: MantineThemeOverride = createTheme({
     "3xl": rem("36px"),
   },
   primaryColor: "gray",
+  // The brand's warm neutrals, lightest first. Not the primary colour:
+  // `primaryColor` stays `gray`.
+  colors: {
+    coffee: [
+      "#f5f2ed",
+      "#ebe9e6",
+      "#d8d1c7",
+      "#c4b8a5",
+      "#b3a288",
+      "#a89475",
+      "#a48e6a",
+      "#8f7a59",
+      "#806c4d",
+      "#6f5d3e",
+    ],
+  },
   defaultRadius: 0,
   components: {
     /** Put your mantine component override here */
