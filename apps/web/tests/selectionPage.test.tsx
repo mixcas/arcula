@@ -130,7 +130,7 @@ const canonicalPath = `/manage/catalogue/${CATALOGUE_SLUG}/selection/${SELECTION
 
 const renderPage = (entry = canonicalPath) =>
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <ModalsProvider>
         <Notifications />
         <MemoryRouter initialEntries={[entry]}>
