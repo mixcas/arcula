@@ -848,15 +848,21 @@ rather than a second definition of it.
 - **The header is a slot.** The shared shell requires a `header` node, so every
   frame has one; the authenticated layout (`ManageLayout`) defaults it to
   `ManageNavBar`, so no `/manage` page changes, and the viewer passes its own
-  bar instead of forking the shell.
+  bar instead of forking the shell. The lazy viewer's `Suspense` fallback wears
+  that same bar in its loading state, so the first paint never shows the manage
+  nav's product name and profile before the viewer's chunk arrives.
 - **One height.** The shared header bar module
   (`apps/web/src/components/layout/HeaderBar.tsx`) exports `APP_HEADER_HEIGHT`
   (60 px), which the shell uses to configure the fixed header. It is the one
   number a body that fills the window under the bar sizes against, so the
   preview writes no second 60.
-- **A fluid body.** The viewer passes a fluid container, so the shared lock
-  screen and state message keep their own measure instead of being boxed
-  twice.
+- **A fluid body with one full-bleed state.** The viewer passes a fluid
+  container, so the shared lock screen and state message keep their own measure
+  instead of being boxed twice. The finished desktop preview is the exception:
+  the shell's container becomes a full-bleed box — still fluid, its inline
+  gutter removed — and the shell's `padding` drops to `0`, so the frame reaches
+  the window's edges under the bar. Every other state keeps the app's gutter
+  and the container's measure.
 
 The bar is shaped like the header it replaces: the Catalogue's or Selection's
 name on the left, in the wordmark's seat, as the page's one top-level heading
@@ -938,13 +944,16 @@ Two surfaces, and each one offers the actions exactly once.
 - **Desktop** (not coarse pointer and wider than 700 px): the bar carries
   `{pages} pages · {size}`, **Download** and **Open PDF**, and the body is the
   document and nothing else — an `iframe` titled **Catalogue PDF** or
-  **Selection PDF** and pointed at the blob URL, filling the window under the
-  fixed bar. (An empty document keeps the one line that says there is nothing
-  to print above the frame.)
+  **Selection PDF** and pointed at the blob URL, edge to edge under the fixed
+  bar: the shell's container made fluid with no gutter, no shell padding and no
+  frame border. (An empty
+  document keeps the one line that says there is nothing to print above the
+  frame, with the app's gutter of its own.)
   Its height is the viewport less `APP_HEADER_HEIGHT` and the body's own
-  `AppShell` padding, with a floor for short windows, so the page itself does
-  not scroll and the document scrolls inside its own frame. The pages-and-size
-  line that used to sit above the preview is gone.
+  `AppShell` padding — which is `0` in this state, so the frame fills the
+  window exactly — with a floor for short windows, so the page itself does not
+  scroll and the document scrolls inside its own frame. The pages-and-size line
+  that used to sit above the preview is gone.
 - **Mobile** (coarse pointer or `max-width: 700px`): once the file exists the
   bar names the document and carries no actions; no iframe either, because
   iOS's embedded PDF view shows only the first page. The card under the bar is

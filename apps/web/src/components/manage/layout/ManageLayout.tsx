@@ -1,5 +1,5 @@
 import React from "react";
-import { ContainerProps } from "@mantine/core";
+import type { AppShellProps, ContainerProps } from "@mantine/core";
 import AppShellLayout from "@/components/layout/AppShellLayout";
 import ManageNavBar from "./ManageNavBar";
 
@@ -13,6 +13,12 @@ interface ManageLayoutProps {
    * defining a second shell.
    */
   header?: React.ReactNode;
+  /**
+   * The padding around the main area, forwarded to the one shell. Absent keeps
+   * the app's `md`; a page whose finished state is a document passes `0` for
+   * that state so it reaches the window's edge.
+   */
+  padding?: AppShellProps["padding"];
 }
 
 /**
@@ -26,11 +32,13 @@ const ManageLayout: React.FC<ManageLayoutProps> = ({
   children,
   containerProps,
   header,
+  padding,
 }) => {
   return (
     <AppShellLayout
       header={header ?? <ManageNavBar />}
       containerProps={containerProps}
+      padding={padding}
     >
       {children}
     </AppShellLayout>

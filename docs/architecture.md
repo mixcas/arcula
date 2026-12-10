@@ -448,7 +448,8 @@ own saved sort. `cataloguePdfDocument.tsx` is the one document component, and
 `exportCatalogue.ts` the one run (photo pipeline, fallback fonts, abort
 semantics, `pdf().toBlob()`), with `selectionPdfExport.ts` as the Selection's
 thin adapter. `CataloguePdfPage.tsx` and `SelectionPdfPage.tsx` are the public
-viewers, which keep the `pdf().toBlob()` + iframe path. `builder/` is the manage
+viewers, which keep the `pdf().toBlob()` path; `DesktopPdfDocument.tsx` is the
+full-bleed iframe both share. `builder/` is the manage
 surface: `PdfBuilder.tsx` is the shared draft shell, `PdfBuilderPanel.tsx` its
 fixed-height action area with the options scrolling inside, and
 `PdfCanvasPreview.tsx` paints the draft with pdf.js — one whole page at a time,

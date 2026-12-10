@@ -18,27 +18,34 @@ import {
 
 /**
  * The Selection PDF viewer at the seam this slice owns: Selection first, works
- * second; one plan; the export named after the Selection; and a mid-export
- * access loss surfacing the same state a fresh visit would.
+ * second; one plan; the export named after the Selection, with the bar's
+ * actions on a desktop and the card's on a phone; and a mid-export access loss
+ * surfacing the same state a fresh visit would.
  */
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/**
+ * The layout queries. Answering `true` only for the empty query is what Chrome
+ * does; a test that needs the phone branch turns the 700 px clause on.
+ */
+const mediaQueries = (mobile: boolean) => (query: string) => ({
+  matches: query === "" || (mobile && query === "(max-width: 700px)"),
+  media: query,
+  onchange: null,
+  addListener: () => undefined,
+  removeListener: () => undefined,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+  dispatchEvent: () => false,
+});
+
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   configurable: true,
-  value: (query: string) => ({
-    matches: query === "",
-    media: query,
-    onchange: null,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    dispatchEvent: () => false,
-  }),
+  value: mediaQueries(false),
 });
 
 Object.assign(URL, {
@@ -160,6 +167,30 @@ describe("SelectionPdfPage", () => {
     expect(download.getAttribute("download")).toBe("winter-shortlist.pdf");
     const back = screen.getByRole("link", { name: SELECTION_NAME });
     expect(back.getAttribute("href")).toBe(`/selection/${SLUG}`);
+  });
+
+  it("offers both actions and the back link once the file exists on a phone", async () => {
+    const mobile = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(mediaQueries(true));
+
+    try {
+      renderPage();
+
+      // The bar carries no actions on a phone, so these come from the card.
+      const download = await screen.findByRole("link", { name: /Download/ });
+      expect(download.getAttribute("download")).toBe("winter-shortlist.pdf");
+      expect(
+        screen.getByRole("button", { name: "Open PDF" }),
+      ).toBeInTheDocument();
+      // The bar still names the Selection and links its own page.
+      const back = screen.getByRole("link", { name: SELECTION_NAME });
+      expect(back.getAttribute("href")).toBe(`/selection/${SLUG}`);
+      // No iframe: iOS's embedded PDF view would show only the first page.
+      expect(screen.queryByTitle("Selection PDF")).toBeNull();
+    } finally {
+      mobile.mockRestore();
+    }
   });
 
   it("canonicalises the address in place once the Selection is readable", async () => {

@@ -17,6 +17,8 @@ import ClientOnly from "@/components/ClientOnly";
 import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
+import CataloguePdfBar from "./components/pdf/CataloguePdfBar";
+import { pdfBarView, selectionPdfBarView } from "./components/pdf/pdfBarView";
 
 // The PDF renderer is a large separate chunk: only this route may import it,
 // so no other page pays for React-PDF in the main bundle.
@@ -58,21 +60,33 @@ const PdfImportWithLayout: React.FC = () => (
   </ManageLayout>
 );
 
-/** What both halves of the boundary render until the viewer is in the browser. */
-const PdfFallback: React.FC<{ containerProps?: ContainerProps }> = ({
-  containerProps,
-}) => (
-  <ManageLayout containerProps={containerProps}>
+/**
+ * What both halves of the boundary render until the viewer is in the browser.
+ *
+ * A viewer passes the bar its own page opens with, so the fallback wears the
+ * viewer's chrome — never the manage nav bar's product name and profile — while
+ * its chunk loads.
+ */
+const PdfFallback: React.FC<{
+  containerProps?: ContainerProps;
+  header?: ReactNode;
+}> = ({ containerProps, header }) => (
+  <ManageLayout containerProps={containerProps} header={header}>
     <div data-arcula-pdf-fallback>
       <PageLoader label="Loading PDF" />
     </div>
   </ManageLayout>
 );
 
+/** The loading bar's Cancel has no run to stop; the view never offers it. */
+const noCancel = () => undefined;
+
 interface PdfRouteProps {
   /** The title before the document has loaded; the page replaces it. */
   title: string;
   containerProps?: ContainerProps;
+  /** The header the fallback shows; the loaded page brings its own. */
+  header?: ReactNode;
   children: ReactNode;
 }
 
@@ -87,12 +101,13 @@ interface PdfRouteProps {
 const PdfRoute: React.FC<PdfRouteProps> = ({
   title,
   containerProps,
+  header,
   children,
 }) => {
   const fallback = (
     <>
       <PageHead title={title} />
-      <PdfFallback containerProps={containerProps} />
+      <PdfFallback containerProps={containerProps} header={header} />
     </>
   );
 
@@ -107,6 +122,12 @@ export const CataloguePdfRoute: React.FC = () => (
   <PdfRoute
     title={pageTitle("Catalogue PDF")!}
     containerProps={{ fluid: true }}
+    header={
+      <CataloguePdfBar
+        view={pdfBarView({ status: "loading" }, { status: "idle" }, false)}
+        onCancel={noCancel}
+      />
+    }
   >
     <CataloguePdfPage />
   </PdfRoute>
@@ -116,6 +137,16 @@ export const SelectionPdfRoute: React.FC = () => (
   <PdfRoute
     title={pageTitle("Selection PDF")!}
     containerProps={{ fluid: true }}
+    header={
+      <CataloguePdfBar
+        view={selectionPdfBarView(
+          { status: "loading" },
+          { status: "idle" },
+          false,
+        )}
+        onCancel={noCancel}
+      />
+    }
   >
     <SelectionPdfPage />
   </PdfRoute>
