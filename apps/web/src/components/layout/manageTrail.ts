@@ -1,5 +1,13 @@
 import { parseSlugName } from "@arcula/shared";
 
+/**
+ * The breakpoint the manage trail is shown from.
+ *
+ * The trail and the page heading that stands in for it below this point must
+ * move together: hide one without the other and the page has no name.
+ */
+export const MANAGE_TRAIL_BREAKPOINT = "md";
+
 export interface BreadcrumbItem {
   label: string;
   to?: string;

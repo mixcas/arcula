@@ -36,6 +36,7 @@ import {
   type SelectionPageRow,
 } from "@arcula/shared";
 import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
+import PageHeading from "@/components/manage/PageHeading";
 import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
@@ -57,6 +58,7 @@ const selectionsWord = (count: number): string =>
   count === 1 ? "1 selection" : `${count} selections`;
 
 const DELETE_MODAL_ID = "delete-selection-row";
+const PAGE_NAME = "Selections";
 
 // One dialog, two ways in (one row or a checked set): both hold it open while
 // the write is in flight, so the confirm cannot be fired twice or abandoned
@@ -399,7 +401,7 @@ const SelectionsPage: React.FC = () => {
     [param, confirmDelete],
   );
 
-  const head = <PageHead title={pageTitle("Selections", catalogue?.name)} />;
+  const head = <PageHead title={pageTitle(PAGE_NAME, catalogue?.name)} />;
 
   if (!catalogueId) {
     return (
@@ -431,42 +433,26 @@ const SelectionsPage: React.FC = () => {
   return (
     <>
       {head}
+      <PageHeading>{PAGE_NAME}</PageHeading>
       <Group justify="space-between" align="center" mb="xl" gap="xl">
-        <Group>
-          <Text size="h2">Selections</Text>
-          {catalogue ? (
-            <Text c="dimmed" size="sm">
-              from {catalogue.name}
-            </Text>
-          ) : null}
-        </Group>
-        <Group>
-          <Button
-            component={Link}
-            to={`/manage/catalogue/${param ?? ""}`}
-            variant="outline"
-            leftSection={<IconArrowBackUp size={16} />}
-          >
-            Back to catalogue
-          </Button>
-          {/* Appears only with a checked set, as on the artworks list: an
-              always-present disabled bulk delete would be noise on a list that
-              usually holds a handful of Selections. */}
-          {selectedIds.length > 0 ? (
-            <Button color="red" variant="light" onClick={confirmDeleteMany}>
-              Delete selected ({selectedIds.length})
-            </Button>
-          ) : null}
-          {/* Always present, as the artworks page keeps Add artwork: the empty
-              state offers its own differently-worded way in, so the two never
-              read as the same control to a screen reader. */}
-          <Button
-            onClick={openCreate}
-            leftSection={<IconLibraryPlus size={16} />}
-          >
-            Create selection
-          </Button>
-        </Group>
+        <Button
+          component={Link}
+          to={`/manage/catalogue/${param ?? ""}`}
+          variant="outline"
+          leftSection={<IconArrowBackUp size={16} />}
+        >
+          Back to catalogue
+        </Button>
+        {/* Always present, as the artworks page keeps Add artwork: the empty
+            state offers its own differently-worded way in, so the two never
+            read as the same control to a screen reader. */}
+        <Button
+          onClick={openCreate}
+          leftSection={<IconLibraryPlus size={16} />}
+          ml="auto"
+        >
+          Create selection
+        </Button>
       </Group>
 
       {listError ? (
@@ -495,14 +481,24 @@ const SelectionsPage: React.FC = () => {
         </EmptyListPanel>
       ) : (
         <Stack gap="md">
-          <Text size="sm" c="dimmed">
-            {selections.length === 1
-              ? "1 selection"
-              : `${selections.length} selections`}
-            {selectedIds.length > 0
-              ? ` — ${selectedIds.length} selected`
-              : null}
-          </Text>
+          <Group justify="space-between" align="center">
+            <Text size="sm" c="dimmed">
+              {selections.length === 1
+                ? "1 selection"
+                : `${selections.length} selections`}
+              {selectedIds.length > 0
+                ? ` — ${selectedIds.length} selected`
+                : null}
+            </Text>
+            {/* Appears only with a checked set, as on the artworks list: an
+                always-present disabled bulk delete would be noise on a list
+                that usually holds a handful of Selections. */}
+            {selectedIds.length > 0 ? (
+              <Button color="red" variant="light" onClick={confirmDeleteMany}>
+                Delete selected ({selectedIds.length})
+              </Button>
+            ) : null}
+          </Group>
 
           <DataTable<SelectionPageRow>
             idAccessor="id"

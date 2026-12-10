@@ -228,15 +228,38 @@ describe("a catalogue's nav bar", () => {
     ).toBeInTheDocument();
   });
 
-  it("puts the search input beside Add artwork", async () => {
+  it("names the page once, as the narrow-screen heading", async () => {
     renderPage();
 
-    // The input is the member's way into the catalogue's works; Add artwork
-    // is the way to add one. Both are in the bar once the catalogue loads.
-    expect(await screen.findByRole("textbox", { name: /search/i })).toBe(
-      searchInput(),
-    );
-    expect(screen.getByRole("link", { name: /add artwork/i })).toBeVisible();
+    // Desktop reads the name from the breadcrumb, so the content keeps only
+    // the heading that stands in for it below the trail's breakpoint.
+    expect(
+      await screen.findByRole("heading", { name: CATALOGUE_NAME }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(CATALOGUE_NAME)).toHaveLength(1);
+  });
+
+  it("orders search, Share and PDF before the curation actions", async () => {
+    renderPage();
+
+    // The member's way into the works and the visitor documents lead; the
+    // destinations that add to or manage the catalogue follow.
+    const search = await screen.findByRole("textbox", { name: /search/i });
+    const order = [
+      search,
+      screen.getByRole("button", { name: "Share" }),
+      screen.getByRole("link", { name: "PDF settings" }),
+      screen.getByRole("link", { name: "Selections" }),
+      screen.getByRole("link", { name: /add artwork/i }),
+      screen.getByRole("button", { name: /catalogue actions/i }),
+    ];
+
+    for (let index = 0; index < order.length - 1; index += 1) {
+      expect(
+        order[index].compareDocumentPosition(order[index + 1]) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it.each([

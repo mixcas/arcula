@@ -1,15 +1,15 @@
 import React from "react";
 import { Anchor, Box, Breadcrumbs, Text } from "@mantine/core";
 import { Link, useLocation } from "react-router-dom";
-import { buildManageTrail } from "./manageTrail";
+import { buildManageTrail, MANAGE_TRAIL_BREAKPOINT } from "./manageTrail";
 
 /**
  * The manage-only trail beside the wordmark.
  *
  * It is kept out of the bar's right-hand slot because it belongs with the
  * wordmark: both answer "where am I?" and both lead back through the manage
- * area. Below `md` the trail is hidden rather than allowed to wrap inside a
- * 60 px bar; the page heading remains the location cue there.
+ * area. Below its breakpoint the trail is hidden rather than allowed to wrap
+ * inside a 60 px bar; the page heading remains the location cue there.
  *
  * The route is read here, not passed in, so the shared bar stays a pure layout
  * component and the breadcrumb module owns its own router concern.
@@ -26,7 +26,7 @@ const ManageBreadcrumbs: React.FC = () => {
     <Box
       component="nav"
       aria-label="Breadcrumb"
-      visibleFrom="md"
+      visibleFrom={MANAGE_TRAIL_BREAKPOINT}
       style={{ minWidth: 0, overflow: "hidden" }}
     >
       <Breadcrumbs

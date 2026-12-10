@@ -130,7 +130,7 @@ const canonicalPath = `/manage/catalogue/${CATALOGUE_SLUG}/selection/${SELECTION
 
 const renderPage = (entry = canonicalPath) =>
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <ModalsProvider>
         <Notifications />
         <MemoryRouter initialEntries={[entry]}>
@@ -644,6 +644,37 @@ describe("SelectionPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("address").textContent).toBe(canonicalPath),
     );
+  });
+
+  it("drops the catalogue credit and orders Back before Share and PDF", async () => {
+    renderPage();
+
+    const back = await screen.findByRole("link", {
+      name: "Back to selections",
+    });
+    expect(back).toHaveAttribute(
+      "href",
+      `/manage/catalogue/${CATALOGUE_SLUG}/selections`,
+    );
+    // Desktop reads both names from the breadcrumb; only the narrow-screen
+    // heading remains, and the catalogue is not credited again.
+    expect(
+      screen.getByRole("heading", { name: SELECTION_NAME }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(SELECTION_NAME)).toHaveLength(1);
+    expect(
+      screen.queryByText(`from ${CATALOGUE_NAME}`),
+    ).not.toBeInTheDocument();
+
+    // Back leads the bar; Share and the PDF builder stay together on the right.
+    const share = screen.getByRole("button", { name: "Share" });
+    const pdf = screen.getByRole("link", { name: "PDF settings" });
+    expect(
+      back.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      share.compareDocumentPosition(pdf) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("groups Web and Public PDF under Share and opens the builder from the PDF button", async () => {
