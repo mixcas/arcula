@@ -1310,9 +1310,10 @@ An expired job refuses Confirm and Retry but can still be discarded.
 
 App chrome has one header shape — the same bar, wordmark and a manage-only
 breadcrumb trail derived from the address on the left, and a session-following
-right side — rendered by the shared layout modules, while a skin-rendered
-Catalogue and each PDF viewer keep their own chrome because the presentation
-belongs to the document.
+right side — rendered by the shared layout modules, and one surface behind it:
+`coffee.0`, the landing page's paper, on every route. A skin-rendered Catalogue
+keeps its own chrome because the presentation belongs to the document, while
+each PDF viewer brings its own bar into that shared slot.
 
 The landing page at `/` has one job: a visitor who has never heard of Árcula
 should be able to decide, in one scroll, whether it is for them. It is composed
@@ -1320,13 +1321,13 @@ in `src/components/landing/` as a hero with an example record, then the
 sections in this order — 01 The record, 02 The catalogues, 03 Selections,
 04 Getting started, 05 What it does, an unnumbered agent band, 06 Questions,
 the final call to action and the footer. The route is the one full-bleed group
-in `App.tsx`: a fluid container with no frame padding and the landing paper
-behind the header, while the auth pages keep the narrow column that suits a
-form. Every sentence is in `content.ts`, the voice they are written in is
-`docs/ux-writing.md`, the four brand values are in `palette.ts`, and the hero's
-record is one object there — a real, credited work (Daniel Robles's
-_Membrana_), its photograph in `public/images/`, contained whole in the
-panel's plate rather than cropped. Its two conversion doors wear the landing
+in `App.tsx`: a fluid container with no frame padding, while the auth pages
+keep the narrow column that suits a form. Every sentence is in `content.ts`,
+the voice they are written in is `docs/ux-writing.md`, the brand values are in
+`palette.ts` — `paper` aliases the theme's `coffee.0` — and the hero's record
+is one object there — a real, credited work (Daniel Robles's _Membrana_), its
+photograph in `public/images/`, contained whole in the panel's plate rather
+than cropped. Its two conversion doors wear the landing
 palette's `accent` — a deeper orange than Mantine's scale reaches, because
 white labels need 4.5:1 and the shade above it is 4.30:1 — and the three kinds
 are cards in the colours and glyphs the catalogues themselves wear

@@ -29,7 +29,6 @@ import {
   selectionLoader,
 } from "./public/publicSelectionLoaders";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { LANDING_PALETTE } from "./components/landing/palette";
 import RootRoute from "./RootRoute";
 import {
   CataloguePdfBuilderRoute,
@@ -56,16 +55,8 @@ export const routes: RouteObject[] = [
         // their gutters and reach the window's edge, so the frame contributes
         // neither a max width nor padding. It is still a PublicLayout child,
         // which is what keeps the header from being the page's to remember.
-        // The header wears the landing page's paper, not the app's grey: `/`
-        // is the product's public face and its sections are composed on that
-        // surface. The auth pages keep the grey their forms were designed
-        // against.
         element: (
-          <PublicLayout
-            containerProps={{ fluid: true, px: 0 }}
-            padding={0}
-            headerBackground={LANDING_PALETTE.paper}
-          />
+          <PublicLayout containerProps={{ fluid: true, px: 0 }} padding={0} />
         ),
         children: [{ path: "/", element: <LandingPage /> }],
       },
