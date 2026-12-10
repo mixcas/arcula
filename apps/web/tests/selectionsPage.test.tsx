@@ -161,6 +161,49 @@ describe("SelectionsPage", () => {
     ).toBeNull();
   });
 
+  it("drops the catalogue credit and links Back to the catalogue", async () => {
+    renderPage(`/manage/catalogue/${CATALOGUE_SLUG}/selections`);
+
+    expect(await screen.findByText("No selections yet")).toBeInTheDocument();
+    // Desktop reads both names from the breadcrumb; only the narrow-screen
+    // heading remains, and the catalogue is not credited again.
+    expect(
+      screen.getByRole("heading", { name: "Selections" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Selections")).toHaveLength(1);
+    expect(
+      screen.queryByText(`from ${CATALOGUE_NAME}`),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to catalogue" }),
+    ).toHaveAttribute("href", `/manage/catalogue/${CATALOGUE_SLUG}`);
+  });
+
+  it("puts the bulk delete beside the count line, not in the bar", async () => {
+    listSelections.mockResolvedValue([
+      row({ id: "s1", name: "Fair 2026" }),
+      row({ id: "s2", name: "Winter show" }),
+    ]);
+    renderPage();
+
+    // [0] is the header's select all; the rest are rows.
+    const checkboxes = await screen.findAllByRole("checkbox");
+    await userEvent.click(checkboxes[1]);
+    await userEvent.click(checkboxes[2]);
+
+    const count = screen.getByText(/2 selected/);
+    const bulk = screen.getByRole("button", { name: "Delete selected (2)" });
+    const table = screen.getByRole("table");
+    // It sits with the count, after it and before the list — not up in the bar,
+    // which renders before the count line.
+    expect(
+      count.compareDocumentPosition(bulk) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      bulk.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("lists each Selection's name, visibility, work count and last change", async () => {
     listSelections.mockResolvedValue([
       row({ id: "s1", name: "Fair 2026", workCount: 3 }),

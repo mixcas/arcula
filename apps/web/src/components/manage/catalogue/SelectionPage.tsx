@@ -55,6 +55,7 @@ import {
   type SelectionUpdatePayload,
 } from "@arcula/shared";
 import PageHead from "@/metadata/PageHead";
+import PageHeading from "@/components/manage/PageHeading";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { ApiRequestError } from "@/services/api";
@@ -585,18 +586,24 @@ const SelectionPage: React.FC = () => {
   return (
     <>
       {head}
-      <Stack gap="xl">
+      <PageHeading>{selection.name}</PageHeading>
+      <Stack gap="xl" mt={{ base: 0, md: "xl" }}>
         <Group justify="space-between" align="center" gap="xl">
-          <Group>
-            <Text size="h2">{selection.name}</Text>
-            <Text c="dimmed" size="sm">
-              from {catalogue.name}
-            </Text>
-          </Group>
-          <Group gap="sm" wrap="wrap">
+          <Button
+            component={Link}
+            to={`/manage/catalogue/${catalogueSlug(
+              catalogue.name,
+              catalogue.id,
+            )}/selections`}
+            variant="outline"
+            leftSection={<IconArrowBackUp size={16} />}
+          >
+            Back to selections
+          </Button>
+          <Group gap="sm" wrap="wrap" justify="flex-end" ml="auto">
             {/* Icon-only, as on the Catalogue's page: the tooltip is also the
-              accessible name, and Back stays a word because it is the one
-              control here that does not leave the app. */}
+              accessible name. Back stays a word because it is the bar's one
+              control that does not leave the app. */}
             <Menu shadow="md" width={200} position="bottom-end">
               <Menu.Target>
                 <Tooltip label="Share" withArrow>
@@ -637,17 +644,6 @@ const SelectionPage: React.FC = () => {
                 <IconFileTypePdf size={18} />
               </ActionIcon>
             </Tooltip>
-            <Button
-              component={Link}
-              to={`/manage/catalogue/${catalogueSlug(
-                catalogue.name,
-                catalogue.id,
-              )}/selections`}
-              variant="outline"
-              leftSection={<IconArrowBackUp size={16} />}
-            >
-              Back to selections
-            </Button>
           </Group>
         </Group>
 

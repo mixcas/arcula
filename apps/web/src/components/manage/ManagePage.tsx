@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Text, Button, Group, Paper, Stack } from "@mantine/core";
+import { Box, Text, Button, Group, Paper, Stack } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconStackPlus } from "@tabler/icons-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -81,63 +81,65 @@ const ManagePage: React.FC = () => {
   return (
     <>
       {head}
-      {/* Offers addressed to this account sit above the catalogue list: they
-          are the one thing on the dashboard that needs an answer. */}
-      <PendingInvitations />
+      <Box mt={{ base: 0, md: "xl" }}>
+        {/* Offers addressed to this account sit above the catalogue list: they
+            are the one thing on the dashboard that needs an answer. */}
+        <PendingInvitations />
 
-      <Group mb="xl" justify="space-between" align="center">
-        <Text component="h1" fz="2xl">
-          My catalogues
-        </Text>
-        <Group gap="sm">
-          <Text size="sm" c="dim">
-            {owned.length} of {limit} catalogue
-            {limit === 1 ? "" : "s"}
+        <Group mb="xl" justify="space-between" align="center">
+          <Text component="h1" fz="2xl">
+            My catalogues
           </Text>
-          <Button
-            disabled={atCap}
-            component={atCap ? undefined : Link}
-            to="/manage/catalogue/new"
-            leftSection={<IconStackPlus size={18} />}
-          >
-            New catalogue
-          </Button>
-        </Group>
-      </Group>
-
-      {catalogues.length === 0 ? (
-        // The empty dashboard is a way forward, not a caption: a collector who
-        // owns nothing has one thing to do here, and the header's button alone
-        // leaves the empty page looking like the end of the story. The label
-        // differs from the header's "New catalogue" so the two never read as
-        // the same control to a screen reader.
-        <Paper p="xl" ta="center">
-          <Stack align="center" gap="sm">
-            <Text fw={500}>No catalogues yet</Text>
-            <Text size="sm" c="dimmed">
-              A catalogue is where your artworks live. Start with one — the rest
-              tend to follow.
+          <Group gap="sm">
+            <Text size="sm" c="dim">
+              {owned.length} of {limit} catalogue
+              {limit === 1 ? "" : "s"}
             </Text>
             <Button
-              component={Link}
+              disabled={atCap}
+              component={atCap ? undefined : Link}
               to="/manage/catalogue/new"
               leftSection={<IconStackPlus size={18} />}
             >
-              Create your first catalogue
+              New catalogue
             </Button>
+          </Group>
+        </Group>
+
+        {catalogues.length === 0 ? (
+          // The empty dashboard is a way forward, not a caption: a collector who
+          // owns nothing has one thing to do here, and the header's button alone
+          // leaves the empty page looking like the end of the story. The label
+          // differs from the header's "New catalogue" so the two never read as
+          // the same control to a screen reader.
+          <Paper p="xl" ta="center">
+            <Stack align="center" gap="sm">
+              <Text fw={500}>No catalogues yet</Text>
+              <Text size="sm" c="dimmed">
+                A catalogue is where your artworks live. Start with one — the
+                rest tend to follow.
+              </Text>
+              <Button
+                component={Link}
+                to="/manage/catalogue/new"
+                leftSection={<IconStackPlus size={18} />}
+              >
+                Create your first catalogue
+              </Button>
+            </Stack>
+          </Paper>
+        ) : (
+          <Stack
+            component="ul"
+            gap="md"
+            style={{ listStyle: "none", paddingInlineStart: 0, margin: 0 }}
+          >
+            {catalogues.map((catalogue) => (
+              <CatalogueCard key={catalogue.id} catalogue={catalogue} />
+            ))}
           </Stack>
-        </Paper>
-      ) : (
-        <Stack
-          component="ul"
-          gap="md"
-          style={{ listStyle: "none", paddingInlineStart: 0, margin: 0 }}
-        >
-          {catalogues.map((catalogue) => (
-            <CatalogueCard key={catalogue.id} catalogue={catalogue} />
-          ))}
-        </Stack>
-      )}
+        )}
+      </Box>
     </>
   );
 };

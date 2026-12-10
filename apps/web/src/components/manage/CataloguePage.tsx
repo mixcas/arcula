@@ -30,6 +30,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import PageHead from "@/metadata/PageHead";
+import PageHeading from "@/components/manage/PageHeading";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
@@ -291,9 +292,40 @@ const CataloguePage: React.FC = () => {
   return (
     <>
       {head}
-      <Group justify="space-between" mb="xl" wrap="wrap">
-        <Group wrap="wrap" gap="sm">
-          <Text size="h2">{catalogue.name}</Text>
+      <PageHeading>{catalogue.name}</PageHeading>
+      <Group
+        justify="space-between"
+        align="center"
+        mb="xl"
+        mt={{ base: 0, md: "xl" }}
+        wrap="wrap"
+      >
+        <Group wrap="wrap" gap="sm" align="center">
+          <TextInput
+            value={inputValue}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setInlineError(null);
+              setDraft({ forQuery: query, text: next });
+              debouncedCommitRef.current?.(next);
+            }}
+            placeholder="Search"
+            aria-label="Search this catalogue"
+            leftSection={<IconZoom size={16} />}
+            // The X answers either kind of text: an uncommitted draft or an
+            // active search, so a search can always be dropped in one click.
+            rightSection={
+              inputValue.length > 0 || searchActive ? (
+                <CloseButton aria-label="Clear search" onClick={clearSearch} />
+              ) : null
+            }
+            // The right section ignores pointer events by default, which would
+            // leave the X looking live and unclickable.
+            rightSectionPointerEvents="all"
+            maxLength={MAX_SEARCH_QUERY_LENGTH}
+            error={inlineError}
+            w={{ base: "100%", sm: 280 }}
+          />
           {/*
             The two visitor-facing destinations are grouped behind Share: both
             open in a new tab, so the owner can check them side by side with
@@ -356,36 +388,9 @@ const CataloguePage: React.FC = () => {
             </ActionIcon>
           </Tooltip>
         </Group>
-        <Group wrap="wrap">
-          <TextInput
-            value={inputValue}
-            onChange={(event) => {
-              const next = event.currentTarget.value;
-              setInlineError(null);
-              setDraft({ forQuery: query, text: next });
-              debouncedCommitRef.current?.(next);
-            }}
-            placeholder="Search"
-            aria-label="Search this catalogue"
-            leftSection={<IconZoom size={16} />}
-            // The X answers either kind of text: an uncommitted draft or an
-            // active search, so a search can always be dropped in one click.
-            rightSection={
-              inputValue.length > 0 || searchActive ? (
-                <CloseButton aria-label="Clear search" onClick={clearSearch} />
-              ) : null
-            }
-            // The right section ignores pointer events by default, which would
-            // leave the X looking live and unclickable.
-            rightSectionPointerEvents="all"
-            maxLength={MAX_SEARCH_QUERY_LENGTH}
-            error={inlineError}
-            w={{ base: "100%", sm: 280 }}
-          />
+        <Group wrap="wrap" align="center" justify="flex-end" ml="auto">
           {/* The Selections list lives in the app, so a router link is right
-              here; Share and the PDF button above open the visitor's document
-              and the builder. It follows the search box, as the header's one
-              order is title → document → search → curation → actions. */}
+              here, with Add artwork and the page menu on the right-hand side. */}
           <Button
             component={Link}
             to={`/manage/catalogue/${param ?? ""}/selections`}
@@ -401,11 +406,12 @@ const CataloguePage: React.FC = () => {
             Add artwork
           </Button>
           {/* The page-level destinations live behind one trigger so the bar has
-              room for the title, the search and Add artwork on a narrow
-              screen. The import items sit above a divider: they are ways to put
-              works in, while Settings and Deleted are ways to manage the
-              catalogue itself. None of the four carries `q`: those pages do
-              not search, and a filter they cannot show would be a lie. */}
+              room for the search, the visitor controls and Add artwork on a
+              narrow screen. The import items sit above a divider: they are
+              ways to put works in, while Settings and Deleted are ways to
+              manage the catalogue itself. None of the four carries `q`: those
+              pages do not search, and a filter they cannot show would be a
+              lie. */}
           <Menu shadow="md" width={220} position="bottom-end">
             <Menu.Target>
               <ActionIcon

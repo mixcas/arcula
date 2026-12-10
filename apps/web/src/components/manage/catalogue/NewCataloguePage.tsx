@@ -205,69 +205,71 @@ const NewCataloguePage: React.FC = () => {
   return (
     <>
       <PageHead title={pageTitle("New catalogue")} />
-      {error && (
-        <Alert color="red" mb="md">
-          {error}
-        </Alert>
-      )}
-
-      <form
-        onSubmit={(e) => {
-          void handleSubmit(e);
-        }}
-      >
-        <Box
-          component="fieldset"
-          style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
-        >
-          <Text component="legend" fw={500} mb="sm" p={0}>
-            What kind of catalogue are you making?
-          </Text>
-
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-            {CATALOGUE_KINDS.map((value) => (
-              <KindCard
-                key={value}
-                kind={value}
-                selected={kind === value}
-                onSelect={setKind}
-              />
-            ))}
-          </SimpleGrid>
-        </Box>
-
-        {surface !== null && (
-          <>
-            <TextInput
-              label={surface.nameLabel}
-              placeholder={`Enter ${surface.nameLabel.toLowerCase()}`}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              mt="xl"
-              mb="md"
-            />
-
-            <Textarea
-              label={surface.descriptionLabel}
-              placeholder={`Enter ${surface.descriptionLabel.toLowerCase()} (optional)`}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              mb="md"
-            />
-          </>
+      <Box mt={{ base: 0, md: "xl" }}>
+        {error && (
+          <Alert color="red" mb="md">
+            {error}
+          </Alert>
         )}
 
-        <Group mt="md">
-          <Button type="submit" disabled={loading || kind === null}>
-            {loading ? (
-              <Loader size="sm" aria-hidden="true" />
-            ) : (
-              "Create catalogue"
-            )}
-          </Button>
-        </Group>
-      </form>
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+        >
+          <Box
+            component="fieldset"
+            style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+          >
+            <Text component="legend" fw={500} mb="sm" p={0}>
+              What kind of catalogue are you making?
+            </Text>
+
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+              {CATALOGUE_KINDS.map((value) => (
+                <KindCard
+                  key={value}
+                  kind={value}
+                  selected={kind === value}
+                  onSelect={setKind}
+                />
+              ))}
+            </SimpleGrid>
+          </Box>
+
+          {surface !== null && (
+            <>
+              <TextInput
+                label={surface.nameLabel}
+                placeholder={`Enter ${surface.nameLabel.toLowerCase()}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                mt="xl"
+                mb="md"
+              />
+
+              <Textarea
+                label={surface.descriptionLabel}
+                placeholder={`Enter ${surface.descriptionLabel.toLowerCase()} (optional)`}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                mb="md"
+              />
+            </>
+          )}
+
+          <Group mt="md">
+            <Button type="submit" disabled={loading || kind === null}>
+              {loading ? (
+                <Loader size="sm" aria-hidden="true" />
+              ) : (
+                "Create catalogue"
+              )}
+            </Button>
+          </Group>
+        </form>
+      </Box>
     </>
   );
 };
