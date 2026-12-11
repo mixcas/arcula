@@ -229,6 +229,18 @@ export const searchQueryOverflow = (
 };
 
 /**
+ * The English for a broken cap, shared by every route that refuses one: the
+ * API puts it in the error envelope and the client explains it inline, so the
+ * two never word the same limit differently.
+ */
+export const searchQueryOverflowMessage = (
+  overflow: SearchQueryOverflow,
+): string =>
+  overflow === "too-long"
+    ? `Search is limited to ${MAX_SEARCH_QUERY_LENGTH} characters`
+    : `Search is limited to ${MAX_SEARCH_TERMS} words`;
+
+/**
  * The address suffix that carries a committed query from the catalogue page
  * to the pages that return to it: `?q=…`, or "" when there is nothing to search
  * for. Built from `q` alone — URLSearchParams does the encoding — so no other
@@ -254,6 +266,33 @@ function acquisitionDateText(value: string): string {
   if (monthName === undefined) return value;
   return `${value} ${monthName} ${Number(day)}, ${year}`;
 }
+
+/**
+ * Does a normalized haystack carry every term of the query? The one place the
+ * query is split into terms and folded: a query with no terms matches nothing
+ * (the punctuation-only case), and a term only has to appear somewhere in the
+ * haystack, so matching is a substring test.
+ *
+ * Private because the haystack must already be normalized; the two exported
+ * predicates below own the normalization of their own inputs.
+ */
+const matchesNormalizedText = (haystack: string, query: string): boolean => {
+  const terms = searchTerms(query);
+  if (terms.length === 0) return false;
+  return terms.every((term) => haystack.includes(term));
+};
+
+/**
+ * Does one text carry every term of the query, ignoring case and accents?
+ *
+ * The shared rule for a free-text search over a single value — a Selection is
+ * narrowed by its name this way — and the same splitting and folding the
+ * Catalogue search applies to its fields. A blank query is no search and never
+ * reaches this predicate; one that survives `isBlankSearchQuery` but normalizes
+ * to zero terms matches nothing.
+ */
+export const matchesTextSearch = (text: string, query: string): boolean =>
+  matchesNormalizedText(normalizeSearchText(text), query);
 
 /**
  * One text field's normalized search text, with the acquisition date carrying
@@ -316,12 +355,7 @@ export const matchesArtworkSearch = (
   artwork: ArtworkSearchText,
   query: string,
   enabled: ArtworkFieldStates,
-): boolean => {
-  const terms = searchTerms(query);
-  if (terms.length === 0) return false;
-  const haystack = searchHaystack(artwork, enabled);
-  return terms.every((term) => haystack.includes(term));
-};
+): boolean => matchesNormalizedText(searchHaystack(artwork, enabled), query);
 
 // ---------------------------------------------------------------------------
 // The structured query: its parse, its filters, its order and its facets
