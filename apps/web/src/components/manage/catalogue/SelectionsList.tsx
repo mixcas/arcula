@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Pagination,
+  Select,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
@@ -17,12 +25,21 @@ import CardGrid from "@/components/manage/layout/CardGrid";
 import SelectionCard from "@/components/manage/catalogue/SelectionCard";
 import SelectionVisibilityBadge from "@/components/manage/catalogue/SelectionVisibilityBadge";
 import { checkedOrder } from "@/components/manage/catalogue/curationOrder";
+import { RECORDS_PER_PAGE_OPTIONS } from "@/components/manage/catalogue/artworksSort";
+import {
+  fromSelectionsSort,
+  SELECTIONS_SORT_OPTIONS,
+  sortSelections,
+  toSelectionsSort,
+  type SelectionsSortState,
+} from "@/components/manage/catalogue/selectionsSort";
 import { relativeTime } from "@/utils/relativeTime";
 import { selectionService } from "@/services/selectionService";
 import { ApiRequestError } from "@/services/api";
 import {
   DEFAULT_USER_SETTINGS,
   readUserSettings,
+  writeSelectionsSort,
   writeSelectionsView,
   type SelectionsView,
 } from "@/userSettings";
@@ -98,7 +115,7 @@ interface SelectionsListProps {
  * Catalogue and list loads and the create form, so a refetch after a delete is
  * still the server's answer rather than a local splice.
  *
- * Four things are not obvious from the markup:
+ * Five things are not obvious from the markup:
  *
  * - **The Grid and the Table share one selection.** A tick is an id in one
  *   list, so a card's checkbox and the table's row checkbox cannot disagree,
@@ -106,11 +123,14 @@ interface SelectionsListProps {
  *   checkbox.
  * - **Select all is page-scoped.** It reads and removes exactly the ids on the
  *   page being shown, so one click never arms a delete of Selections the
- *   member has not seen. With no pager yet that is the whole list; #507 adds
- *   the slice without changing the rule.
- * - **The view is remembered.** It starts from the default (Grid) so the
- *   server and first client frame agree, then reads stored settings on mount.
- *   Switching the view touches nothing else, so ticks, page and sort survive.
+ *   member has not seen.
+ * - **Sorting happens over the whole set.** The page is sliced from the sorted
+ *   result; the sort control sits in the toolbar in both layouts because the
+ *   Table deliberately has no sortable headers.
+ * - **The view and the sort are remembered.** They start from the defaults
+ *   (Grid, Name A–Z) so the server and first client frame agree, then read
+ *   stored settings on mount. Switching the view touches nothing else; a sort
+ *   change returns to page 1 and keeps the ticks; a page change keeps both.
  * - **Ticked ids are keyed by a query-transition token.** When #506 adds the
  *   search, a committed query bumps the token and a ticked set from the old
  *   result is no longer read.
@@ -139,15 +159,35 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
   const [view, setView] = useState<SelectionsView>(
     DEFAULT_USER_SETTINGS.selectionsView,
   );
+  const [sort, setSort] = useState<SelectionsSortState>(
+    fromSelectionsSort(DEFAULT_USER_SETTINGS.selectionsSort),
+  );
 
-  // Read the remembered view once, after mount: reading storage during render
-  // would make the browser's first frame disagree with the server's. The
-  // updater keeps the current value when storage already equals it.
+  // Page and per-page are this visit's: the page starts at 1 and the size at
+  // the first offered option, so neither is remembered. The page is keyed by
+  // the query transition, as the ticked ids are.
+  const [pageState, setPageState] = useState({
+    forToken: resetToken,
+    page: 1,
+  });
+  const page = pageState.forToken === resetToken ? pageState.page : 1;
+  const [recordsPerPage, setRecordsPerPage] = useState(
+    RECORDS_PER_PAGE_OPTIONS[0],
+  );
+
+  // Read the remembered view and sort once, after mount: reading storage during
+  // render would make the browser's first frame disagree with the server's.
+  // The updaters keep the current value when storage already equals it.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const settings = readUserSettings();
     setView((current) =>
       current === settings.selectionsView ? current : settings.selectionsView,
+    );
+    setSort((current) =>
+      toSelectionsSort(current) === settings.selectionsSort
+        ? current
+        : fromSelectionsSort(settings.selectionsSort),
     );
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -155,6 +195,16 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
   const changeView = (next: SelectionsView) => {
     setView(next);
     writeSelectionsView(next);
+  };
+
+  // The one sort control is visible in both layouts, so persisting here is the
+  // only write point. A new order rarely leaves the current offset in range,
+  // and landing on an empty page reads as a bug; the ticked ids are deliberately
+  // untouched — reordering is not a new view.
+  const changeSort = (next: SelectionsSortState) => {
+    setSort(next);
+    writeSelectionsSort(toSelectionsSort(next));
+    setPageState({ forToken: resetToken, page: 1 });
   };
 
   // Ticks are ids, not rows: a refetch replaces every row object. They are
@@ -178,10 +228,28 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
       ids: checkedOrder(selectedIds, ids),
     });
 
-  // Page and sort are the shapes #507 fills in. Today there is one page in the
-  // server's Name A–Z order, and nothing here resets either — so switching the
-  // view keeps both by construction.
-  const pageRecords = selections;
+  // The whole list is sorted once, then sliced: sorting the visible page would
+  // reorder one page and leave the rest in a nonsense order. The page is
+  // clamped to the row count without a setState-in-effect, so a delete that
+  // shortens the list shows the highest valid page until the member pages by
+  // hand.
+  const sortedSelections = useMemo(
+    () => sortSelections(selections, sort),
+    [selections, sort],
+  );
+  const pageCount = Math.max(
+    1,
+    Math.ceil(sortedSelections.length / recordsPerPage),
+  );
+  const effectivePage = Math.min(page, pageCount);
+  const pageRecords = useMemo(
+    () =>
+      sortedSelections.slice(
+        (effectivePage - 1) * recordsPerPage,
+        effectivePage * recordsPerPage,
+      ),
+    [sortedSelections, effectivePage, recordsPerPage],
+  );
   const pageIds = useMemo(
     () => pageRecords.map((record) => record.id),
     [pageRecords],
@@ -190,8 +258,11 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
     pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
 
   const selectedRecords = useMemo(
-    () => selections.filter((selection) => selectedIds.includes(selection.id)),
-    [selections, selectedIds],
+    () =>
+      sortedSelections.filter((selection) =>
+        selectedIds.includes(selection.id),
+      ),
+    [sortedSelections, selectedIds],
   );
 
   // As on the artworks list, a row/card that silently closes and then fails
@@ -393,6 +464,24 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
         </Group>
 
         <Group gap="sm" wrap="wrap">
+          {/* One sort control for both layouts: the Table has no sortable
+              headers, so this select is the only place the order changes — and
+              it reads and writes the single shared sort, so toggling the view
+              cannot make the two disagree. */}
+          <Select
+            aria-label="Sort"
+            data={SELECTIONS_SORT_OPTIONS}
+            value={toSelectionsSort(sort)}
+            onChange={(value) => {
+              if (value !== null) {
+                changeSort(fromSelectionsSort(value));
+              }
+            }}
+            w={180}
+            size="xs"
+            allowDeselect={false}
+            comboboxProps={{ withinPortal: true }}
+          />
           {/* The Grid has no header checkbox, so Select all lives here. It is
               page-scoped and flips to Clear selection exactly as the artworks
               grid's control does. */}
@@ -421,34 +510,91 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
       </Group>
 
       {view === "grid" ? (
-        <CardGrid>
-          {selections.map((selection) => (
-            <SelectionCard
-              key={selection.id}
-              selection={selection}
-              catalogueKind={catalogue.kind}
-              catalogueParam={catalogueParam}
-              selected={selectedIds.includes(selection.id)}
-              onSelectedChange={(selected) =>
-                changeSelection(
-                  selected
-                    ? [...new Set([...selectedIds, selection.id])]
-                    : selectedIds.filter((id) => id !== selection.id),
-                )
-              }
-              onConfirmDelete={confirmDelete}
-            />
-          ))}
-        </CardGrid>
+        <Stack gap="md">
+          <CardGrid>
+            {pageRecords.map((selection) => (
+              <SelectionCard
+                key={selection.id}
+                selection={selection}
+                catalogueKind={catalogue.kind}
+                catalogueParam={catalogueParam}
+                selected={selectedIds.includes(selection.id)}
+                onSelectedChange={(selected) =>
+                  changeSelection(
+                    selected
+                      ? [...new Set([...selectedIds, selection.id])]
+                      : selectedIds.filter((id) => id !== selection.id),
+                  )
+                }
+                onConfirmDelete={confirmDelete}
+              />
+            ))}
+          </CardGrid>
+
+          {/* The Grid's footer, where the Table's datatable footer holds the
+              same two facts: the page size on the left, the pager on the
+              right. The per-page control stays on a one-page list; only the
+              pager is meaningless there. */}
+          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+            <Group gap="xs" align="center">
+              <Text size="sm" c="dimmed">
+                Selections per page
+              </Text>
+              <Select
+                aria-label="Selections per page"
+                data={RECORDS_PER_PAGE_OPTIONS.map((option) => ({
+                  value: String(option),
+                  label: String(option),
+                }))}
+                value={String(recordsPerPage)}
+                onChange={(value) => {
+                  if (value !== null) setRecordsPerPage(Number(value));
+                }}
+                w={80}
+                size="xs"
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: true }}
+              />
+            </Group>
+            {pageCount > 1 ? (
+              <Pagination
+                value={effectivePage}
+                onChange={(next) =>
+                  setPageState({ forToken: resetToken, page: next })
+                }
+                total={pageCount}
+                withEdges
+              />
+            ) : null}
+          </Group>
+        </Stack>
       ) : (
         <DataTable<SelectionPageRow>
           idAccessor="id"
-          records={selections}
+          records={pageRecords}
           columns={columns}
           selectedRecords={selectedRecords}
           onSelectedRecordsChange={(selected) =>
             changeSelection(selected.map((selection) => selection.id))
           }
+          page={effectivePage}
+          onPageChange={(next) =>
+            setPageState({ forToken: resetToken, page: next })
+          }
+          totalRecords={sortedSelections.length}
+          recordsPerPage={recordsPerPage}
+          onRecordsPerPageChange={setRecordsPerPage}
+          recordsPerPageOptions={RECORDS_PER_PAGE_OPTIONS}
+          recordsPerPageLabel="Selections per page"
+          // The datatable's own footer, with the pager left out on a one-page
+          // list. The page-size control is the footer's other half and stays.
+          renderPagination={({ state, Controls }) => (
+            <>
+              <Controls.Text />
+              <Controls.PageSizeSelector />
+              {state.totalPages > 1 ? <Controls.Pagination /> : null}
+            </>
+          )}
           withTableBorder
           highlightOnHover
           striped={false}

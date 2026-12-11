@@ -830,6 +830,7 @@ describe("ArtworksList", () => {
         artworksView: "table",
         artworksSort: "title-asc",
         selectionsView: "grid",
+        selectionsSort: "name-asc",
       });
     });
 
@@ -1072,8 +1073,9 @@ describe("ArtworksList", () => {
         version: 1,
         artworksView: "grid",
         artworksSort: "artist-desc",
-        // The Selections view rides in the same object, untouched.
+        // The Selections preferences ride in the same object, untouched.
         selectionsView: "grid",
+        selectionsSort: "name-asc",
       });
     });
 
