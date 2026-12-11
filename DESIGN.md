@@ -1441,10 +1441,10 @@ placeholder, a dead grant re-locks, a Selection made private or deleted while
 the export ran ends it in the page's own state.
 
 The dashboard lists owned and shared catalogues together in the shared
-two-column card grid — one card per row below the medium breakpoint, two above,
-at the same container width as the Selections page — in the API's name order, a
-media column on the left and a copy column on the right, so one catalogue and
-ten read the same way. Each
+two-column card grid — one card per row below the medium breakpoint (Mantine's
+`md`, 62em), two above, at the same container width as the Selections page — in
+the API's name order, a media column on the left and a copy column on the right,
+so one catalogue and ten read the same way. Each
 card's name is a real link to its manage page and its hit area stretches over
 the whole card; the copy column names the kind, the live Artwork count (drafts
 included, deleted works excluded: "1 artwork", "12 artworks") and, on a shared
