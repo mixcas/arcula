@@ -57,14 +57,15 @@ vi.mock("@/services/selectionService", () => ({
   },
 }));
 
-// The viewport stub. `wide` answers every min-width query as a browser at that
-// width would; the default is narrow, so the card grid paints one column.
+// The viewport stub. A wide one answers exactly the shared grid's medium
+// breakpoint — Mantine's `md`, 62em — so a drift to another query fails the
+// two-column test; the default is narrow, so the grid paints one column.
 const stubViewport = (wide = false) => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
     value: (query: string) => ({
-      matches: query === "" || (wide && query.includes("min-width")),
+      matches: query === "" || (wide && query === "(min-width: 62em)"),
       media: query,
       onchange: null,
       addListener: () => undefined,
@@ -767,24 +768,15 @@ describe("SelectionsPage", () => {
       });
     });
 
-    it("paints one column below the medium breakpoint and two above it", async () => {
+    it("renders one card per row in the shared semantic list at the narrow default", async () => {
       listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
-      const { unmount } = renderPage();
-
-      // The default stub is narrow: one card per row.
-      expect((await screen.findByRole("list")).style.gridTemplateColumns).toBe(
-        "repeat(1, minmax(0, 1fr))",
-      );
-      unmount();
-
-      stubViewport(true);
       renderPage();
-      // The wide viewport is read after mount, as the artwork grid's is.
-      await waitFor(() =>
-        expect(screen.getByRole("list").style.gridTemplateColumns).toBe(
-          "repeat(2, minmax(0, 1fr))",
-        ),
-      );
+
+      // The shared grid's narrow arrangement, inside the shared semantic list.
+      // The dashboard suite is the one place that pins both column counts.
+      const list = await screen.findByRole("list");
+      expect(list.style.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))");
+      expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     });
 
     it("selects the visible page from one control and flips it to Clear selection", async () => {
