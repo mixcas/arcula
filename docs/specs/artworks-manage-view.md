@@ -29,8 +29,8 @@ Where it lands:
   model and the sorter both views use.
 - `apps/web/src/components/manage/catalogue/ArtworksList.tsx` — the parent that
   owns view, sort, page, page size and selection, and renders the toolbar.
-- `apps/web/src/components/manage/catalogue/ArtworksViewToggle.tsx` — the
-  icon-only segmented control.
+- `apps/web/src/components/manage/ViewToggle.tsx` — the icon-only segmented
+  control, shared by the manage surfaces.
 - `apps/web/src/components/manage/catalogue/ArtworksGrid.tsx` and
   `ArtworkCard.tsx` — the grid and one masonry card.
 - `apps/web/src/components/manage/catalogue/ArtworksTable.tsx` — kept, reduced
