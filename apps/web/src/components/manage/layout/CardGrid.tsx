@@ -29,8 +29,9 @@ interface CardGridProps {
  */
 const CardGrid: React.FC<CardGridProps> = ({ children, busy = false }) => {
   const twoAcross = useMediaQuery("(min-width: 62em)");
-  // `toArray` drops nothing real but flattens fragments and ignores `null`
-  // slots, so a caller that filters its cards still gets an honest count.
+  // `toArray` flattens nested arrays and ignores `null` slots, so a caller
+  // that filters its cards still gets an honest count. A fragment counts as
+  // one child; both callers pass their mapped cards directly.
   const cardCount = React.Children.toArray(children).length;
   const columns = twoAcross && cardCount > 1 ? 2 : 1;
   return (

@@ -72,8 +72,9 @@ list. The sort is remembered; the page and page size are not.
 
 Both the Selections list and the dashboard render through the same two-column
 card grid, so a Selection card and a catalogue card are the same size and shape
-at the same width. A lone card is the exception: it takes the whole row at every
-viewport, because two columns would leave the only card at half width.
+at the same width. A grid holding a single card — including the last page of a
+longer list — gives it the whole row at every viewport, because two columns
+would leave the only card at half width.
 
 ## Implementation Decisions
 
@@ -307,7 +308,8 @@ test file of their own because the surfaces exercise them.
   deliberate, and stated here so the next change does not move one half alone.
 - The shared grid paints one column on the server and the first client frame,
   then reflows to two above the medium breakpoint (Mantine's `md`, 62em) after
-  mount — the same accepted trade the artwork grid makes. Reading the viewport
+  mount when it holds more than one card — the same accepted trade the artwork
+  grid makes. A single-card grid stays one wide column. Reading the viewport
   during the first render would make hydration disagree with the server.
 - Four covers in curator order is the one thing a Selection card does not share
   with the dashboard's newest-first mosaic; every other panel and copy-column
