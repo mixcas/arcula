@@ -241,12 +241,14 @@ export const searchQueryOverflowMessage = (
     : `Search is limited to ${MAX_SEARCH_TERMS} words`;
 
 /**
- * The address suffix that carries a committed query from the catalogue page
- * to the pages that return to it: `?q=…`, or "" when there is nothing to search
- * for. Built from `q` alone — URLSearchParams does the encoding — so no other
- * parameter can follow the user back.
+ * The address suffix that carries a committed query between a list and the
+ * pages that return to it: `?q=…`, or "" when there is nothing to search for.
+ * Both lists build it — the Catalogue's artworks and a Catalogue's Selections —
+ * so the two searches cannot word their addresses differently. Built from `q`
+ * alone — URLSearchParams does the encoding — so no other parameter can follow
+ * the user back.
  */
-export const artworkSearchSuffix = (query: string): string => {
+export const searchQuerySuffix = (query: string): string => {
   const trimmed = query.trim();
   return trimmed === ""
     ? ""

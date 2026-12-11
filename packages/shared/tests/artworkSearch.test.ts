@@ -14,7 +14,6 @@ import {
   MAX_SEARCH_FILTER_FIELDS,
   MAX_SEARCH_FILTER_VALUES,
   artworkFacets,
-  artworkSearchSuffix,
   compareArtworksForList,
   isBlankSearchQuery,
   matchesArtworkFilters,
@@ -22,6 +21,7 @@ import {
   matchesTextSearch,
   parseArtworkSearchQuery,
   searchQueryOverflow,
+  searchQuerySuffix,
   type ArtworkFilterable,
   type ArtworkFilterField,
   type ArtworkSearchFilters,
@@ -353,10 +353,10 @@ describe("the shared caps", () => {
 
 describe("the query suffix", () => {
   it("appends an encoded q only when there is something to search for", () => {
-    expect(artworkSearchSuffix("")).toBe("");
-    expect(artworkSearchSuffix("   ")).toBe("");
-    expect(artworkSearchSuffix("picasso blue")).toBe("?q=picasso+blue");
-    expect(artworkSearchSuffix("a&b=c")).toBe("?q=a%26b%3Dc");
+    expect(searchQuerySuffix("")).toBe("");
+    expect(searchQuerySuffix("   ")).toBe("");
+    expect(searchQuerySuffix("picasso blue")).toBe("?q=picasso+blue");
+    expect(searchQuerySuffix("a&b=c")).toBe("?q=a%26b%3Dc");
   });
 });
 

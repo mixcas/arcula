@@ -36,11 +36,11 @@ import { catalogueService } from "@/services/catalogueService";
 import { artworkService } from "@/services/artworkService";
 import {
   catalogueSlug,
-  artworkSearchSuffix,
   MAX_SEARCH_QUERY_LENGTH,
   parseId,
   resolveArtworkFields,
   searchQueryOverflow,
+  searchQuerySuffix,
 } from "@arcula/shared";
 import ArtworksList from "./catalogue/ArtworksList";
 import type { Artwork, Catalogue } from "@arcula/shared";
@@ -65,7 +65,7 @@ const CataloguePage: React.FC = () => {
   // Only the two pages that return here carry the search. Built from `q`
   // alone, so an unrelated parameter can never leak into a page that does not
   // read it; URLSearchParams does the encoding.
-  const searchSuffix = artworkSearchSuffix(query);
+  const searchSuffix = searchQuerySuffix(query);
 
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [artworks, setArtworks] = useState<Artwork[]>([]);
