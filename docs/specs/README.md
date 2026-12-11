@@ -17,5 +17,6 @@ may still say "Collection" and says so in its own header.
 | [PDF export](pdf-export.md)                     | The Catalogue PDF: membership, order, page plan, geometry and fonts                                  | Changing what the Catalogue PDF prints or how its pages are built |
 | [PDF import](pdf-import.md)                     | Extracting a source PDF in the browser and staging its candidates                                    | Changing how a source PDF is read or its candidates reviewed      |
 | [Selections](selections.md)                     | A curated, ordered subset with its own address and audience                                          | Changing what a Selection is, its address, audience or PDF        |
+| [Selections manage view](selections-views.md)   | The Selections list's Table and Grid, server-side name search, browser sort and paging, and its card | Changing the Selections list's views, search, sort or paging      |
 
 Open a spec for its full contract; this table only decides which one to open.

@@ -274,8 +274,11 @@ POST   /api/v1/selections/:selectionId/unlock                         public
   (`invalid`), and both answer the updated manage read.
 - **Delete** stamps `deletedAt`, deletes the Selection's grants and leaves every
   work, photo and the Catalogue itself untouched, in one transaction.
-- **Privacy and ordering** of the member list: name order, with each row's
-  `workCount` and `updatedAt`.
+- **Privacy and the member list**: the list answers every member of the
+  Catalogue, each row carrying its live-work count, last change and required
+  card covers. Its default order is Name A–Z; the Table/Grid views, the
+  server-side name search, the browser-side sort and paging, and the card are
+  the contract in [Selections manage view](selections-views.md).
 - **The public read** answers `{ selection, catalogueName, skin, skinOptions,
 kind, artworkFields }` — the source Catalogue's name as a credit, plus the
   presentation the Selection inherits (its skin and raw options, its Kind and
@@ -394,11 +397,16 @@ description?, isPublic, createdAt?, updatedAt? }` and the public read's
   carries it so the public PDF can print it), and never link a work to the
   Catalogue's artwork address: the link is `/selection/{slug}/artwork/{slug}`
   (Q15).
-- **Manage pages.** `SelectionsPage` is the list, the create modal, a **Delete**
-  action on each row with its own confirmation, and checkbox selection with
-  **Delete selected** for the checked rows. One dialog serves both: the single
-  delete and the parallel per-id deletes refetch before notifying, and a partial
-  failure shows what remains.
+- **Manage pages.** `SelectionsPage` loads the Catalogue and its list, owns the
+  address's `?q=` search and its 300 ms commit, and the create modal.
+  `SelectionsList` renders the list's two views — Grid by default, with the
+  remembered Table/Grid toggle — its one sort select, 25/50 paging, page-scoped
+  Select all, a **Delete** action on each card or row with its own confirmation,
+  and checkbox selection with **Delete selected**. One dialog serves both delete
+  paths: the single delete and the parallel per-id deletes refetch before
+  notifying, and a partial failure shows what remains. The view, search, sort,
+  paging, card, states and reset rules are
+  [Selections manage view](selections-views.md).
   `SelectionPage` is one Selection: a settings block (name, description,
   visibility, password, Delete) and the ordered works list. The list is its own
   component, not `ArtworksTable`: no sort, no paging, a drag handle per row and
@@ -469,8 +477,11 @@ tier must pin:
 - **Web.** The public pages' five states and the slug rewrite; the lock screen
   extracting cleanly for both callers; the skin's selection view with the
   subject and no Catalogue link; the manage list's add/remove/reorder and its
-  row and bulk delete; the publish confirmation's warning bullets including
-  the Draft count when there is one; the PDF plan's order.
+  row and bulk delete; the Selections manage view's toggle and remembered
+  preference, card and table, address search, sort, paging, states and reset
+  rules ([Selections manage view](selections-views.md)); the publish
+  confirmation's warning bullets including the Draft count when there is one;
+  the PDF plan's order.
 - **Mutation bar.** Each of the above is accepted only when changing the line it
   claims to cover turns it red — the verdict's `selection.isPublic`, the
   works' `position`, the cookie's Selection id, the plan's sort, the warning's
@@ -488,7 +499,8 @@ tier must pin:
   pages themselves do not show it.
 - A cap on how many Selections a Catalogue may hold.
 - Restoring a deleted Selection from the app.
-- Selection search or facets.
+- Selection facets. Name search is not out of scope: it is part of
+  [Selections manage view](selections-views.md).
 
 ## Further Notes
 
