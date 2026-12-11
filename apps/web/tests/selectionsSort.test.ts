@@ -26,6 +26,7 @@ const selection = (
   name: "Untitled",
   isPublic: false,
   workCount: 0,
+  coverUrls: [],
   createdAt: at(1),
   updatedAt: at(1),
   ...overrides,
