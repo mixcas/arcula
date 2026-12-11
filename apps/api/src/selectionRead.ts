@@ -24,6 +24,7 @@ import {
 } from "@arcula/db";
 import {
   artworkFieldDeviationsSchema,
+  matchesTextSearch,
   type ArtworkRead,
   type SelectionPageRow,
   type SelectionPublicRead,
@@ -143,6 +144,11 @@ export function readPublicSelection(
  * A Catalogue's live Selections, name-ordered, each with its live-work count
  * and the card's covers.
  *
+ * A present `search` narrows the rows by **name only** before anything is
+ * counted: the description is not searched, because neither layout renders it
+ * and a match no one can see reads as a bug, and filtering first is what makes
+ * the counts pay only for the rows returned.
+ *
  * Counts are read in one grouped query keyed by the live Selection ids the
  * list already loaded. A Selection with no rows is absent from the group and
  * counts zero; a deleted work is excluded by the join's own condition, so a
@@ -157,17 +163,20 @@ export function readPublicSelection(
  */
 export async function readSelectionPage(
   catalogue: CatalogueRow,
+  search: string | null,
 ): Promise<SelectionPageRow[]> {
-  const rows = await db
-    .select()
-    .from(selectionsTable)
-    .where(
-      and(
-        eq(selectionsTable.catalogueId, catalogue.id),
-        isNull(selectionsTable.deletedAt),
-      ),
-    )
-    .orderBy(asc(selectionsTable.name), asc(selectionsTable.id));
+  const rows = (
+    await db
+      .select()
+      .from(selectionsTable)
+      .where(
+        and(
+          eq(selectionsTable.catalogueId, catalogue.id),
+          isNull(selectionsTable.deletedAt),
+        ),
+      )
+      .orderBy(asc(selectionsTable.name), asc(selectionsTable.id))
+  ).filter((row) => search === null || matchesTextSearch(row.name, search));
 
   if (rows.length === 0) return [];
 

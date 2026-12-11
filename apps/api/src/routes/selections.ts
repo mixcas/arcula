@@ -39,6 +39,9 @@ import {
   selectionUpdateSchema,
   selectionWorksReplaceSchema,
   selectionWorksSchema,
+  isBlankSearchQuery,
+  searchQueryOverflow,
+  searchQueryOverflowMessage,
   type SelectionCreatePayload,
   type SelectionPdfSettingsWritePayload,
   type SelectionUnlockPayload,
@@ -81,18 +84,33 @@ export const selectionRoutes = new Hono();
 // GET …/selections — the Catalogue's live Selections, name-ordered, each with
 // its live-work count, its card covers and last change. The envelope is an
 // object so a page fact can join it later; the route answers every member of
-// the Catalogue. The row the membership verdict loaded is the one the cover
-// read needs, so no second catalogue load happens.
+// the Catalogue. The row the membership verdict loaded is the one the read
+// needs — for the cover read's catalogue scope — so no second load happens.
+//
+// An optional `q` narrows the list by name, case- and accent-insensitively.
+// Its questions are answered in order: the Catalogue must exist and the caller
+// must be a member before a malformed query is a validation error — a
+// stranger's cap is not a fact they may learn. Absent, empty or whitespace-
+// only `q` is no search at all.
 selectionRoutes.get(
   "/catalogues/:catalogueId/selections",
   requireSession,
   async (c) => {
-    const catalogueId = param(c, "catalogueId");
     const catalogue = await memberCatalogueForSelection(
       c.get("user").id,
-      catalogueId,
+      param(c, "catalogueId"),
     );
-    return c.json({ selections: await readSelectionPage(catalogue) });
+    const rawQuery = c.req.query("q");
+    const search =
+      rawQuery !== undefined && !isBlankSearchQuery(rawQuery) ? rawQuery : null;
+    if (search !== null) {
+      const overflow = searchQueryOverflow(search);
+      if (overflow !== null) {
+        const message = searchQueryOverflowMessage(overflow);
+        throw new ApiError("validation", message, { fields: { q: message } });
+      }
+    }
+    return c.json({ selections: await readSelectionPage(catalogue, search) });
   },
 );
 

@@ -19,6 +19,7 @@ import {
   isBlankSearchQuery,
   matchesArtworkFilters,
   matchesArtworkSearch,
+  matchesTextSearch,
   parseArtworkSearchQuery,
   searchQueryOverflow,
   type ArtworkFilterable,
@@ -255,6 +256,39 @@ describe("the Catalogue's enabled fields", () => {
         none,
       ),
     ).toBe(false);
+  });
+});
+
+describe("matching one text", () => {
+  it("ignores case and accents, as the field matcher does", () => {
+    expect(matchesTextSearch("García", "garcia")).toBe(true);
+    expect(matchesTextSearch("Blue Period", "BLUE")).toBe(true);
+    expect(matchesTextSearch("Cézanne", "cezanne")).toBe(true);
+  });
+
+  it("treats punctuation as a separator and requires every term", () => {
+    expect(matchesTextSearch("García, 2026", "garcia 2026")).toBe(true);
+    expect(matchesTextSearch("García, 2026", "garcia, 2026")).toBe(true);
+    expect(matchesTextSearch("García, 2026", "garcia 2025")).toBe(false);
+    expect(matchesTextSearch("Harbour at Dusk", "harbour monet")).toBe(false);
+  });
+
+  it("matches a term as a substring of the text", () => {
+    expect(matchesTextSearch("Gallery shortlist", "short")).toBe(true);
+    // A term only has to appear within the text, so it may sit inside a word.
+    expect(matchesTextSearch("Gallery shortlist", "list")).toBe(true);
+    expect(matchesTextSearch("Gallery shortlist", "gallery winter")).toBe(
+      false,
+    );
+  });
+
+  it("matches nothing when a committed query normalizes to zero terms", () => {
+    expect(matchesTextSearch("Blue", "—")).toBe(false);
+    expect(matchesTextSearch("Blue", " , . ! ")).toBe(false);
+    // A blank query is no search and never reaches the predicate; if it does,
+    // it matches nothing rather than everything.
+    expect(matchesTextSearch("Blue", "")).toBe(false);
+    expect(matchesTextSearch("Blue", "   ")).toBe(false);
   });
 });
 

@@ -55,8 +55,6 @@ import {
   artworkPhotos as artworkPhotosTable,
 } from "@arcula/db";
 import {
-  MAX_SEARCH_QUERY_LENGTH,
-  MAX_SEARCH_TERMS,
   artworkFacets,
   compareArtworksForList,
   matchesArtworkFilters,
@@ -64,6 +62,7 @@ import {
   parseArtworkSearchQuery,
   resolveArtworkFields,
   searchQueryOverflow,
+  searchQueryOverflowMessage,
   type ArtworkFacets,
   type ArtworkRead,
   type ArtworkSearchProblem,
@@ -391,13 +390,7 @@ async function readArtworkListInMode(
 
 /** The free-text search's cap, as the problem the route answers with. */
 function overflowProblem(overflow: SearchQueryOverflow): ArtworkSearchProblem {
-  return {
-    field: "q",
-    message:
-      overflow === "too-long"
-        ? `Search is limited to ${MAX_SEARCH_QUERY_LENGTH} characters`
-        : `Search is limited to ${MAX_SEARCH_TERMS} words`,
-  };
+  return { field: "q", message: searchQueryOverflowMessage(overflow) };
 }
 
 /**

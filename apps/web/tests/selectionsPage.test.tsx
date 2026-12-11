@@ -2,6 +2,7 @@
 import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,7 +14,14 @@ import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { Notifications, notifications } from "@mantine/notifications";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   catalogueSlug,
@@ -109,7 +117,25 @@ const row = (
 
 const AddressProbe: React.FC = () => {
   const location = useLocation();
-  return <div data-testid="address">{location.pathname}</div>;
+  const navigationType = useNavigationType();
+  const navigate = useNavigate();
+  return (
+    <>
+      <div data-testid="address">{location.pathname + location.search}</div>
+      <div data-testid="navigation-type">{navigationType}</div>
+      {/* The address is the source of truth, so the probe can drive it the way
+          a link, Back or Forward would: a route change the page did not type. */}
+      <button
+        onClick={() =>
+          void navigate(`/manage/catalogue/${CATALOGUE_ID}/selections?q=winter`)
+        }
+      >
+        Go to winter
+      </button>
+      <button onClick={() => void navigate(-1)}>Back</button>
+      <button onClick={() => void navigate(1)}>Forward</button>
+    </>
+  );
 };
 
 const renderPage = (entry = `/manage/catalogue/${CATALOGUE_ID}/selections`) =>
@@ -897,6 +923,306 @@ describe("SelectionsPage", () => {
     });
   });
 
+  describe("the search", () => {
+    const address = () => screen.getByTestId("address").textContent ?? "";
+    const searchInput = () =>
+      screen.getByRole("textbox", { name: "Search selections" });
+
+    // Typing is only real once the pause passes: the debounce is the one
+    // timer under test, so the fake clock is switched on for exactly that.
+    const typeAndCommit = async (text: string) => {
+      vi.useFakeTimers();
+      try {
+        fireEvent.change(searchInput(), { target: { value: text } });
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
+        // Let the navigation's read settle before the clock goes back.
+        await Promise.resolve();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    const fair = () => row({ id: "s1", name: "Fair 2026" });
+    const winter = () => row({ id: "s2", name: "Winter show" });
+    const garcia = () => row({ id: "s3", name: "García shortlist" });
+
+    it("commits a typed query to the address after the pause, as a replace", async () => {
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(query === "" ? [fair(), winter()] : [winter()]),
+      );
+      renderPage();
+      await screen.findByRole("checkbox", { name: "Select Fair 2026" });
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.change(searchInput(), { target: { value: "  winter " } });
+        // The draft shows at once; the address waits for the pause.
+        expect(searchInput()).toHaveValue("  winter ");
+        expect(address()).not.toContain("q=");
+        act(() => {
+          vi.advanceTimersByTime(299);
+        });
+        expect(address()).not.toContain("q=");
+        act(() => {
+          vi.advanceTimersByTime(1);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+
+      await waitFor(() => expect(address()).toContain("?q=winter"));
+      // A pause is not a Back step: the commit replaces the current entry.
+      expect(screen.getByTestId("navigation-type").textContent).toBe("REPLACE");
+      expect(listSelections).toHaveBeenLastCalledWith(CATALOGUE_ID, "winter");
+      expect(searchInput()).toHaveValue("winter");
+    });
+
+    it("reads the query from the address on load, so reload and a hand-edited query work", async () => {
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(query === "winter" ? [winter()] : [fair(), winter()]),
+      );
+      renderPage(`/manage/catalogue/${CATALOGUE_ID}/selections?q=winter`);
+
+      expect(await screen.findByText("Winter show")).toBeInTheDocument();
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument();
+      expect(searchInput()).toHaveValue("winter");
+      expect(listSelections).toHaveBeenCalledWith(CATALOGUE_ID, "winter");
+      // The canonical rewrite keeps the search rather than dropping it.
+      await waitFor(() =>
+        expect(address()).toBe(
+          `/manage/catalogue/${CATALOGUE_SLUG}/selections?q=winter`,
+        ),
+      );
+    });
+
+    it("follows Back and Forward to the query each address carried", async () => {
+      const user = userEvent.setup();
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(
+          query === "winter"
+            ? [winter()]
+            : query === "fair"
+              ? [fair()]
+              : [fair(), winter()],
+        ),
+      );
+      renderPage(`/manage/catalogue/${CATALOGUE_ID}/selections?q=fair`);
+      expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
+      expect(screen.queryByText("Winter show")).not.toBeInTheDocument();
+
+      // A route change the page did not type: the address is the source.
+      await user.click(screen.getByRole("button", { name: "Go to winter" }));
+      expect(await screen.findByText("Winter show")).toBeInTheDocument();
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
+      expect(screen.queryByText("Winter show")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Forward" }));
+      expect(await screen.findByText("Winter show")).toBeInTheDocument();
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument();
+    });
+
+    it("counts the matches and keeps the selected suffix", async () => {
+      const user = userEvent.setup();
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(query === "winter" ? [winter()] : [fair(), winter()]),
+      );
+      renderPage();
+      await screen.findByRole("checkbox", { name: "Select Winter show" });
+
+      await typeAndCommit("winter");
+      expect(await screen.findByText(/Found 1 selection/)).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Winter show" }),
+      );
+      expect(
+        screen.getByText("Found 1 selection — 1 selected"),
+      ).toBeInTheDocument();
+    });
+
+    it("shows Searching… before the first answer and Updating results… over existing rows", async () => {
+      let resolveWinter: (rows: SelectionPageRow[]) => void = () => undefined;
+      listSelections.mockImplementation((_catalogueId, query) => {
+        if (query === "winter") {
+          return new Promise<SelectionPageRow[]>((resolve) => {
+            resolveWinter = resolve;
+          });
+        }
+        return Promise.resolve([fair()]);
+      });
+      renderPage();
+      await screen.findByText("Fair 2026");
+
+      await typeAndCommit("winter");
+      // The old rows stay under the read, and the list says it is updating.
+      expect(screen.getByText("Updating results…")).toBeInTheDocument();
+      expect(screen.getByText("Fair 2026")).toBeInTheDocument();
+
+      await act(async () => {
+        resolveWinter([winter()]);
+        await Promise.resolve();
+      });
+      await screen.findByText("Winter show");
+      expect(screen.queryByText("Updating results…")).not.toBeInTheDocument();
+    });
+
+    it("distinguishes no matches from an empty catalogue, and clears the search", async () => {
+      // The first read answers with a row, the search with none, and the clear
+      // with none again: the same empty answer reads differently by address.
+      const answers: SelectionPageRow[][] = [[fair()], [], []];
+      listSelections.mockImplementation(() =>
+        Promise.resolve(answers.shift() ?? []),
+      );
+      renderPage();
+      expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
+
+      await typeAndCommit("nope");
+      expect(
+        await screen.findByText("No selections match “nope”."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("No selections yet")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Create your first selection" }),
+      ).not.toBeInTheDocument();
+
+      // The input's X carries the same accessible name; scope to the panel.
+      const panel = screen.getByText(
+        "No selections match “nope”.",
+      ).parentElement;
+      await userEvent.click(
+        within(panel as HTMLElement).getByRole("button", {
+          name: "Clear search",
+        }),
+      );
+      expect(await screen.findByText("No selections yet")).toBeInTheDocument();
+      await waitFor(() => expect(address()).not.toContain("q="));
+    });
+
+    it("keeps the rows already shown when a search fails, and Retry re-reads", async () => {
+      const user = userEvent.setup();
+      let failWinter = true;
+      listSelections.mockImplementation((_catalogueId, query) => {
+        if (query === "winter" && failWinter) {
+          return Promise.reject(new Error("offline"));
+        }
+        return Promise.resolve(query === "winter" ? [winter()] : [fair()]);
+      });
+      renderPage();
+      await screen.findByText("Fair 2026");
+
+      await typeAndCommit("winter");
+      expect(
+        await screen.findByText("Could not search the selections. Try again."),
+      ).toBeInTheDocument();
+      // The previous answer is not erased by the failure.
+      expect(screen.getByText("Fair 2026")).toBeInTheDocument();
+
+      failWinter = false;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText("Winter show")).toBeInTheDocument();
+      expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument();
+    });
+
+    it("discards a late answer to an older query", async () => {
+      let resolveWinter: (rows: SelectionPageRow[]) => void = () => undefined;
+      listSelections.mockImplementation((_catalogueId, query) => {
+        if (query === "winter") {
+          return new Promise<SelectionPageRow[]>((resolve) => {
+            resolveWinter = resolve;
+          });
+        }
+        if (query === "garcia") return Promise.resolve([garcia()]);
+        return Promise.resolve([fair()]);
+      });
+      renderPage();
+      await screen.findByText("Fair 2026");
+
+      await typeAndCommit("winter");
+      await typeAndCommit("garcia");
+      expect(await screen.findByText("García shortlist")).toBeInTheDocument();
+
+      // The older read answers after the newer one: its rows must not win.
+      await act(async () => {
+        resolveWinter([winter()]);
+        await Promise.resolve();
+      });
+      expect(screen.getByText("García shortlist")).toBeInTheDocument();
+      expect(screen.queryByText("Winter show")).not.toBeInTheDocument();
+    });
+
+    it("clears the ticks when a query commits, and A→B→A is a new transition", async () => {
+      const user = userEvent.setup();
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(
+          query === "winter"
+            ? [winter()]
+            : query === "fair"
+              ? [fair()]
+              : [fair(), winter()],
+        ),
+      );
+      renderPage();
+      await screen.findByRole("checkbox", { name: "Select Fair 2026" });
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Fair 2026" }),
+      );
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      await typeAndCommit("winter");
+      expect(await screen.findByText("Winter show")).toBeInTheDocument();
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+
+      // B→A is not a return to A's old ticks: the token moved again.
+      await typeAndCommit("fair");
+      expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+    });
+
+    it("refuses an over-cap query before sending it, with the cap's wording inline", async () => {
+      listSelections.mockResolvedValue([fair()]);
+      renderPage();
+      await screen.findByText("Fair 2026");
+
+      const elevenWords = Array.from(
+        { length: 11 },
+        (_, index) => `nope${index}`,
+      ).join(" ");
+      await typeAndCommit(elevenWords);
+
+      expect(screen.getByText("Use 10 words or fewer.")).toBeInTheDocument();
+      // Only the initial no-search read reached the service.
+      expect(listSelections).toHaveBeenCalledTimes(1);
+      expect(listSelections).toHaveBeenCalledWith(CATALOGUE_ID, "");
+      expect(address()).not.toContain("q=");
+    });
+
+    it("cancels a pending commit when the X clears the search", async () => {
+      listSelections.mockResolvedValue([fair()]);
+      renderPage();
+      await screen.findByText("Fair 2026");
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.change(searchInput(), { target: { value: "winter" } });
+        fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+        // The cancelled debounce must not put the query back a moment later.
+        act(() => {
+          vi.advanceTimersByTime(1000);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(address()).not.toContain("q=");
+      expect(searchInput()).toHaveValue("");
+    });
+  });
+
   describe("sorting and paging", () => {
     // Mantine's Select is a readonly combobox whose options live in a portal,
     // as the artworks suite reads it: open the menu, click the row by its
@@ -1172,6 +1498,45 @@ describe("SelectionsPage", () => {
       await tableShown();
       expect(sortBox()).toHaveValue("Name A–Z");
       expect(tableNames()).toEqual(["Fair 2026", "Winter show"]);
+    });
+
+    it("returns to page 1 and clears the ticks when a search commits, keeping the sort", async () => {
+      const user = userEvent.setup();
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(
+          query === "" || query === "Selection" ? numbered(30) : [],
+        ),
+      );
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      await user.click(pagerPage("2") as HTMLElement);
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 26"));
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Selection 30" }),
+      );
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "Search selections" }),
+          { target: { value: "Selection" } },
+        );
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
+        await Promise.resolve();
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // A query is a fresh view: page 1 and no ticks. The sort is not a view —
+      // searching must not reorder the rows being read — so it survives.
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 01"));
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+      expect(sortBox()).toHaveValue("Name A–Z");
+      expect(screen.getByText("Found 30 selections")).toBeInTheDocument();
     });
   });
 
