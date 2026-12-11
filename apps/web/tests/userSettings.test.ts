@@ -15,6 +15,7 @@ import {
   toArtworksSort,
   writeArtworksSort,
   writeArtworksView,
+  writeSelectionsSort,
   writeSelectionsView,
 } from "@/userSettings";
 
@@ -24,6 +25,7 @@ const DEFAULTS = {
   artworksView: "grid",
   artworksSort: "title-asc",
   selectionsView: "grid",
+  selectionsSort: "name-asc",
 };
 
 const stored = (): unknown =>
@@ -64,6 +66,7 @@ describe("parseUserSettings", () => {
           artworksView: "grid",
           artworksSort: "artist-desc",
           selectionsView: "table",
+          selectionsSort: "updated-desc",
         }),
       ),
     ).toEqual({
@@ -71,6 +74,7 @@ describe("parseUserSettings", () => {
       artworksView: "grid",
       artworksSort: "artist-desc",
       selectionsView: "table",
+      selectionsSort: "updated-desc",
     });
   });
 
@@ -146,6 +150,48 @@ describe("parseUserSettings", () => {
       artworksSort: "artist-desc",
     });
   });
+
+  it("judges the Selections sort on its own and keeps every other key", () => {
+    // The sort is a fourth independent key. A value from a vocabulary we do not
+    // have must fall back alone: a corrupt sort must not reset the remembered
+    // view it sits beside, nor either artworks key.
+    for (const selectionsSort of ["name-up", "updated", "NAME-ASC", 1, null]) {
+      expect(
+        parseUserSettings(
+          JSON.stringify({
+            version: 1,
+            artworksView: "grid",
+            artworksSort: "artist-desc",
+            selectionsView: "table",
+            selectionsSort,
+          }),
+        ),
+      ).toEqual({
+        ...DEFAULTS,
+        artworksView: "grid",
+        artworksSort: "artist-desc",
+        selectionsView: "table",
+      });
+    }
+
+    // A partial object with only the earlier keys is an older install; it reads
+    // the Selections sort as its default and keeps what it did store.
+    expect(
+      parseUserSettings(
+        JSON.stringify({
+          version: 1,
+          artworksView: "grid",
+          artworksSort: "artist-desc",
+          selectionsView: "table",
+        }),
+      ),
+    ).toEqual({
+      ...DEFAULTS,
+      artworksView: "grid",
+      artworksSort: "artist-desc",
+      selectionsView: "table",
+    });
+  });
 });
 
 describe("readUserSettings / the writes", () => {
@@ -162,6 +208,7 @@ describe("readUserSettings / the writes", () => {
         artworksView: "grid",
         artworksSort: "artist-asc",
         selectionsView: "table",
+        selectionsSort: "updated-desc",
       }),
     );
     expect(readUserSettings()).toEqual({
@@ -169,6 +216,7 @@ describe("readUserSettings / the writes", () => {
       artworksView: "grid",
       artworksSort: "artist-asc",
       selectionsView: "table",
+      selectionsSort: "updated-desc",
     });
   });
 
@@ -203,6 +251,7 @@ describe("readUserSettings / the writes", () => {
       artworksView: "table",
       artworksSort: "artist-desc",
       selectionsView: "table",
+      selectionsSort: "name-asc",
     });
 
     // And the merge is symmetrical: changing the artworks view back leaves the
@@ -213,6 +262,33 @@ describe("readUserSettings / the writes", () => {
       artworksView: "grid",
       artworksSort: "artist-desc",
       selectionsView: "table",
+      selectionsSort: "name-asc",
+    });
+  });
+
+  it("writes the Selections sort without disturbing the remembered keys", () => {
+    writeArtworksView("table");
+    writeArtworksSort("artist-desc");
+    writeSelectionsView("table");
+    writeSelectionsSort("updated-desc");
+
+    expect(stored()).toEqual({
+      version: 1,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+      selectionsView: "table",
+      selectionsSort: "updated-desc",
+    });
+
+    // A later view change is still a merge, not a replace: the sort survives it
+    // exactly as the artworks keys do.
+    writeSelectionsView("grid");
+    expect(stored()).toEqual({
+      version: 1,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+      selectionsView: "grid",
+      selectionsSort: "updated-desc",
     });
   });
 
