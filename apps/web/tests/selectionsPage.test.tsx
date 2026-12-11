@@ -971,6 +971,18 @@ describe("SelectionsPage", () => {
       expect(searchInput()).toHaveValue("winter");
     });
 
+    it("says Searching… while a load-time query's first answer is pending", async () => {
+      // The address carries a query before the list has answered: the count is
+      // not known and the Catalogue is not known to be empty, so the list says
+      // it is searching rather than claiming zero.
+      listSelections.mockImplementation(
+        () => new Promise<SelectionPageRow[]>(() => undefined),
+      );
+      renderPage(`/manage/catalogue/${CATALOGUE_ID}/selections?q=winter`);
+
+      expect(await screen.findByText("Searching…")).toBeInTheDocument();
+    });
+
     it("reads the query from the address on load, so reload and a hand-edited query work", async () => {
       listSelections.mockImplementation((_catalogueId, query) =>
         Promise.resolve(query === "winter" ? [winter()] : [fair(), winter()]),
@@ -1037,7 +1049,7 @@ describe("SelectionsPage", () => {
       ).toBeInTheDocument();
     });
 
-    it("shows Searching… before the first answer and Updating results… over existing rows", async () => {
+    it("keeps the rows on screen and says Updating results… while the next search runs", async () => {
       let resolveWinter: (rows: SelectionPageRow[]) => void = () => undefined;
       listSelections.mockImplementation((_catalogueId, query) => {
         if (query === "winter") {
@@ -1458,9 +1470,10 @@ describe("SelectionsPage", () => {
       await tableShown();
       expect(tableNames()).toHaveLength(30);
       expect(screen.getByText("Selections per page")).toBeInTheDocument();
-      const footer = document.querySelector(
-        ".mantine-datatable-pagination",
-      ) as HTMLElement;
+      // The label's container is the footer; its class is the library's own
+      // name, so the test finds it through the text a member reads.
+      const footer = screen.getByText("Selections per page")
+        .parentElement as HTMLElement;
       expect(within(footer).getByRole("button", { name: "50" })).toBeTruthy();
       expect(pagerPage("1")).toBeNull();
       expect(pagerPage("2")).toBeNull();
