@@ -79,15 +79,20 @@ import { selectionUnlockScope, unlockProtected } from "../unlock";
 export const selectionRoutes = new Hono();
 
 // GET …/selections — the Catalogue's live Selections, name-ordered, each with
-// its live-work count and last change. The envelope is an object so a page
-// fact can join it later; the route answers every member of the Catalogue.
+// its live-work count, its card covers and last change. The envelope is an
+// object so a page fact can join it later; the route answers every member of
+// the Catalogue. The row the membership verdict loaded is the one the cover
+// read needs, so no second catalogue load happens.
 selectionRoutes.get(
   "/catalogues/:catalogueId/selections",
   requireSession,
   async (c) => {
     const catalogueId = param(c, "catalogueId");
-    await memberCatalogueForSelection(c.get("user").id, catalogueId);
-    return c.json({ selections: await readSelectionPage(catalogueId) });
+    const catalogue = await memberCatalogueForSelection(
+      c.get("user").id,
+      catalogueId,
+    );
+    return c.json({ selections: await readSelectionPage(catalogue) });
   },
 );
 

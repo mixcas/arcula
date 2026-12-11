@@ -79,6 +79,7 @@ const selectionRow = (
   isPublic: false,
   isPasswordProtected: false,
   workCount: 0,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
   ...overrides,

@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { Box, Button, Card, Checkbox, Group, Stack, Text } from "@mantine/core";
 import { Link } from "react-router-dom";
 import { IconFileTypePdf, IconWorld } from "@tabler/icons-react";
 import { selectionSlug } from "@arcula/shared";
 import type { CatalogueKind, SelectionPageRow } from "@arcula/shared";
 import { catalogueSurface, kindColorVar } from "@/catalogueSurface";
+import { mosaicGridStyle, mosaicLayout } from "@/mosaicLayout";
 import { relativeTime } from "@/utils/relativeTime";
 import SelectionVisibilityBadge from "./SelectionVisibilityBadge";
 
@@ -19,6 +20,14 @@ const artworksWord = (count: number): string =>
  */
 const initialOf = (name: string): string =>
   Array.from(name.trim())[0]?.toUpperCase() ?? "";
+
+/** Every tile fills and is cropped to its cell, so one rhythm holds. */
+const mosaicTileStyle: React.CSSProperties = {
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  display: "block",
+};
 
 interface SelectionCardProps {
   selection: SelectionPageRow;
@@ -43,8 +52,13 @@ interface SelectionCardProps {
  * stays clickable.
  *
  * The panel is decorative because the heading identifies the card. It is
- * always the same reserved box, so a future mosaic (#505) can paint over the
- * monogram without resizing the card.
+ * always the same reserved box, and the mosaic of the Selection's first works
+ * is painted absolutely over the monogram, so the card never resizes as images
+ * arrive.
+ *
+ * The mosaic follows the curator's order: the list read supplies the covers in
+ * the order the works were arranged, which is the one thing a Selection's card
+ * does not share with a catalogue's newest-first mosaic.
  *
  * Web and Public PDF are plain new-tab links and are rendered for every
  * Selection, including a private one: its public page says the Selection is
@@ -63,6 +77,30 @@ const SelectionCard: React.FC<SelectionCardProps> = ({
   const { kindColor } = catalogueSurface(catalogueKind);
   const panelBackground = kindColorVar(kindColor, 3);
   const slug = selectionSlug(selection.name, selection.id);
+  const { coverUrls } = selection;
+
+  // Failures are kept per URL rather than as one "the mosaic broke" flag: a
+  // refreshed list that carries different works paints them, because their
+  // URLs were never seen. A URL that failed stays out for this mount, so a
+  // tile is dropped rather than shown broken, and the monogram returns when
+  // none survives.
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
+  const failTile = (url: string): void => {
+    setFailedUrls((previous) => {
+      if (previous.has(url)) return previous;
+      const next = new Set(previous);
+      next.add(url);
+      return next;
+    });
+  };
+  // The layout is chosen from the survivors and they keep the server's order —
+  // the curator's order, here — so four tiles whose first request fails are
+  // drawn as the three-tile arrangement rather than a four-tile grid with a
+  // hole.
+  const survivingUrls = coverUrls.filter((url) => !failedUrls.has(url));
+  const layout = mosaicLayout(survivingUrls.length);
 
   return (
     <Card
@@ -102,6 +140,36 @@ const SelectionCard: React.FC<SelectionCardProps> = ({
         >
           {initialOf(selection.name)}
         </Text>
+        {survivingUrls.length > 0 && (
+          // Absolute fill keeps the card still as images arrive; the panel is
+          // decorative and the tiles carry no control of their own. The grid
+          // paints the panel's own colour: the 2px gutter is a real gap, and
+          // without it the letter kept behind the mosaic shows through as a
+          // sliver between tiles.
+          <Box
+            data-testid="selection-mosaic"
+            style={{
+              ...mosaicGridStyle(layout),
+              background: panelBackground,
+            }}
+          >
+            {survivingUrls.map((url, index) => (
+              <img
+                key={url}
+                src={url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={() => failTile(url)}
+                style={
+                  layout.newestSpansRows && index === 0
+                    ? { ...mosaicTileStyle, gridRow: "span 2" }
+                    : mosaicTileStyle
+                }
+              />
+            ))}
+          </Box>
+        )}
       </Box>
 
       <Stack

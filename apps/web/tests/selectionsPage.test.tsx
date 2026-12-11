@@ -3,6 +3,7 @@ import React from "react";
 import "@testing-library/jest-dom/vitest";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -97,6 +98,7 @@ const row = (
   isPublic: false,
   isPasswordProtected: false,
   workCount: 0,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: {
     seconds: Math.floor((Date.now() - 2 * 24 * 60 * 60 * 1000) / 1000),
@@ -648,6 +650,95 @@ describe("SelectionsPage", () => {
       expect(await screen.findByText("Private")).toBeInTheDocument();
       expect(screen.getByText("Protected")).toBeInTheDocument();
       expect(screen.getByText("Public")).toBeInTheDocument();
+    });
+
+    describe("the card's covers", () => {
+      const covers = [
+        "/api/v1/media?key=a",
+        "/api/v1/media?key=b",
+        "/api/v1/media?key=c",
+        "/api/v1/media?key=d",
+      ];
+
+      /** The tiles actually painted, in DOM order. */
+      const tiles = (container: HTMLElement): HTMLImageElement[] =>
+        Array.from(
+          container.querySelectorAll<HTMLImageElement>(
+            "[data-testid='selection-mosaic'] img",
+          ),
+        );
+
+      it("paints the covers over the monogram, decorative and lazy", async () => {
+        listSelections.mockResolvedValue([
+          row({ id: "s1", name: "Fair 2026", coverUrls: covers }),
+        ]);
+        const { container } = renderPage();
+        await screen.findByRole("heading", { level: 2, name: "Fair 2026" });
+
+        // The row's array is the curator's order: the card paints what it
+        // receives, first tile first.
+        expect(
+          tiles(container).map((tile) => tile.getAttribute("src")),
+        ).toEqual(covers);
+
+        // The mosaic is painted inside the panel the card already marks
+        // decorative, with the monogram still beneath it, so the card's name is
+        // heard once and no anonymous image is read.
+        const mosaic = screen.getByTestId("selection-mosaic");
+        const panel = mosaic.closest<HTMLElement>("[aria-hidden='true']");
+        expect(panel).not.toBeNull();
+        expect(within(panel as HTMLElement).getByText("F")).toBeInTheDocument();
+        // Absolute over the reserved panel, so the card never resizes as the
+        // images arrive.
+        expect(mosaic.style.position).toBe("absolute");
+
+        for (const tile of tiles(container)) {
+          expect(tile).toHaveAttribute("alt", "");
+          expect(tile).toHaveAttribute("loading", "lazy");
+          expect(tile).toHaveAttribute("decoding", "async");
+        }
+      });
+
+      it("drops a failed tile and keeps the survivors in order", async () => {
+        listSelections.mockResolvedValue([
+          row({ id: "s1", name: "Fair 2026", coverUrls: covers }),
+        ]);
+        const { container } = renderPage();
+        await screen.findByRole("heading", { level: 2, name: "Fair 2026" });
+        expect(tiles(container)).toHaveLength(4);
+
+        fireEvent.error(tiles(container)[1]);
+
+        // Any tile can fail; the survivors keep the server's order and re-lay
+        // as the three-tile arrangement rather than a four-tile grid with a
+        // hole.
+        expect(
+          tiles(container).map((tile) => tile.getAttribute("src")),
+        ).toEqual([covers[0], covers[2], covers[3]]);
+        expect(
+          screen.getByTestId("selection-mosaic").style.gridTemplateColumns,
+        ).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+        expect(tiles(container)[0].style.gridRow).toBe("span 2");
+      });
+
+      it("returns to the monogram when no cover survives", async () => {
+        listSelections.mockResolvedValue([
+          row({
+            id: "s1",
+            name: "Fair 2026",
+            coverUrls: [covers[0]],
+          }),
+        ]);
+        const { container } = renderPage();
+        await screen.findByRole("heading", { level: 2, name: "Fair 2026" });
+
+        fireEvent.error(tiles(container)[0]);
+
+        expect(screen.queryByTestId("selection-mosaic")).toBeNull();
+        // No broken-image glyph: the failed <img> is gone, not hidden.
+        expect(container.querySelector("img")).toBeNull();
+        expect(screen.getByText("F")).toBeInTheDocument();
+      });
     });
 
     it("paints one column below the medium breakpoint and two above it", async () => {
