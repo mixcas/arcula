@@ -10,6 +10,7 @@ import { catalogueService } from "@/services/catalogueService";
 import { catalogueLimitForTier } from "@arcula/shared";
 import type { CatalogueDashboardRead } from "@arcula/shared";
 import CatalogueCard from "./CatalogueCard";
+import CardGrid from "./layout/CardGrid";
 import PendingInvitations from "./PendingInvitations";
 
 const ManagePage: React.FC = () => {
@@ -128,15 +129,14 @@ const ManagePage: React.FC = () => {
           </Stack>
         </Paper>
       ) : (
-        <Stack
-          component="ul"
-          gap="md"
-          style={{ listStyle: "none", paddingInlineStart: 0, margin: 0 }}
-        >
+        // The same shared grid the Selections page uses: one column on a
+        // phone, two above the medium breakpoint, at the widened `/manage`
+        // container, so a catalogue card and a selection card match.
+        <CardGrid>
           {catalogues.map((catalogue) => (
             <CatalogueCard key={catalogue.id} catalogue={catalogue} />
           ))}
-        </Stack>
+        </CardGrid>
       )}
     </>
   );
