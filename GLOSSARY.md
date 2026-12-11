@@ -332,12 +332,12 @@ A Catalogue's choices within its skin — the settings the skin itself defines. 
 Selection has none of its own: it inherits its source Catalogue's.
 _Avoid_: Theme settings, preferences
 
-**Artworks manage view**:
-How an owner or a collaborator browses a Catalogue's artworks on its manage
-page: as a **Table**, for scanning the recorded fields, or as a **Grid** of
-photo cards, for recognising the works by their images. A manage-page
-presentation only — never how a visitor sees the Catalogue, which is a skin's
-business.
+**Manage view**:
+How an owner or a collaborator browses a Catalogue's artworks or a Catalogue's
+Selections on its manage page: as a **Table**, for scanning the recorded
+fields, or as a **Grid** of cards, for recognising the works or Selections by
+their images. A manage-page presentation only — never how a visitor sees a
+Catalogue or a Selection, which is a skin's business.
 _Avoid_: Layout, list mode, display mode
 
 **Catalogue PDF**:

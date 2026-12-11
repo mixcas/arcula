@@ -864,15 +864,18 @@ Catalogue is the write verdict. Its public routes are flat and mirror the
 Catalogue's address space: `GET /selections/:selectionId`,
 `GET /selections/:selectionId/artworks`,
 `GET /selections/:selectionId/artworks/:artworkId` and
-`POST /selections/:selectionId/unlock`. The member list is name-ordered and each
-row carries its live-work count and last change; create takes a name and an
-optional description with `isPublic` defaulting to false; PATCH keeps the app's
-one meaning for a value, `null` and an absent key, and a password write revokes
-the Selection's grants in the same transaction. Append skips an id already
-present, so a double click is harmless; replace states the whole list and is the
-reorder and the remove, empty included. Both refuse an id that is not a live work
-of the source Catalogue and renumber to `0..n-1`. Delete stamps the Selection
-and deletes its grants, leaving every work, photo and the Catalogue untouched.
+`POST /selections/:selectionId/unlock`. The member list is name-ordered on the
+server and each row carries its live-work count, last change and up-to-four card
+covers in the curator's order; an optional `q` narrows it by name, case- and
+accent-insensitively, before counts and covers are paid for. Create takes a
+name and an optional description with `isPublic` defaulting to false; PATCH
+keeps the app's one meaning for a value, `null` and an absent key, and a
+password write revokes the Selection's grants in the same transaction. Append
+skips an id already present, so a double click is harmless; replace states the
+whole list and is the reorder and the remove, empty included. Both refuse an id
+that is not a live work of the source Catalogue and renumber to `0..n-1`.
+Delete stamps the Selection and deletes its grants, leaving every work, photo
+and the Catalogue untouched.
 
 **The works read is one query and one rule for every audience.** It takes live
 works only — `artworks.deletedAt IS NULL` — ordered by `position, artworkId`,
@@ -1383,12 +1386,23 @@ shell for one work: `selectionArtworkLoader` reads the Selection first, then the
 one curated work (never the works list), canonicalises both segments and folds a
 refused Selection or an uncurated work into one not-found.
 
-The curation surfaces live under the Catalogue. `SelectionsPage.tsx` is the
-name-ordered list — each row's name, visibility, live-work count and last
-change — with the empty state, the create modal, a row **Delete** with its own
-confirmation and checkbox selection with **Delete selected** for the checked
-rows; the Catalogue page's header
-gains **Selections** to the right of the search box. `SelectionPage.tsx`
+The curation surfaces live under the Catalogue. `SelectionsPage.tsx` loads the
+Catalogue and its list together and owns the address's `?q=`, its 300 ms commit
+and the create modal. `SelectionsList.tsx` owns the **Manage view**: Grid by
+default, with the remembered Table/Grid toggle, one Sort select for Name or Last
+change, 25/50 paging, the shared ticks, the count line, the page-scoped Select
+all and the delete dialogs. The search is server-side and lives in the address;
+sort and paging run in the browser over the returned list — the deliberate
+asymmetry the artworks manage view already has. `SelectionCard.tsx` is one
+Selection as a horizontal card, `layout/CardGrid.tsx` the shared two-column grid
+and `SelectionVisibilityBadge.tsx` the one home for Private/Protected/Public;
+`selectionsSort.ts` orders the whole filtered list through the shared
+`collator.ts`, and the page is sliced from that order. Below the list sit a row
+**Delete** with its own confirmation and checkbox selection with **Delete
+selected** for the checked items; both delete paths share one dialog and
+refetch before notifying, and a partial failure shows what remains. The
+Catalogue page's header gains **Selections** to the right of the search box.
+`SelectionPage.tsx`
 is one Selection: its settings block (name, description,
 Private/Public/Protected and the password), its ordered works list and its
 delete confirmation, with a **Share** menu holding **Web** and **Public PDF**
@@ -1426,9 +1440,11 @@ a still-readable Selection means the object is missing and prints the
 placeholder, a dead grant re-locks, a Selection made private or deleted while
 the export ran ends it in the page's own state.
 
-The dashboard lists owned and shared catalogues together as full-width
-horizontal cards in the API's name order — a media column on the left and a
-copy column on the right — so one catalogue and ten read the same way. Each
+The dashboard lists owned and shared catalogues together in the shared
+two-column card grid — one card per row below the medium breakpoint, two above,
+at the same container width as the Selections page — in the API's name order, a
+media column on the left and a copy column on the right, so one catalogue and
+ten read the same way. Each
 card's name is a real link to its manage page and its hit area stretches over
 the whole card; the copy column names the kind, the live Artwork count (drafts
 included, deleted works excluded: "1 artwork", "12 artworks") and, on a shared
@@ -1476,6 +1492,18 @@ fails, or no photo is usable, no image renders at all, so the broken-image
 glyph never appears. There is no cover picker and no stored
 cover: adding, replacing or deleting a photo changes the card on the next
 dashboard load.
+
+A Selection card is the same composition at the same scale: the kind-shaded
+media panel, the monogram, the up-to-four mosaic, and a copy column carrying the
+name as the one stretched link, the visibility badge and artwork count, the
+dimmed last change, Web and Public PDF, and Delete, with the tick in the
+top-right corner. The one rule it does not share is where the covers come from:
+a Selection is a curated sequence, so its mosaic is the first four works in the
+curator's order — `selection_works.position`, then artwork id — not the
+dashboard's newest-first four. A work with no usable `square_sm` Variant is
+skipped so the next one backfills, exactly as on the dashboard, and the URLs are
+catalogue-scoped because the list is member-only; a future public surface would
+need the Selection's own scope.
 
 One pure module answers what a kind means for the surface, and one answers what
 a Catalogue records. `src/catalogueSurface.ts` returns, for a kind, the kind's
