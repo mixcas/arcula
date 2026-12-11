@@ -19,6 +19,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  artworkPhotoVariants as artworkPhotoVariantsTable,
   artworkPhotos as artworkPhotosTable,
   artworks as artworksTable,
   catalogueCollaborators as collaboratorsTable,
@@ -27,11 +28,13 @@ import {
   selectionWorks as selectionWorksTable,
   selections as selectionsTable,
 } from "@arcula/db";
-import type { Selection, SelectionPage } from "@arcula/shared";
 import {
   MAX_SEARCH_QUERY_LENGTH,
   MAX_SEARCH_TERMS,
   selectionPageSchema,
+  type Selection,
+  type SelectionPage,
+  type SelectionPageRow,
 } from "@arcula/shared";
 import { closeDb, db } from "../src/db";
 import { err, freshUser, json, req, uuid } from "./helpers/api";
@@ -63,6 +66,75 @@ async function createSelection(
   expect(res.status).toBe(201);
   return await json<Selection>(res);
 }
+
+/**
+ * One photo row plus the Variants asked for, inserted straight through drizzle
+ * as the media suites seed theirs. `order` defaults to the primary zero and the
+ * default `square_sm` carries the content type the pipeline records for every
+ * generated Variant.
+ */
+async function addCoverPhoto(
+  artworkId: string,
+  opts: {
+    order?: number;
+    variants?: Array<{
+      key: "square_sm" | "medium";
+      contentType: string | null;
+    }>;
+  } = {},
+): Promise<string> {
+  const photoId = uuid();
+  await db.insert(artworkPhotosTable).values({
+    id: photoId,
+    artworkId,
+    order: opts.order ?? 0,
+    name: `${photoId}.jpg`,
+  });
+  const variants = opts.variants ?? [
+    { key: "square_sm" as const, contentType: "image/webp" },
+  ];
+  for (const variant of variants) {
+    await db.insert(artworkPhotoVariantsTable).values({
+      parentKind: "photo",
+      parentId: photoId,
+      key: variant.key,
+      width: 400,
+      height: 400,
+      size: 12_000,
+      contentType: variant.contentType,
+    });
+  }
+  return photoId;
+}
+
+/**
+ * The expected proxy path, spelled out from the key algebra rather than rebuilt
+ * with the production builder. The Catalogue's media namespace is its default
+ * one here — the owner's id — because the suite's Catalogue is created without
+ * a minted namespace.
+ */
+const squareSmOf = (artworkId: string, photoId: string): string =>
+  `/api/v1/media?key=${encodeURIComponent(
+    `artworks/${owner.userId}/${cid}/${artworkId}/photos/${photoId}_square_sm.webp`,
+  )}`;
+
+/** The list parsed with the shared schema, so a missing `coverUrls` fails here
+ *  rather than at the card. */
+const listPage = async (): Promise<SelectionPage> => {
+  const res = await req("GET", selectionsPath(cid), {
+    cookies: owner.cookies,
+  });
+  expect(res.status).toBe(200);
+  return selectionPageSchema.parse(await json(res));
+};
+
+const coversOf = (page: SelectionPage, selectionId: string): string[] => {
+  const row: SelectionPageRow | undefined = page.selections.find(
+    (entry) => entry.id === selectionId,
+  );
+  if (row === undefined) throw new Error(`no list row for ${selectionId}`);
+  return row.coverUrls;
+};
 
 beforeAll(async () => {
   owner = await freshUser("SelectionOwner");
@@ -160,6 +232,156 @@ describe("GET /catalogues/{cid}/selections", () => {
       cookies: mate.cookies,
     });
     expect(res.status).toBe(200);
+  });
+
+  describe("the cards' covers", () => {
+    it("answers the curator's order, not the works' creation order", async () => {
+      const selection = await createSelection("Covers Curated");
+      const works: string[] = [];
+      const photos: string[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        // Oldest first, so creation order is the exact reverse of the order the
+        // curation rows below give them.
+        const work = await makeArtwork(owner.userId, cid, {
+          title: `Curated ${i}`,
+          createdAt: new Date(`2026-02-0${i + 1}T10:00:00.000Z`),
+        });
+        works.push(work);
+        photos.push(await addCoverPhoto(work));
+      }
+      await db.insert(selectionWorksTable).values(
+        works.map((work, index) => ({
+          selectionId: selection.id,
+          artworkId: work,
+          // The newest work is curated first, the oldest last, and the fifth
+          // falls past the cap.
+          position: works.length - 1 - index,
+        })),
+      );
+
+      expect(coversOf(await listPage(), selection.id)).toEqual([
+        squareSmOf(works[4], photos[4]),
+        squareSmOf(works[3], photos[3]),
+        squareSmOf(works[2], photos[2]),
+        squareSmOf(works[1], photos[1]),
+      ]);
+    });
+
+    it("caps the mosaic at four works", async () => {
+      const selection = await createSelection("Covers Capped");
+      const works: string[] = [];
+      const photos: string[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const work = await makeArtwork(owner.userId, cid, {
+          title: `Capped ${i}`,
+        });
+        works.push(work);
+        photos.push(await addCoverPhoto(work));
+      }
+      await db.insert(selectionWorksTable).values(
+        works.map((work, index) => ({
+          selectionId: selection.id,
+          artworkId: work,
+          position: index,
+        })),
+      );
+
+      const covers = coversOf(await listPage(), selection.id);
+      expect(covers).toHaveLength(4);
+      expect(covers).toEqual([
+        squareSmOf(works[0], photos[0]),
+        squareSmOf(works[1], photos[1]),
+        squareSmOf(works[2], photos[2]),
+        squareSmOf(works[3], photos[3]),
+      ]);
+    });
+
+    it("skips a deleted work, a photo-less work and a missing square_sm Variant, backfilling the four slots", async () => {
+      const selection = await createSelection("Covers Backfill");
+      // Three unusable candidates come first in the curation: a deleted work
+      // that still has a photo, one with no photo, and one whose only Variant
+      // is not `square_sm`.
+      const deleted = await makeArtwork(owner.userId, cid, {
+        title: "Deleted",
+        deletedAt: new Date(),
+      });
+      const deletedPhoto = await addCoverPhoto(deleted);
+      const noPhoto = await makeArtwork(owner.userId, cid, {
+        title: "No Photo",
+      });
+      const mediumOnly = await makeArtwork(owner.userId, cid, {
+        title: "Medium Only",
+      });
+      const mediumOnlyPhoto = await addCoverPhoto(mediumOnly, {
+        variants: [{ key: "medium", contentType: "image/webp" }],
+      });
+      const usable: string[] = [];
+      const usablePhotos: string[] = [];
+      for (let i = 0; i < 4; i += 1) {
+        const work = await makeArtwork(owner.userId, cid, {
+          title: `Usable ${i}`,
+        });
+        usable.push(work);
+        usablePhotos.push(await addCoverPhoto(work));
+      }
+      await db.insert(selectionWorksTable).values([
+        { selectionId: selection.id, artworkId: deleted, position: 0 },
+        { selectionId: selection.id, artworkId: noPhoto, position: 1 },
+        { selectionId: selection.id, artworkId: mediumOnly, position: 2 },
+        ...usable.map((work, index) => ({
+          selectionId: selection.id,
+          artworkId: work,
+          position: index + 3,
+        })),
+      ]);
+
+      const covers = coversOf(await listPage(), selection.id);
+      expect(covers).toEqual(
+        usable.map((work, index) => squareSmOf(work, usablePhotos[index])),
+      );
+      // The unusable candidates contribute no entry at all.
+      expect(covers.join("")).not.toContain(deletedPhoto);
+      expect(covers.join("")).not.toContain(noPhoto);
+      expect(covers.join("")).not.toContain(mediumOnlyPhoto);
+    });
+
+    it("answers an empty array for every row, never a missing key", async () => {
+      const withNoWork = await createSelection("Covers Nothing");
+      const unusable = await createSelection("Covers Unusable");
+      const work = await makeArtwork(owner.userId, cid, {
+        title: "Photo-less",
+      });
+      await db
+        .insert(selectionWorksTable)
+        .values({ selectionId: unusable.id, artworkId: work, position: 0 });
+
+      const page = await listPage();
+      expect(coversOf(page, withNoWork.id)).toEqual([]);
+      expect(coversOf(page, unusable.id)).toEqual([]);
+    });
+
+    it("serves the covers through the catalogue-scoped square_sm media route", async () => {
+      const selection = await createSelection("Covers Route");
+      const work = await makeArtwork(owner.userId, cid, {
+        title: "Route Work",
+      });
+      const photo = await addCoverPhoto(work);
+      await db
+        .insert(selectionWorksTable)
+        .values({ selectionId: selection.id, artworkId: work, position: 0 });
+
+      const [coverUrl] = coversOf(await listPage(), selection.id);
+      expect(coverUrl).toBe(squareSmOf(work, photo));
+      const url = new URL(coverUrl, "http://localhost");
+      expect(url.pathname).toBe("/api/v1/media");
+      // Catalogue-scoped: the member list never needs the Selection's media
+      // scope, so the URL names no Selection.
+      expect(url.searchParams.get("selection")).toBeNull();
+      expect(decodeURIComponent(url.searchParams.get("key")!)).toMatch(
+        /_square_sm\.webp$/,
+      );
+      expect(coverUrl).not.toMatch(/^https?:/);
+    });
   });
 });
 
