@@ -1,11 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  CloseButton,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { DataTable, type DataTableColumn } from "mantine-datatable";
-import { IconBorderAll, IconLayoutGrid, IconTrash } from "@tabler/icons-react";
+import {
+  IconBorderAll,
+  IconLayoutGrid,
+  IconTrash,
+  IconZoom,
+} from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import {
+  MAX_SEARCH_QUERY_LENGTH,
   parseId,
   selectionSlug,
   type Catalogue,
@@ -14,6 +29,7 @@ import {
 import ViewToggle from "@/components/manage/ViewToggle";
 import type { ViewToggleSegment } from "@/components/manage/ViewToggle";
 import CardGrid from "@/components/manage/layout/CardGrid";
+import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
 import SelectionCard from "@/components/manage/catalogue/SelectionCard";
 import SelectionVisibilityBadge from "@/components/manage/catalogue/SelectionVisibilityBadge";
 import { checkedOrder } from "@/components/manage/catalogue/curationOrder";
@@ -85,7 +101,25 @@ interface SelectionsListProps {
   catalogueParam: string;
   /** The catalogue's live Selections, as the page read them. */
   selections: SelectionPageRow[];
-  /** Re-read the list after a successful delete. The page owns the error copy. */
+  /** The committed search, from the address; "" means no search. */
+  searchQuery?: string;
+  /** The input's value: the draft while it is being typed, else the query. */
+  searchValue?: string;
+  /** Why a query was refused before it was sent, if it was. */
+  searchInputError?: string | null;
+  /** A keystroke: the page debounces and commits it to the address. */
+  onSearchChange?: (text: string) => void;
+  /** Clear the input, the address and any debounce waiting to commit. */
+  onClearSearch?: () => void;
+  /** A list read is in flight; the previous rows stay on screen. */
+  fetching?: boolean;
+  /** False until the first list read has answered, success or failure. */
+  listSettled?: boolean;
+  /** The list read failed; the rows already read stay. */
+  searchError?: string | null;
+  /** Ask for the current query's list again, after a failure. */
+  onRetry?: () => void;
+  /** Re-read the list after a successful delete. The page owns the copy. */
   onReload: () => Promise<void> | void;
 }
 
@@ -111,21 +145,31 @@ interface SelectionsListProps {
  * - **The view is remembered.** It starts from the default (Grid) so the
  *   server and first client frame agree, then reads stored settings on mount.
  *   Switching the view touches nothing else, so ticks, page and sort survive.
- * - **Ticked ids are keyed by a query-transition token.** When #506 adds the
- *   search, a committed query bumps the token and a ticked set from the old
- *   result is no longer read.
+ * - **Ticked ids are keyed by a query-transition token.** A committed search
+ *   bumps the token, so a checked set from the old result is no longer read —
+ *   and A→B→A counts as two transitions rather than a return to A's ticks.
  */
 const SelectionsList: React.FC<SelectionsListProps> = ({
   catalogue,
   catalogueParam,
   selections,
+  searchQuery = "",
+  searchValue = "",
+  searchInputError = null,
+  onSearchChange,
+  onClearSearch,
+  fetching = false,
+  listSettled = true,
+  searchError = null,
+  onRetry,
   onReload,
 }) => {
   const catalogueId = parseId(catalogueParam);
+  const queryKey = searchQuery.trim();
+  const searchActive = queryKey !== "";
 
-  // The query transition shell #506 fills in: today there is no search, so the
-  // token never moves, and A→B→A will count as two transitions once it does.
-  const queryKey = "";
+  // A committed query is a fresh view: the token below is bumped on every
+  // transition, so the ticks of the previous result are no longer read.
   const [queryTransition, setQueryTransition] = useState({
     query: queryKey,
     token: 0,
@@ -364,18 +408,49 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
     [catalogueParam, confirmDelete],
   );
 
-  const countLabel = `${selections.length} selection${
-    selections.length === 1 ? "" : "s"
-  }`;
+  const countLabel = searchActive
+    ? `Found ${selectionsWord(selections.length)}`
+    : selectionsWord(selections.length);
+
+  // A completed search that matched nothing is its own answer, not an empty
+  // catalogue; while the first read is still running neither is known, so the
+  // list keeps its searching state. With no rows behind a failure there is
+  // nothing to keep, so the Alert takes the list's place.
+  const noResults =
+    listSettled &&
+    searchActive &&
+    !fetching &&
+    selections.length === 0 &&
+    searchError === null;
+  const searchFailedWithoutRows =
+    searchError !== null && selections.length === 0;
+  // Before the first answer "no Selections" is not known: the list is loading,
+  // and under a committed query it is searching.
+  const emptyLabel = !listSettled
+    ? searchActive
+      ? "Searching…"
+      : "Loading selections…"
+    : "Searching…";
 
   return (
     <Stack gap="md">
       <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
         <Group gap="xs" wrap="wrap">
-          <Text size="sm" c="dimmed">
-            {countLabel}
-            {selectedIds.length > 0 ? ` — ${selectedIds.length} selected` : ""}
-          </Text>
+          {/* Before the first answer the count is not known, so the list says
+              it is searching rather than claiming zero. */}
+          {listSettled ? (
+            <Text size="sm" c="dimmed">
+              {countLabel}
+              {selectedIds.length > 0
+                ? ` — ${selectedIds.length} selected`
+                : ""}
+            </Text>
+          ) : null}
+          {fetching && selections.length > 0 ? (
+            <Text size="sm" c="dimmed">
+              Updating results…
+            </Text>
+          ) : null}
           {/* Appears only with a checked set, as on the artworks list: an
               always-present disabled bulk delete would be noise on a list that
               usually holds a handful of Selections. */}
@@ -393,6 +468,29 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
         </Group>
 
         <Group gap="sm" wrap="wrap">
+          {/* The search is the list's own condition on the server, committed to
+              the address by the page after a pause. It sits before the view
+              controls, so a keyboard reader meets search, then sort (#507),
+              then the toggle. */}
+          <TextInput
+            value={searchValue}
+            onChange={(event) => onSearchChange?.(event.currentTarget.value)}
+            placeholder="Search"
+            aria-label="Search selections"
+            leftSection={<IconZoom size={16} />}
+            rightSection={
+              searchValue.length > 0 || searchActive ? (
+                <CloseButton
+                  aria-label="Clear search"
+                  onClick={onClearSearch}
+                />
+              ) : null
+            }
+            rightSectionPointerEvents="all"
+            maxLength={MAX_SEARCH_QUERY_LENGTH}
+            error={searchInputError}
+            w={{ base: "100%", sm: 240 }}
+          />
           {/* The Grid has no header checkbox, so Select all lives here. It is
               page-scoped and flips to Clear selection exactly as the artworks
               grid's control does. */}
@@ -420,8 +518,41 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
         </Group>
       </Group>
 
-      {view === "grid" ? (
-        <CardGrid>
+      {searchError ? (
+        <Alert
+          color="red"
+          title={
+            searchActive
+              ? "Could not search selections"
+              : "Could not load selections"
+          }
+        >
+          <Group justify="space-between" wrap="wrap" gap="sm">
+            <Text size="sm">{searchError}</Text>
+            {onRetry ? (
+              <Button size="compact-sm" variant="default" onClick={onRetry}>
+                Retry
+              </Button>
+            ) : null}
+          </Group>
+        </Alert>
+      ) : null}
+
+      {noResults ? (
+        <Paper p="xl" ta="center">
+          <Text>No selections match “{queryKey}”.</Text>
+          <Button mt="md" variant="default" onClick={onClearSearch}>
+            Clear search
+          </Button>
+        </Paper>
+      ) : null}
+
+      {searchFailedWithoutRows || noResults ? null : selections.length === 0 ? (
+        <EmptyListPanel>
+          <Text>{emptyLabel}</Text>
+        </EmptyListPanel>
+      ) : view === "grid" ? (
+        <CardGrid busy={fetching}>
           {selections.map((selection) => (
             <SelectionCard
               key={selection.id}
@@ -449,6 +580,7 @@ const SelectionsList: React.FC<SelectionsListProps> = ({
           onSelectedRecordsChange={(selected) =>
             changeSelection(selected.map((selection) => selection.id))
           }
+          fetching={fetching}
           withTableBorder
           highlightOnHover
           striped={false}
