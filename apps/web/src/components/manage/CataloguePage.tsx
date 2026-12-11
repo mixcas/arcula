@@ -36,11 +36,12 @@ import { catalogueService } from "@/services/catalogueService";
 import { artworkService } from "@/services/artworkService";
 import {
   catalogueSlug,
-  artworkSearchSuffix,
   MAX_SEARCH_QUERY_LENGTH,
   parseId,
   resolveArtworkFields,
   searchQueryOverflow,
+  searchQueryOverflowMessage,
+  searchQuerySuffix,
 } from "@arcula/shared";
 import ArtworksList from "./catalogue/ArtworksList";
 import type { Artwork, Catalogue } from "@arcula/shared";
@@ -65,7 +66,7 @@ const CataloguePage: React.FC = () => {
   // Only the two pages that return here carry the search. Built from `q`
   // alone, so an unrelated parameter can never leak into a page that does not
   // read it; URLSearchParams does the encoding.
-  const searchSuffix = artworkSearchSuffix(query);
+  const searchSuffix = searchQuerySuffix(query);
 
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [artworks, setArtworks] = useState<Artwork[]>([]);
@@ -206,11 +207,7 @@ const CataloguePage: React.FC = () => {
     const next = raw.trim();
     const overflow = searchQueryOverflow(next);
     if (overflow) {
-      setInlineError(
-        overflow === "too-many-terms"
-          ? "Use 10 words or fewer."
-          : `Use ${MAX_SEARCH_QUERY_LENGTH} characters or fewer.`,
-      );
+      setInlineError(searchQueryOverflowMessage(overflow));
       setDraft({ forQuery: query, text: next });
       return;
     }

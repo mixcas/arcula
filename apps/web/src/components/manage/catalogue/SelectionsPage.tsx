@@ -46,9 +46,9 @@ import {
 } from "react-router-dom";
 import {
   catalogueSlug,
-  MAX_SEARCH_QUERY_LENGTH,
   parseId,
   searchQueryOverflow,
+  searchQueryOverflowMessage,
   type Catalogue,
   type SelectionPageRow,
 } from "@arcula/shared";
@@ -211,11 +211,7 @@ const SelectionsPage: React.FC = () => {
     const next = raw.trim();
     const overflow = searchQueryOverflow(next);
     if (overflow !== null) {
-      setInlineError(
-        overflow === "too-many-terms"
-          ? "Use 10 words or fewer."
-          : `Use ${MAX_SEARCH_QUERY_LENGTH} characters or fewer.`,
-      );
+      setInlineError(searchQueryOverflowMessage(overflow));
       setDraft({ forQuery: query, text: next });
       return;
     }

@@ -76,14 +76,15 @@ vi.mock("@/hooks/useAuth", () => ({
 // Mantine resolves the colour scheme and responsive props through
 // `matchMedia`, which jsdom has no implementation of. Answering `true` only
 // for the empty query is what Chrome does, and it keeps responsive props
-// from collapsing. A `min-width` query matches only when `wide` is set, so a
-// test can stand at either side of the medium breakpoint.
+// from collapsing. The shared card grid asks for exactly the medium
+// breakpoint — Mantine's `md`, 62em — so a wide stub answers only that query:
+// a drift to another breakpoint cannot pass as the wide arrangement.
 const stubViewport = (wide: boolean) => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,
     value: (query: string) => ({
-      matches: query === "" || (wide && query.includes("min-width")),
+      matches: query === "" || (wide && query === "(min-width: 62em)"),
       media: query,
       onchange: null,
       addListener: () => undefined,

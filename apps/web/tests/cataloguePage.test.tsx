@@ -605,7 +605,7 @@ describe("Catalogue search", () => {
     });
 
     expect(
-      await screen.findByText("Use 10 words or fewer."),
+      await screen.findByText("Search is limited to 10 words"),
     ).toBeInTheDocument();
     // Explained instead of sent: no round trip, and no address change.
     expect(getCatalogueArtworks).toHaveBeenCalledTimes(1);

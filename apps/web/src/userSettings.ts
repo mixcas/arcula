@@ -57,8 +57,8 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   version: 1,
   artworksView: "grid",
   artworksSort: "title-asc",
-  // Selections opens in the card view: it is the surface's deliberate default,
-  // unlike the artworks list's Grid, and the reason the first paint is Grid.
+  // Selections opens in the card view, as the artworks list does: Grid is the
+  // first paint on both the server and the browser.
   selectionsView: "grid",
   // The list opens in the order it has always been read in. This is also the
   // first-paint value on both the server and the browser.

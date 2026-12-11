@@ -1,5 +1,6 @@
 /**
- * One catalogue on the dashboard, as a full-width horizontal card.
+ * One catalogue on the dashboard, as a horizontal card in the shared
+ * two-column card grid.
  *
  * The card is static: the name is the one real link and it stretches over the
  * whole card through the shared `card__stretched-link` rule in the app

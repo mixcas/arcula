@@ -35,9 +35,9 @@ import {
 } from "@arcula/shared";
 import {
   artworkSlug,
-  artworkSearchSuffix,
   mintId,
   parseId,
+  searchQuerySuffix,
 } from "@arcula/shared";
 
 /**
@@ -60,7 +60,7 @@ const ArtworkAddPage: React.FC = () => {
   // Built from `q` alone — no other parameter belongs on either destination.
   const [searchParams] = useSearchParams();
   const search = (searchParams.get("q") ?? "").trim();
-  const searchSuffix = artworkSearchSuffix(search);
+  const searchSuffix = searchQuerySuffix(search);
 
   // The artwork id comes from the shared mint — the same one the API uses for
   // its rows — so the browser and the server cannot drift on the shape. The

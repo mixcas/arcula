@@ -14,7 +14,7 @@
 
 import {
   artworkReadSchema,
-  artworkSearchSuffix,
+  searchQuerySuffix,
   selectionPageSchema,
   selectionPdfSettingsResponseSchema,
   selectionPublicReadSchema,
@@ -46,7 +46,7 @@ export const selectionService = {
    * answer is the whole array.
    */
   async list(catalogueId: string, query = ""): Promise<SelectionPageRow[]> {
-    const suffix = artworkSearchSuffix(query.trim());
+    const suffix = searchQuerySuffix(query.trim());
     const body = await apiRequest<unknown>(`${base(catalogueId)}${suffix}`);
     return selectionPageSchema.parse(body).selections;
   },

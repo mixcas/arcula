@@ -85,8 +85,8 @@ the group's name and the two segment labels from its caller, so the artworks
 list keeps its own **"Artworks manage view"** and its existing tests unmodified.
 
 The view is a remembered browser preference, not a route or a server fact. It
-defaults to **Grid** — deliberately the opposite of the artworks list's Table
-default — so the first server and client frame agree before settings are read.
+defaults to **Grid**, as the artworks list does now, so the first server and
+client frame agree before settings are read.
 Settings are read in an effect after mount, never during render. The view is
 per browser and global across Catalogues, stored with the sort in the one
 versioned settings object; its parser is total and per-key, so a corrupt view
@@ -305,9 +305,9 @@ test file of their own because the surfaces exercise them.
   sort and paging are not. It is inherited from the artworks manage view,
   deliberate, and stated here so the next change does not move one half alone.
 - The shared grid paints one column on the server and the first client frame,
-  then reflows to two above the medium breakpoint after mount — the same
-  accepted trade the artwork grid makes. Reading the viewport during the first
-  render would make hydration disagree with the server.
+  then reflows to two above the medium breakpoint (Mantine's `md`, 62em) after
+  mount — the same accepted trade the artwork grid makes. Reading the viewport
+  during the first render would make hydration disagree with the server.
 - Four covers in curator order is the one thing a Selection card does not share
   with the dashboard's newest-first mosaic; every other panel and copy-column
   mechanic is the dashboard card's, and the shared rule keeps them from

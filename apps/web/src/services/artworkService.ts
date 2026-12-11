@@ -14,7 +14,7 @@
 import {
   artworkPageSchema,
   artworkReadSchema,
-  artworkSearchSuffix,
+  searchQuerySuffix,
   type Artwork,
   type ArtworkCreatePayload,
   type ArtworkImportOutcome,
@@ -44,7 +44,7 @@ export const artworkService = {
     transport: ApiTransport = browserTransport,
   ): Promise<Artwork[]> {
     const trimmed = query.trim();
-    const suffix = artworkSearchSuffix(trimmed);
+    const suffix = searchQuerySuffix(trimmed);
     const page = await apiRequest<unknown>(
       `${base(catalogueId)}${suffix}`,
       {},
