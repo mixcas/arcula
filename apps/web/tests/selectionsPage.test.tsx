@@ -48,20 +48,25 @@ vi.mock("@/services/selectionService", () => ({
   },
 }));
 
-Object.defineProperty(window, "matchMedia", {
-  writable: true,
-  configurable: true,
-  value: (query: string) => ({
-    matches: query === "",
-    media: query,
-    onchange: null,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    dispatchEvent: () => false,
-  }),
-});
+// The viewport stub. `wide` answers every min-width query as a browser at that
+// width would; the default is narrow, so the card grid paints one column.
+const stubViewport = (wide = false) => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: query === "" || (wide && query.includes("min-width")),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+};
+stubViewport();
 
 /* eslint-disable @typescript-eslint/unbound-method */
 const getCatalogue = vi.mocked(catalogueService.getCatalogue);
@@ -128,9 +133,30 @@ const dialog = async () => {
   return found[found.length - 1];
 };
 
+// What a collector who has not chosen a view gets. The Grid is the default, so
+// a test about the Table — the second view since that default arrived — has to
+// ask for it.
+const startInTable = () =>
+  localStorage.setItem(
+    "arcula.userSettings",
+    JSON.stringify({ version: 1, selectionsView: "table" }),
+  );
+
+// The toggle's two segments, by the names their tooltips and aria-labels share.
+const gridSegment = () => screen.getByRole("radio", { name: "Grid" });
+const tableSegment = () => screen.getByRole("radio", { name: "Table" });
+const cardCheckbox = (name: string) =>
+  screen.getByRole("checkbox", { name: `Select ${name}` });
+const tableShown = () => screen.findByRole("table");
+
 beforeEach(() => {
   getCatalogue.mockResolvedValue(catalogue);
   listSelections.mockResolvedValue([]);
+  // The list reads its remembered view on mount, so a test that does not say
+  // what is stored must start from nothing.
+  localStorage.clear();
+  // A test that widens the viewport must not leak it into the next one.
+  stubViewport();
 });
 
 afterEach(() => {
@@ -162,11 +188,13 @@ describe("SelectionsPage", () => {
   });
 
   it("lists each Selection's name, visibility, work count and last change", async () => {
+    startInTable();
     listSelections.mockResolvedValue([
       row({ id: "s1", name: "Fair 2026", workCount: 3 }),
       row({ id: "s2", name: "Gallery shortlist", workCount: 1 }),
     ]);
     renderPage();
+    await tableShown();
 
     expect(await screen.findByText("Fair 2026")).toBeInTheDocument();
     expect(screen.getByText("Gallery shortlist")).toBeInTheDocument();
@@ -230,12 +258,14 @@ describe("SelectionsPage", () => {
   });
 
   it("confirms and deletes a Selection from its row, then refetches", async () => {
+    startInTable();
     const kept = row({ id: "s2", name: "Gallery shortlist" });
     listSelections
       .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" }), kept])
       .mockResolvedValueOnce([kept]);
     removeSelection.mockResolvedValue(undefined);
     renderPage();
+    await tableShown();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
@@ -266,9 +296,11 @@ describe("SelectionsPage", () => {
   });
 
   it("keeps the dialog and the row when the delete fails", async () => {
+    startInTable();
     listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
     removeSelection.mockRejectedValue(new Error("network"));
     renderPage();
+    await tableShown();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
@@ -287,11 +319,13 @@ describe("SelectionsPage", () => {
   });
 
   it("still reports a successful delete when the list cannot be read back", async () => {
+    startInTable();
     listSelections
       .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" })])
       .mockRejectedValueOnce(new Error("offline"));
     removeSelection.mockResolvedValue(undefined);
     renderPage();
+    await tableShown();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
@@ -312,8 +346,10 @@ describe("SelectionsPage", () => {
   });
 
   it("deletes nothing when the row confirmation is cancelled", async () => {
+    startInTable();
     listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
     renderPage();
+    await tableShown();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
@@ -331,11 +367,13 @@ describe("SelectionsPage", () => {
   });
 
   it("falls back to the empty state after the last Selection is deleted", async () => {
+    startInTable();
     listSelections
       .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" })])
       .mockResolvedValueOnce([]);
     removeSelection.mockResolvedValue(undefined);
     renderPage();
+    await tableShown();
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete Fair 2026" }),
@@ -351,6 +389,7 @@ describe("SelectionsPage", () => {
   });
 
   it("deletes the checked Selections together and clears the checkboxes", async () => {
+    startInTable();
     const kept = row({ id: "s3", name: "Gallery shortlist" });
     listSelections
       .mockResolvedValueOnce([
@@ -361,6 +400,7 @@ describe("SelectionsPage", () => {
       .mockResolvedValueOnce([kept]);
     removeSelection.mockResolvedValue(undefined);
     renderPage();
+    await tableShown();
 
     // [0] is the header's select all; the rest are rows.
     const checkboxes = await screen.findAllByRole("checkbox");
@@ -392,11 +432,13 @@ describe("SelectionsPage", () => {
   });
 
   it("arms the bulk control with one pick and cancels without deleting", async () => {
+    startInTable();
     listSelections.mockResolvedValue([
       row({ id: "s1", name: "Fair 2026" }),
       row({ id: "s2", name: "Winter show" }),
     ]);
     renderPage();
+    await tableShown();
 
     const checkboxes = await screen.findAllByRole("checkbox");
     await userEvent.click(checkboxes[1]);
@@ -429,6 +471,7 @@ describe("SelectionsPage", () => {
   });
 
   it("shows what remains and explains a partial bulk failure", async () => {
+    startInTable();
     const failed = row({ id: "s2", name: "Winter show" });
     listSelections
       .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" }), failed])
@@ -439,6 +482,7 @@ describe("SelectionsPage", () => {
         : Promise.resolve(),
     );
     renderPage();
+    await tableShown();
 
     const checkboxes = await screen.findAllByRole("checkbox");
     await userEvent.click(checkboxes[1]);
@@ -464,6 +508,301 @@ describe("SelectionsPage", () => {
     expect(screen.getByText("Winter show")).toBeInTheDocument();
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
     expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  describe("the card view", () => {
+    it("opens in Grid with a Table/Grid toggle named for the page", async () => {
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026" }),
+        row({ id: "s2", name: "Winter show" }),
+      ]);
+      renderPage();
+
+      expect(
+        await screen.findByRole("radiogroup", {
+          name: "Selections manage view",
+        }),
+      ).toBeInTheDocument();
+      // Nothing is stored, so the first visit lands on the surface's default.
+      expect(gridSegment()).toBeChecked();
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+    });
+
+    it("switches to the table, keeps its contract, and remembers the choice", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026", workCount: 3 }),
+        row({ id: "s2", name: "Gallery shortlist", workCount: 1 }),
+      ]);
+      const { unmount } = renderPage();
+
+      await user.click(await screen.findByRole("radio", { name: "Table" }));
+      await tableShown();
+
+      // The table is the same one it always was: the data columns, the pinned
+      // Open/Delete actions and the header checkbox.
+      expect(screen.getByText("3 artworks")).toBeInTheDocument();
+      expect(screen.getByText("1 artwork")).toBeInTheDocument();
+      expect(screen.getAllByText("Private")).toHaveLength(2);
+      // [0] is the table's own header checkbox; the other two are the rows.
+      expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+      await waitFor(() =>
+        expect(screen.getByTestId("address").textContent).toBe(
+          `/manage/catalogue/${CATALOGUE_SLUG}/selections`,
+        ),
+      );
+      expect(
+        screen.getByRole("link", { name: "Open Fair 2026" }),
+      ).toHaveAttribute(
+        "href",
+        `/manage/catalogue/${CATALOGUE_SLUG}/selection/${selectionSlug(
+          "Fair 2026",
+          "s1",
+        )}`,
+      );
+
+      // The choice is remembered under the one settings key.
+      expect(
+        JSON.parse(localStorage.getItem("arcula.userSettings") ?? "null"),
+      ).toMatchObject({ selectionsView: "table" });
+
+      // A remount reads it back rather than opening in Grid again.
+      unmount();
+      renderPage();
+      await tableShown();
+      expect(tableSegment()).toBeChecked();
+    });
+
+    it("links a card to its manage page and offers Web and Public PDF in new tabs", async () => {
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026", isPublic: false }),
+      ]);
+      renderPage();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("address").textContent).toBe(
+          `/manage/catalogue/${CATALOGUE_SLUG}/selections`,
+        ),
+      );
+
+      // The name is the only real router link, and it carries the shared
+      // stretched-card class so a click anywhere opens the Selection.
+      const nameLink = screen.getByRole("link", { name: "Fair 2026" });
+      expect(nameLink).toHaveClass("card__stretched-link");
+      expect(nameLink).toHaveAttribute(
+        "href",
+        `/manage/catalogue/${CATALOGUE_SLUG}/selection/${selectionSlug(
+          "Fair 2026",
+          "s1",
+        )}`,
+      );
+
+      // The two visitor-facing actions are plain links to a new document. They
+      // render for a private Selection too: its public page says it is private
+      // rather than vanishing from the card.
+      const slug = selectionSlug("Fair 2026", "s1");
+      expect(screen.getByText("Private")).toBeInTheDocument();
+      const web = screen.getByRole("link", { name: "Web" });
+      expect(web).toHaveAttribute("href", `/selection/${slug}`);
+      expect(web).toHaveAttribute("target", "_blank");
+      expect(web).toHaveAttribute("rel", "noopener noreferrer");
+
+      const pdf = screen.getByRole("link", { name: "Public PDF" });
+      expect(pdf).toHaveAttribute("href", `/selection/${slug}/pdf`);
+      expect(pdf).toHaveAttribute("target", "_blank");
+      expect(pdf).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
+    it("names each card's checkbox and Delete after its Selection", async () => {
+      listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
+      renderPage();
+
+      expect(
+        await screen.findByRole("checkbox", { name: "Select Fair 2026" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Delete Fair 2026" }),
+      ).toBeInTheDocument();
+    });
+
+    it("names the three visibility states as the table always has", async () => {
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Draft" }),
+        row({
+          id: "s2",
+          name: "Locked",
+          isPublic: true,
+          isPasswordProtected: true,
+        }),
+        row({
+          id: "s3",
+          name: "Live",
+          isPublic: true,
+          isPasswordProtected: false,
+        }),
+      ]);
+      renderPage();
+
+      expect(await screen.findByText("Private")).toBeInTheDocument();
+      expect(screen.getByText("Protected")).toBeInTheDocument();
+      expect(screen.getByText("Public")).toBeInTheDocument();
+    });
+
+    it("paints one column below the medium breakpoint and two above it", async () => {
+      listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
+      const { unmount } = renderPage();
+
+      // The default stub is narrow: one card per row.
+      expect((await screen.findByRole("list")).style.gridTemplateColumns).toBe(
+        "repeat(1, minmax(0, 1fr))",
+      );
+      unmount();
+
+      stubViewport(true);
+      renderPage();
+      // The wide viewport is read after mount, as the artwork grid's is.
+      await waitFor(() =>
+        expect(screen.getByRole("list").style.gridTemplateColumns).toBe(
+          "repeat(2, minmax(0, 1fr))",
+        ),
+      );
+    });
+
+    it("selects the visible page from one control and flips it to Clear selection", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026" }),
+        row({ id: "s2", name: "Winter show" }),
+      ]);
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Fair 2026" });
+      await user.click(screen.getByRole("button", { name: "Select all" }));
+
+      expect(cardCheckbox("Fair 2026")).toBeChecked();
+      expect(cardCheckbox("Winter show")).toBeChecked();
+      expect(
+        screen.getByRole("button", { name: "Clear selection" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/2 selected/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Clear selection" }));
+      expect(cardCheckbox("Fair 2026")).not.toBeChecked();
+      expect(cardCheckbox("Winter show")).not.toBeChecked();
+      expect(
+        screen.getByRole("button", { name: "Select all" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the ticks when the view changes", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026" }),
+        row({ id: "s2", name: "Winter show" }),
+      ]);
+      renderPage();
+
+      await user.click(
+        await screen.findByRole("checkbox", { name: "Select Fair 2026" }),
+      );
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      await user.click(tableSegment());
+      await tableShown();
+      // [0] is the header's select all; the first row is Fair 2026.
+      const tableCheckboxes = screen.getAllByRole("checkbox");
+      expect(tableCheckboxes[1]).toBeChecked();
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      await user.click(gridSegment());
+      expect(
+        await screen.findByRole("checkbox", { name: "Select Fair 2026" }),
+      ).toBeChecked();
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+    });
+
+    it("confirms and deletes from a card, and a cancelled delete keeps the ticks", async () => {
+      const user = userEvent.setup();
+      const kept = row({ id: "s2", name: "Gallery shortlist" });
+      listSelections
+        .mockResolvedValueOnce([row({ id: "s1", name: "Fair 2026" }), kept])
+        .mockResolvedValueOnce([kept]);
+      removeSelection.mockResolvedValue(undefined);
+      renderPage();
+
+      await user.click(
+        await screen.findByRole("checkbox", { name: "Select Fair 2026" }),
+      );
+
+      // Cancelling must leave the tick and the list alone.
+      await user.click(
+        screen.getByRole("button", { name: "Delete Fair 2026" }),
+      );
+      await user.click(
+        within(await dialog()).getByRole("button", { name: "Cancel" }),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+      );
+      expect(removeSelection).not.toHaveBeenCalled();
+      expect(cardCheckbox("Fair 2026")).toBeChecked();
+
+      // Confirming deletes and refetches: the row arrives from the server.
+      await user.click(
+        screen.getByRole("button", { name: "Delete Fair 2026" }),
+      );
+      const confirm = await dialog();
+      expect(
+        within(confirm).getByText(
+          /artworks, their photos and the catalogue are untouched/i,
+        ),
+      ).toBeInTheDocument();
+      await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+      await waitFor(() =>
+        expect(removeSelection).toHaveBeenCalledWith(CATALOGUE_ID, "s1"),
+      );
+      expect(await screen.findByText("Selection deleted")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument(),
+      );
+      expect(screen.getByText("Gallery shortlist")).toBeInTheDocument();
+    });
+
+    it("deletes the ticked cards together", async () => {
+      const user = userEvent.setup();
+      const kept = row({ id: "s3", name: "Gallery shortlist" });
+      listSelections
+        .mockResolvedValueOnce([
+          row({ id: "s1", name: "Fair 2026" }),
+          row({ id: "s2", name: "Winter show" }),
+          kept,
+        ])
+        .mockResolvedValueOnce([kept]);
+      removeSelection.mockResolvedValue(undefined);
+      renderPage();
+
+      await user.click(
+        await screen.findByRole("button", { name: "Select all" }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Delete selected (3)" }),
+      );
+      await user.click(
+        within(await dialog()).getByRole("button", { name: "Delete" }),
+      );
+
+      await waitFor(() => expect(removeSelection).toHaveBeenCalledTimes(3));
+      expect(
+        await screen.findByText(/3 selections were removed/i),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByText("Fair 2026")).not.toBeInTheDocument(),
+      );
+      expect(screen.getByText("Gallery shortlist")).toBeInTheDocument();
+      expect(listSelections.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it("puts the Catalogue's slugged address in the bar once the name is known", async () => {

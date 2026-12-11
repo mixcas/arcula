@@ -1,0 +1,462 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import { modals } from "@mantine/modals";
+import { notifications } from "@mantine/notifications";
+import { DataTable, type DataTableColumn } from "mantine-datatable";
+import { IconBorderAll, IconLayoutGrid, IconTrash } from "@tabler/icons-react";
+import { Link } from "react-router-dom";
+import {
+  parseId,
+  selectionSlug,
+  type Catalogue,
+  type SelectionPageRow,
+} from "@arcula/shared";
+import ViewToggle from "@/components/manage/ViewToggle";
+import type { ViewToggleSegment } from "@/components/manage/ViewToggle";
+import CardGrid from "@/components/manage/layout/CardGrid";
+import SelectionCard from "@/components/manage/catalogue/SelectionCard";
+import SelectionVisibilityBadge from "@/components/manage/catalogue/SelectionVisibilityBadge";
+import { checkedOrder } from "@/components/manage/catalogue/curationOrder";
+import { relativeTime } from "@/utils/relativeTime";
+import { selectionService } from "@/services/selectionService";
+import { ApiRequestError } from "@/services/api";
+import {
+  DEFAULT_USER_SETTINGS,
+  readUserSettings,
+  writeSelectionsView,
+  type SelectionsView,
+} from "@/userSettings";
+
+/** One dialog for a row's delete and a bulk delete, as the table always had. */
+const DELETE_MODAL_ID = "delete-selection-row";
+
+// The shared toggle's two segments for this surface.
+const SELECTIONS_VIEW_SEGMENTS: readonly [
+  ViewToggleSegment<SelectionsView>,
+  ViewToggleSegment<SelectionsView>,
+] = [
+  { value: "table", label: "Table", icon: IconBorderAll },
+  { value: "grid", label: "Grid", icon: IconLayoutGrid },
+];
+
+const artworksWord = (count: number): string =>
+  count === 1 ? "1 artwork" : `${count} artworks`;
+
+const selectionsWord = (count: number): string =>
+  count === 1 ? "1 selection" : `${count} selections`;
+
+// One dialog, two ways in (one card/row or a checked set): both hold it open
+// while the write is in flight, so the confirm cannot be fired twice or
+// abandoned half-committed, and both replace the copy with the reason on
+// failure.
+const showDeleting = () =>
+  modals.updateModal({
+    modalId: DELETE_MODAL_ID,
+    children: <Text size="sm">Deleting…</Text>,
+    cancelProps: { disabled: true },
+    confirmProps: { color: "red", loading: true },
+    closeOnClickOutside: false,
+    closeOnEscape: false,
+  });
+
+const showDeleteFailure = (message: string) =>
+  modals.updateModal({
+    modalId: DELETE_MODAL_ID,
+    children: (
+      <Alert color="red" title="Could not delete">
+        {message}
+      </Alert>
+    ),
+    cancelProps: {},
+    confirmProps: { color: "red" },
+    closeOnClickOutside: true,
+    closeOnEscape: true,
+  });
+
+// The server's reason is useful, but never in place of what survived and what
+// to do next. The fallback is a correctness floor, not decoration.
+const deleteFailureMessage = (err: unknown, fallback: string): string =>
+  err instanceof ApiRequestError ? `${err.message} ${fallback}` : fallback;
+
+interface SelectionsListProps {
+  /** The source Catalogue, for the card panel's kind shade. */
+  catalogue: Catalogue;
+  /** The "{slug}-{id}" catalogue param, reused verbatim in the links. */
+  catalogueParam: string;
+  /** The catalogue's live Selections, as the page read them. */
+  selections: SelectionPageRow[];
+  /** Re-read the list after a successful delete. The page owns the error copy. */
+  onReload: () => Promise<void> | void;
+}
+
+/**
+ * The Selections list: both presentations of the same list, and the state they
+ * share.
+ *
+ * It owns the view, the ticked ids, the single and bulk delete dialogs, the
+ * count line and the page-scoped Select all. The page above it owns the
+ * Catalogue and list loads and the create form, so a refetch after a delete is
+ * still the server's answer rather than a local splice.
+ *
+ * Four things are not obvious from the markup:
+ *
+ * - **The Grid and the Table share one selection.** A tick is an id in one
+ *   list, so a card's checkbox and the table's row checkbox cannot disagree,
+ *   and Select all in the Grid is the same selection as the table's header
+ *   checkbox.
+ * - **Select all is page-scoped.** It reads and removes exactly the ids on the
+ *   page being shown, so one click never arms a delete of Selections the
+ *   member has not seen. With no pager yet that is the whole list; #507 adds
+ *   the slice without changing the rule.
+ * - **The view is remembered.** It starts from the default (Grid) so the
+ *   server and first client frame agree, then reads stored settings on mount.
+ *   Switching the view touches nothing else, so ticks, page and sort survive.
+ * - **Ticked ids are keyed by a query-transition token.** When #506 adds the
+ *   search, a committed query bumps the token and a ticked set from the old
+ *   result is no longer read.
+ */
+const SelectionsList: React.FC<SelectionsListProps> = ({
+  catalogue,
+  catalogueParam,
+  selections,
+  onReload,
+}) => {
+  const catalogueId = parseId(catalogueParam);
+
+  // The query transition shell #506 fills in: today there is no search, so the
+  // token never moves, and A→B→A will count as two transitions once it does.
+  const queryKey = "";
+  const [queryTransition, setQueryTransition] = useState({
+    query: queryKey,
+    token: 0,
+  });
+  let resetToken = queryTransition.token;
+  if (queryTransition.query !== queryKey) {
+    resetToken += 1;
+    setQueryTransition({ query: queryKey, token: resetToken });
+  }
+
+  const [view, setView] = useState<SelectionsView>(
+    DEFAULT_USER_SETTINGS.selectionsView,
+  );
+
+  // Read the remembered view once, after mount: reading storage during render
+  // would make the browser's first frame disagree with the server's. The
+  // updater keeps the current value when storage already equals it.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const settings = readUserSettings();
+    setView((current) =>
+      current === settings.selectionsView ? current : settings.selectionsView,
+    );
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const changeView = (next: SelectionsView) => {
+    setView(next);
+    writeSelectionsView(next);
+  };
+
+  // Ticks are ids, not rows: a refetch replaces every row object. They are
+  // keyed by the query transition, as the artworks list's are.
+  const [selectionState, setSelectionState] = useState({
+    forToken: resetToken,
+    ids: [] as string[],
+  });
+  const selectedIds = useMemo(() => {
+    const ids =
+      selectionState.forToken === resetToken ? selectionState.ids : [];
+    // A row deleted by its own action, or elsewhere, cannot stay checked.
+    return ids.filter((id) => selections.some((row) => row.id === id));
+  }, [selectionState, resetToken, selections]);
+
+  // Every checked set both views report goes through the one fold: ids keep
+  // the order they were checked, not the order the view happened to list them.
+  const changeSelection = (ids: string[]) =>
+    setSelectionState({
+      forToken: resetToken,
+      ids: checkedOrder(selectedIds, ids),
+    });
+
+  // Page and sort are the shapes #507 fills in. Today there is one page in the
+  // server's Name A–Z order, and nothing here resets either — so switching the
+  // view keeps both by construction.
+  const pageRecords = selections;
+  const pageIds = useMemo(
+    () => pageRecords.map((record) => record.id),
+    [pageRecords],
+  );
+  const pageFullySelected =
+    pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+
+  const selectedRecords = useMemo(
+    () => selections.filter((selection) => selectedIds.includes(selection.id)),
+    [selections, selectedIds],
+  );
+
+  // As on the artworks list, a row/card that silently closes and then fails
+  // leaves the member unsure whether the Selection is gone. No onCancel —
+  // cancelling must not change the list or the ticks.
+  const confirmDelete = useCallback(
+    (selection: SelectionPageRow) => {
+      modals.openConfirmModal({
+        modalId: DELETE_MODAL_ID,
+        title: `Delete “${selection.name}”?`,
+        centered: true,
+        closeOnConfirm: false,
+        children: (
+          <Text size="sm">
+            The selection will be removed and its address will stop working. Its
+            artworks, their photos and the catalogue are untouched.
+          </Text>
+        ),
+        labels: { confirm: "Delete", cancel: "Cancel" },
+        confirmProps: { color: "red" },
+        onConfirm: () => {
+          showDeleting();
+          void (async () => {
+            try {
+              await selectionService.remove(catalogueId, selection.id);
+              // A failed refresh is not a failed delete: the row is gone even
+              // if the list cannot be read back. The page reports that.
+              await onReload();
+              modals.close(DELETE_MODAL_ID);
+              notifications.show({
+                color: "green",
+                title: "Selection deleted",
+                message: `“${selection.name}” was removed. Its artworks and photos are untouched.`,
+              });
+            } catch (err) {
+              console.error("Error deleting the selection:", err);
+              showDeleteFailure(
+                deleteFailureMessage(
+                  err,
+                  "Nothing was deleted. Check your connection and try again.",
+                ),
+              );
+            }
+          })();
+        },
+      });
+    },
+    [catalogueId, onReload],
+  );
+
+  const confirmDeleteMany = useCallback(() => {
+    const ids = selectedIds;
+    if (ids.length === 0) return;
+    const count = ids.length;
+    modals.openConfirmModal({
+      modalId: DELETE_MODAL_ID,
+      title: `Delete ${selectionsWord(count)}?`,
+      centered: true,
+      closeOnConfirm: false,
+      children: (
+        <Text size="sm">
+          The selections will be removed and their addresses will stop working.
+          Their artworks, their photos and the catalogue are untouched.
+        </Text>
+      ),
+      labels: { confirm: "Delete", cancel: "Cancel" },
+      confirmProps: { color: "red" },
+      onConfirm: () => {
+        showDeleting();
+        void (async () => {
+          try {
+            // There is no batch route: the single DELETE is the one the server
+            // owns. A refetch afterwards, not the resolved calls, says which
+            // rows are gone.
+            await Promise.all(
+              ids.map((id) => selectionService.remove(catalogueId, id)),
+            );
+            setSelectionState({ forToken: resetToken, ids: [] });
+            await onReload();
+            modals.close(DELETE_MODAL_ID);
+            notifications.show({
+              color: "green",
+              title: count === 1 ? "Selection deleted" : "Selections deleted",
+              message: `${selectionsWord(count)} ${
+                count === 1 ? "was" : "were"
+              } removed. Their artworks and photos are untouched.`,
+            });
+          } catch (err) {
+            console.error("Error deleting the selections:", err);
+            // We cannot name the ids that failed, so no tick can be trusted:
+            // clear them all and let the refetch show what actually remains.
+            setSelectionState({ forToken: resetToken, ids: [] });
+            await onReload();
+            showDeleteFailure(
+              deleteFailureMessage(
+                err,
+                "Some selections could not be deleted. The rows left on screen are what remains — check your connection and try again.",
+              ),
+            );
+          }
+        })();
+      },
+    });
+  }, [catalogueId, onReload, resetToken, selectedIds]);
+
+  // The row action, not the name, is the link in the table: the same grammar
+  // as the artworks table (data columns, one pinned action), which keeps the
+  // Selection's name plain text a reader can select. A card makes the name the
+  // link because the whole card is the target there.
+  const columns = useMemo<DataTableColumn<SelectionPageRow>[]>(
+    () => [
+      {
+        accessor: "name",
+        title: "Name",
+        render: (selection) => <Text>{selection.name}</Text>,
+      },
+      {
+        accessor: "visibility",
+        title: "Visibility",
+        render: (selection) => (
+          <SelectionVisibilityBadge
+            isPublic={selection.isPublic}
+            isPasswordProtected={selection.isPasswordProtected}
+          />
+        ),
+      },
+      {
+        accessor: "workCount",
+        title: "Artworks",
+        render: (selection) => <Text>{artworksWord(selection.workCount)}</Text>,
+      },
+      {
+        accessor: "updatedAt",
+        title: "Last change",
+        render: (selection) => <Text>{relativeTime(selection.updatedAt)}</Text>,
+      },
+      {
+        accessor: "actions",
+        title: "",
+        width: 200,
+        pinned: "right",
+        sortable: false,
+        render: (selection) => (
+          <Group gap="xs" wrap="nowrap" justify="flex-end">
+            <Button
+              size="compact-xs"
+              variant="default"
+              component={Link}
+              to={`/manage/catalogue/${catalogueParam}/selection/${selectionSlug(
+                selection.name,
+                selection.id,
+              )}`}
+              aria-label={`Open ${selection.name}`}
+            >
+              Open
+            </Button>
+            <Button
+              size="compact-xs"
+              color="red"
+              variant="light"
+              onClick={() => confirmDelete(selection)}
+              aria-label={`Delete ${selection.name}`}
+            >
+              Delete
+            </Button>
+          </Group>
+        ),
+      },
+    ],
+    [catalogueParam, confirmDelete],
+  );
+
+  const countLabel = `${selections.length} selection${
+    selections.length === 1 ? "" : "s"
+  }`;
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
+        <Group gap="xs" wrap="wrap">
+          <Text size="sm" c="dimmed">
+            {countLabel}
+            {selectedIds.length > 0 ? ` — ${selectedIds.length} selected` : ""}
+          </Text>
+          {/* Appears only with a checked set, as on the artworks list: an
+              always-present disabled bulk delete would be noise on a list that
+              usually holds a handful of Selections. */}
+          {selectedIds.length > 0 ? (
+            <Button
+              color="red"
+              variant="light"
+              size="compact-sm"
+              leftSection={<IconTrash size={16} />}
+              onClick={confirmDeleteMany}
+            >
+              Delete selected ({selectedIds.length})
+            </Button>
+          ) : null}
+        </Group>
+
+        <Group gap="sm" wrap="wrap">
+          {/* The Grid has no header checkbox, so Select all lives here. It is
+              page-scoped and flips to Clear selection exactly as the artworks
+              grid's control does. */}
+          {view === "grid" && pageRecords.length > 0 ? (
+            <Button
+              size="compact-sm"
+              variant="default"
+              onClick={() =>
+                changeSelection(
+                  pageFullySelected
+                    ? selectedIds.filter((id) => !pageIds.includes(id))
+                    : [...selectedIds, ...pageIds],
+                )
+              }
+            >
+              {pageFullySelected ? "Clear selection" : "Select all"}
+            </Button>
+          ) : null}
+          <ViewToggle
+            value={view}
+            onChange={changeView}
+            name="Selections manage view"
+            segments={SELECTIONS_VIEW_SEGMENTS}
+          />
+        </Group>
+      </Group>
+
+      {view === "grid" ? (
+        <CardGrid>
+          {selections.map((selection) => (
+            <SelectionCard
+              key={selection.id}
+              selection={selection}
+              catalogueKind={catalogue.kind}
+              catalogueParam={catalogueParam}
+              selected={selectedIds.includes(selection.id)}
+              onSelectedChange={(selected) =>
+                changeSelection(
+                  selected
+                    ? [...new Set([...selectedIds, selection.id])]
+                    : selectedIds.filter((id) => id !== selection.id),
+                )
+              }
+              onConfirmDelete={confirmDelete}
+            />
+          ))}
+        </CardGrid>
+      ) : (
+        <DataTable<SelectionPageRow>
+          idAccessor="id"
+          records={selections}
+          columns={columns}
+          selectedRecords={selectedRecords}
+          onSelectedRecordsChange={(selected) =>
+            changeSelection(selected.map((selection) => selection.id))
+          }
+          withTableBorder
+          highlightOnHover
+          striped={false}
+          minHeight={200}
+        />
+      )}
+    </Stack>
+  );
+};
+
+export default SelectionsList;
