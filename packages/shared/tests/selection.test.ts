@@ -307,15 +307,47 @@ describe("selectionReadSchema — the member read", () => {
 describe("selectionPageSchema — the member list", () => {
   it("carries each row's live-work count", () => {
     const page = selectionPageSchema.parse({
-      selections: [{ ...read, workCount: 3 }],
+      selections: [{ ...read, workCount: 3, coverUrls: [] }],
     });
     expect(page.selections[0].workCount).toBe(3);
   });
 
+  it("carries at most four cover URLs per row", () => {
+    const covers = ["/api/v1/media?key=a", "/api/v1/media?key=b"] as const;
+    const page = selectionPageSchema.parse({
+      selections: [{ ...read, workCount: 3, coverUrls: [...covers] }],
+    });
+    expect(page.selections[0].coverUrls).toEqual([...covers]);
+
+    expect(
+      selectionPageSchema.safeParse({
+        selections: [
+          {
+            ...read,
+            workCount: 3,
+            coverUrls: Array.from({ length: 5 }, (_, i) => `/media/${i}`),
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
   it("refuses a row without a work count", () => {
-    expect(selectionPageSchema.safeParse({ selections: [read] }).success).toBe(
-      false,
-    );
+    expect(
+      selectionPageSchema.safeParse({
+        selections: [{ ...read, coverUrls: [] }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("refuses a row without cover URLs", () => {
+    // Required, never optional: a producer cannot silently omit the field and
+    // a consumer cannot silently draw an empty panel.
+    expect(
+      selectionPageSchema.safeParse({
+        selections: [{ ...read, workCount: 0 }],
+      }).success,
+    ).toBe(false);
   });
 });
 
