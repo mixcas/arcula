@@ -28,6 +28,11 @@ import {
   selections as selectionsTable,
 } from "@arcula/db";
 import type { Selection, SelectionPage } from "@arcula/shared";
+import {
+  MAX_SEARCH_QUERY_LENGTH,
+  MAX_SEARCH_TERMS,
+  selectionPageSchema,
+} from "@arcula/shared";
 import { closeDb, db } from "../src/db";
 import { err, freshUser, json, req, uuid } from "./helpers/api";
 import { makeArtwork, makeCatalogue } from "./helpers/fixtures";
@@ -155,6 +160,108 @@ describe("GET /catalogues/{cid}/selections", () => {
       cookies: mate.cookies,
     });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("GET /catalogues/{cid}/selections?q= — the list's search", () => {
+  let accented: Selection;
+  let described: Selection;
+
+  beforeAll(async () => {
+    accented = await createSelection("García Fair");
+    await createSelection("Garcia Annex");
+    // The description holds the only occurrence of both words below; a match
+    // the list cannot show would read as a bug, so it must not be found.
+    described = await createSelection("Photo archive", "garcía weather");
+    await createSelection("Winter shortlist");
+    await createSelection("Winter harbour");
+  });
+
+  const search = (query: string, account: Account = owner) =>
+    req(
+      "GET",
+      `${selectionsPath(cid)}?${new URLSearchParams({ q: query }).toString()}`,
+      { cookies: account.cookies },
+    );
+
+  const rowsFor = async (query: string): Promise<string[]> => {
+    const res = await search(query);
+    expect(res.status).toBe(200);
+    const page = selectionPageSchema.parse(await json<unknown>(res));
+    return page.selections.map((row) => row.name);
+  };
+
+  it("matches the name alone, ignoring case and accents", async () => {
+    const found = await rowsFor("GARCIA");
+    expect(found).toContain("García Fair");
+    expect(found).toContain("Garcia Annex");
+    expect(found).not.toContain("Photo archive");
+    expect(accented.name).toBe("García Fair");
+  });
+
+  it("does not search the description", async () => {
+    const found = await rowsFor("weather");
+    expect(described.description).toBe("garcía weather");
+    expect(found).toEqual([]);
+  });
+
+  it("requires every term, so a multi-word query narrows", async () => {
+    expect(await rowsFor("winter short")).toEqual(["Winter shortlist"]);
+    expect(await rowsFor("WINTER, Shortlist")).toEqual(["Winter shortlist"]);
+  });
+
+  it("treats an empty or whitespace-only q as no search", async () => {
+    const absent = await json<SelectionPage>(
+      await req("GET", selectionsPath(cid), { cookies: owner.cookies }),
+    );
+    const whole = absent.selections.map((row) => row.name);
+    expect(await rowsFor("")).toEqual(whole);
+    expect(await rowsFor("   ")).toEqual(whole);
+    expect(whole).toContain("Winter harbour");
+  });
+
+  it("refuses a query past either cap, attributed to q", async () => {
+    const tooLong = await search("a".repeat(MAX_SEARCH_QUERY_LENGTH + 1));
+    expect(tooLong.status).toBe(400);
+    const longBody = await err(tooLong);
+    expect(longBody.code).toBe("validation");
+    expect(longBody.fields?.q).toBe(
+      `Search is limited to ${MAX_SEARCH_QUERY_LENGTH} characters`,
+    );
+
+    const tooMany = await search(
+      Array.from({ length: MAX_SEARCH_TERMS + 1 }, (_, i) => `nope${i}`).join(
+        " ",
+      ),
+    );
+    expect(tooMany.status).toBe(400);
+    const termsBody = await err(tooMany);
+    expect(termsBody.code).toBe("validation");
+    expect(termsBody.fields?.q).toBe(
+      `Search is limited to ${MAX_SEARCH_TERMS} words`,
+    );
+  });
+
+  it("accepts a query at either cap", async () => {
+    const atLength = "a".repeat(MAX_SEARCH_QUERY_LENGTH);
+    expect(await rowsFor(atLength)).toEqual([]);
+    const atTerms = Array.from(
+      { length: MAX_SEARCH_TERMS },
+      (_, index) => `zz${index}`,
+    ).join(" ");
+    expect(await rowsFor(atTerms)).toEqual([]);
+  });
+
+  it("answers a stranger not-found regardless of the query", async () => {
+    const overCap = Array.from(
+      { length: MAX_SEARCH_TERMS + 1 },
+      (_, index) => `nope${index}`,
+    ).join(" ");
+    for (const query of ["garcia", overCap]) {
+      const res = await search(query, stranger);
+      expect(res.status).toBe(404);
+      expect((await err(res)).code).toBe("not-found");
+    }
   });
 });
 
