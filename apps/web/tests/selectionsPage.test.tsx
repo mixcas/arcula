@@ -1186,7 +1186,9 @@ describe("SelectionsPage", () => {
       ).join(" ");
       await typeAndCommit(elevenWords);
 
-      expect(screen.getByText("Use 10 words or fewer.")).toBeInTheDocument();
+      expect(
+        screen.getByText("Search is limited to 10 words"),
+      ).toBeInTheDocument();
       // Only the initial no-search read reached the service.
       expect(listSelections).toHaveBeenCalledTimes(1);
       expect(listSelections).toHaveBeenCalledWith(CATALOGUE_ID, "");

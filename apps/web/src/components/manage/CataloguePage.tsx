@@ -40,6 +40,7 @@ import {
   parseId,
   resolveArtworkFields,
   searchQueryOverflow,
+  searchQueryOverflowMessage,
   searchQuerySuffix,
 } from "@arcula/shared";
 import ArtworksList from "./catalogue/ArtworksList";
@@ -206,11 +207,7 @@ const CataloguePage: React.FC = () => {
     const next = raw.trim();
     const overflow = searchQueryOverflow(next);
     if (overflow) {
-      setInlineError(
-        overflow === "too-many-terms"
-          ? "Use 10 words or fewer."
-          : `Use ${MAX_SEARCH_QUERY_LENGTH} characters or fewer.`,
-      );
+      setInlineError(searchQueryOverflowMessage(overflow));
       setDraft({ forQuery: query, text: next });
       return;
     }
