@@ -10,12 +10,19 @@ import {
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { IconFilePlus, IconLibraryPlus, IconTrash } from "@tabler/icons-react";
+import {
+  IconBorderAll,
+  IconFilePlus,
+  IconLayoutGrid,
+  IconLibraryPlus,
+  IconTrash,
+} from "@tabler/icons-react";
 import { Link } from "react-router-dom";
 import { artworkService } from "@/services/artworkService";
 import ArtworksTable from "@/components/manage/catalogue/ArtworksTable";
 import ArtworksGrid from "@/components/manage/catalogue/ArtworksGrid";
-import ArtworksViewToggle from "@/components/manage/catalogue/ArtworksViewToggle";
+import ViewToggle from "@/components/manage/ViewToggle";
+import type { ViewToggleSegment } from "@/components/manage/ViewToggle";
 import AddToSelectionModal from "@/components/manage/catalogue/AddToSelectionModal";
 import { checkedOrder } from "@/components/manage/catalogue/curationOrder";
 import {
@@ -42,6 +49,16 @@ import type { Artwork } from "@arcula/shared";
 // rather than on the row that opens it, because a row delete and a bulk delete
 // are the same dialog and the same write.
 const DELETE_MODAL_ID = "delete-artworks";
+
+// The shared toggle's two segments for this surface: the icons it has always
+// shown, under the labels this page names them.
+const ARTWORKS_VIEW_SEGMENTS: readonly [
+  ViewToggleSegment<ArtworksView>,
+  ViewToggleSegment<ArtworksView>,
+] = [
+  { value: "table", label: "Table", icon: IconBorderAll },
+  { value: "grid", label: "Grid", icon: IconLayoutGrid },
+];
 
 // Exactly the four orders the Grid's select offers, in the settings' own
 // spelling, so the select writes what is remembered without a second
@@ -494,7 +511,12 @@ const ArtworksList: React.FC<ArtworksListProps> = ({
               ) : null}
             </>
           ) : null}
-          <ArtworksViewToggle value={view} onChange={changeView} />
+          <ViewToggle
+            value={view}
+            onChange={changeView}
+            name="Artworks manage view"
+            segments={ARTWORKS_VIEW_SEGMENTS}
+          />
         </Group>
       </Group>
 
