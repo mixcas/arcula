@@ -390,6 +390,19 @@ describe("the dashboard's catalogue grid", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("gives a lone catalogue the full width even above the breakpoint", async () => {
+    stubViewport(true);
+    renderPage([catalogue]);
+
+    const list = await screen.findByRole("list");
+    // Two columns would leave the only card at half width; a lone card takes
+    // the whole row at every viewport.
+    await waitFor(() =>
+      expect(list.style.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))"),
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("keeps the header, the cap and the pending invitations above the grid", async () => {
     stubViewport(true);
     getPendingInvitations.mockResolvedValue([invitation]);

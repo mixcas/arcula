@@ -72,7 +72,8 @@ list. The sort is remembered; the page and page size are not.
 
 Both the Selections list and the dashboard render through the same two-column
 card grid, so a Selection card and a catalogue card are the same size and shape
-at the same width.
+at the same width. A lone card is the exception: it takes the whole row at every
+viewport, because two columns would leave the only card at half width.
 
 ## Implementation Decisions
 
