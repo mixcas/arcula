@@ -1,4 +1,5 @@
 import type { Artwork } from "@arcula/shared";
+import { textCollator } from "./collator";
 
 /** The two columns the manage view sorts by — the Table's headers and the Grid's select agree on them. */
 type ArtworksSortField = "title" | "artistName";
@@ -22,16 +23,8 @@ export interface SortState {
 // next to a 50-row one.
 export const RECORDS_PER_PAGE_OPTIONS = [25, 50];
 
-// Title and artist are free text in any language, so sorting goes through one
-// collator rather than `<`/`>`: `sensitivity: "base"` folds case and accents
-// ("Dali" and "Dalí" land together) — and because the collator is case-blind,
-// the id tie-break, not the input order, decides which of the two comes first.
-// `numeric: true` orders "Study 2" before "Study 10" instead of
-// lexicographically after it.
-const collator = new Intl.Collator(undefined, {
-  sensitivity: "base",
-  numeric: true,
-});
+// Title and artist go through the one manage collation (`textCollator`), so
+// the artwork and Selection lists cannot sort names differently.
 
 /**
  * Sorts a whole catalogue for display: the field first, then the id.
@@ -49,7 +42,10 @@ export const sortArtworks = (
   sort: SortState,
 ): Artwork[] =>
   [...artworks].sort((a, b) => {
-    const result = collator.compare(a[sort.field] ?? "", b[sort.field] ?? "");
+    const result = textCollator.compare(
+      a[sort.field] ?? "",
+      b[sort.field] ?? "",
+    );
     if (result !== 0) {
       return sort.direction === "asc" ? result : -result;
     }

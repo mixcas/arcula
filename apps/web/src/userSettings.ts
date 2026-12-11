@@ -1,10 +1,10 @@
 // The manage views' remembered choices, in one browser-storage key.
 //
-// Three preferences today — the Artworks view and sort, and the Selections
-// view — and they are stored as one versioned object rather than separate keys
-// so that the next preference needs no migration of its own: a writer merges
-// into whatever is already there, and a reader fills whatever is missing from
-// the defaults.
+// Four preferences today — the Artworks view and sort, and the Selections view
+// and sort — and they are stored as one versioned object rather than separate
+// keys so that the next preference needs no migration of its own: a writer
+// merges into whatever is already there, and a reader fills whatever is missing
+// from the defaults.
 //
 // The parser is total on purpose. Storage is shared ground — an older build, a
 // hand-edited value, a torn write, a private-mode browser that throws — and a
@@ -16,6 +16,10 @@
 // which is all the cross-tab or reactive behaviour a preference needs.
 
 import type { SortState } from "@/components/manage/catalogue/artworksSort";
+import {
+  SELECTIONS_SORT_VALUES,
+  type SelectionsSort,
+} from "@/components/manage/catalogue/selectionsSort";
 
 export type ArtworksView = "table" | "grid";
 
@@ -39,6 +43,7 @@ export interface UserSettings {
   artworksView: ArtworksView;
   artworksSort: ArtworksSort;
   selectionsView: SelectionsView;
+  selectionsSort: SelectionsSort;
 }
 
 export const STORAGE_KEY = "arcula.userSettings";
@@ -55,6 +60,9 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   // Selections opens in the card view: it is the surface's deliberate default,
   // unlike the artworks list's Grid, and the reason the first paint is Grid.
   selectionsView: "grid",
+  // The list opens in the order it has always been read in. This is also the
+  // first-paint value on both the server and the browser.
+  selectionsSort: "name-asc",
 };
 
 const VIEWS: readonly ArtworksView[] = ["table", "grid"];
@@ -74,6 +82,9 @@ const isSort = (value: unknown): value is ArtworksSort =>
 
 const isSelectionsView = (value: unknown): value is SelectionsView =>
   SELECTIONS_VIEWS.includes(value as SelectionsView);
+
+const isSelectionsSort = (value: unknown): value is SelectionsSort =>
+  SELECTIONS_SORT_VALUES.includes(value as SelectionsSort);
 
 /**
  * Reads the runtime sort as the stored one. The pair is total in both
@@ -130,6 +141,9 @@ export const parseUserSettings = (raw: unknown): UserSettings => {
     selectionsView: isSelectionsView(record.selectionsView)
       ? record.selectionsView
       : DEFAULT_USER_SETTINGS.selectionsView,
+    selectionsSort: isSelectionsSort(record.selectionsSort)
+      ? record.selectionsSort
+      : DEFAULT_USER_SETTINGS.selectionsSort,
   };
 };
 
@@ -174,3 +188,6 @@ export const writeArtworksSort = (artworksSort: ArtworksSort): void =>
 
 export const writeSelectionsView = (selectionsView: SelectionsView): void =>
   writeUserSettings({ selectionsView });
+
+export const writeSelectionsSort = (selectionsSort: SelectionsSort): void =>
+  writeUserSettings({ selectionsSort });

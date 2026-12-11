@@ -430,10 +430,11 @@ describe("SelectionsPage", () => {
     renderPage();
     await tableShown();
 
-    // [0] is the header's select all; the rest are rows.
+    // [0] is the header's select all; the rest are rows. The list is in Name
+    // A–Z order, so the third fixture (Winter show) is the second row.
     const checkboxes = await screen.findAllByRole("checkbox");
     await userEvent.click(checkboxes[1]);
-    await userEvent.click(checkboxes[2]);
+    await userEvent.click(checkboxes[3]);
     expect(screen.getByText(/2 selected/)).toBeInTheDocument();
 
     await userEvent.click(
@@ -1219,6 +1220,323 @@ describe("SelectionsPage", () => {
 
       expect(address()).not.toContain("q=");
       expect(searchInput()).toHaveValue("");
+    });
+  });
+
+  describe("sorting and paging", () => {
+    // Mantine's Select is a readonly combobox whose options live in a portal,
+    // as the artworks suite reads it: open the menu, click the row by its
+    // visible text, then read the value back off the input. The portal also
+    // holds the per-page Select's sizes, so the sort rows are the ones that are
+    // not page sizes.
+    const PAGE_SIZES = ["25", "50"];
+    const sortRows = () =>
+      screen
+        .queryAllByRole("option", { hidden: true })
+        .filter((option) => !PAGE_SIZES.includes(option.textContent ?? ""));
+    const options = (label: string) =>
+      sortRows().filter((option) => option.textContent === label);
+    const sortBox = () => screen.getByRole("combobox", { name: "Sort" });
+    const perPageBox = () =>
+      screen.getByRole("combobox", { name: "Selections per page" });
+    const openSort = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(sortBox());
+      await waitFor(() =>
+        expect(sortBox().getAttribute("aria-expanded")).toBe("true"),
+      );
+    };
+    const chooseSort = async (
+      user: ReturnType<typeof userEvent.setup>,
+      label: string,
+    ) => {
+      await openSort(user);
+      await user.click(options(label)[0]);
+      await waitFor(() => expect(sortBox()).toHaveValue(label));
+    };
+    const choosePerPage = async (
+      user: ReturnType<typeof userEvent.setup>,
+      size: string,
+    ) => {
+      await user.click(perPageBox());
+      const option = await waitFor(() => {
+        const found = screen
+          .queryAllByRole("option", { hidden: true })
+          .filter((row) => row.textContent === size);
+        expect(found.length).toBeGreaterThan(0);
+        return found[0];
+      });
+      await user.click(option);
+      await waitFor(() => expect(perPageBox()).toHaveValue(size));
+    };
+    const cardNames = () =>
+      screen
+        .getAllByRole("listitem")
+        .map(
+          (item) =>
+            within(item).getByRole("heading", { level: 2 }).textContent ?? "",
+        );
+    const tableNames = () => {
+      const table = screen.getByRole("table");
+      const rows = within(table).getAllByRole("row").slice(1);
+      // The first cell is the row's selection checkbox; the name is next.
+      return rows.map(
+        (row) => within(row).getAllByRole("cell")[1].textContent ?? "",
+      );
+    };
+    const pagerPage = (page: string) =>
+      screen.queryByRole("button", { name: page });
+    const numbered = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        row({
+          id: `s${String(i + 1).padStart(2, "0")}`,
+          name: `Selection ${String(i + 1).padStart(2, "0")}`,
+          updatedAt: {
+            seconds: Math.floor((Date.now() - i * 1000) / 1000),
+            nanoseconds: 0,
+          },
+        }),
+      );
+
+    it("shows the one Sort select in both layouts, starting at Name A–Z", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue([
+        row({ id: "s1", name: "Fair 2026" }),
+        row({ id: "s2", name: "Winter show" }),
+      ]);
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Fair 2026" });
+      expect(sortBox()).toHaveValue("Name A–Z");
+      expect(cardNames()).toEqual(["Fair 2026", "Winter show"]);
+
+      // The Table has no sortable headers, so the same select is the one sort.
+      await user.click(tableSegment());
+      await tableShown();
+      expect(sortBox()).toHaveValue("Name A–Z");
+      expect(tableNames()).toEqual(["Fair 2026", "Winter show"]);
+    });
+
+    it("offers the four orderings and remembers the chosen one", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue([
+        row({
+          id: "b",
+          name: "Blue Nude",
+          updatedAt: { seconds: 10, nanoseconds: 0 },
+        }),
+        row({
+          id: "a",
+          name: "Apples",
+          updatedAt: { seconds: 30, nanoseconds: 0 },
+        }),
+        row({
+          id: "c",
+          name: "Cypress",
+          updatedAt: { seconds: 20, nanoseconds: 0 },
+        }),
+      ]);
+      const { unmount } = renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Apples" });
+      expect(cardNames()).toEqual(["Apples", "Blue Nude", "Cypress"]);
+      expect(sortBox()).toHaveValue("Name A–Z");
+
+      // Every offered row, by the order choosing it produces: the four labels
+      // each wired to their own sort, not copy over one order.
+      await chooseSort(user, "Name Z–A");
+      expect(cardNames()).toEqual(["Cypress", "Blue Nude", "Apples"]);
+      await chooseSort(user, "Newest first");
+      expect(cardNames()).toEqual(["Apples", "Cypress", "Blue Nude"]);
+      await chooseSort(user, "Oldest first");
+      expect(cardNames()).toEqual(["Blue Nude", "Cypress", "Apples"]);
+
+      // The last choice is the remembered one, beside the remembered view.
+      expect(
+        JSON.parse(localStorage.getItem("arcula.userSettings") ?? "null"),
+      ).toMatchObject({
+        selectionsView: "grid",
+        selectionsSort: "updated-asc",
+      });
+
+      // A remount reads it back rather than opening on Name A–Z again.
+      unmount();
+      renderPage();
+      await screen.findByRole("checkbox", { name: "Select Blue Nude" });
+      expect(sortBox()).toHaveValue("Oldest first");
+      expect(cardNames()).toEqual(["Blue Nude", "Cypress", "Apples"]);
+    });
+
+    it("sorts the whole list before slicing the page, and counts all of it", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue(numbered(30));
+      renderPage();
+
+      // Page 1 of the default order: the first 25 names, and the count is the
+      // whole list rather than the visible page.
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      expect(cardNames()).toHaveLength(25);
+      expect(cardNames()[0]).toBe("Selection 01");
+      expect(screen.getByText("30 selections")).toBeInTheDocument();
+
+      // Descending name means page 1 starts at the last name: the order was
+      // taken over the whole set, not over the 25 cards already on screen.
+      await chooseSort(user, "Name Z–A");
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 30"));
+      expect(cardNames()[0]).toBe("Selection 30");
+      expect(cardNames()[24]).toBe("Selection 06");
+    });
+
+    it("returns to page 1 on a sort change and keeps the ticks", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue(numbered(30));
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      await user.click(pagerPage("2") as HTMLElement);
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 26"));
+
+      // Tick a card that the new order will bring onto page 1.
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Selection 30" }),
+      );
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      await chooseSort(user, "Name Z–A");
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 30"));
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("checkbox", { name: "Select Selection 30" }),
+      ).toBeChecked();
+    });
+
+    it("keeps the view, the sort and the ticks across a page change", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue(numbered(30));
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      await chooseSort(user, "Newest first");
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Selection 01" }),
+      );
+
+      await user.click(pagerPage("2") as HTMLElement);
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 26"));
+
+      // The page moved; the Grid, the order and the tick did not.
+      expect(gridSegment()).toBeChecked();
+      expect(sortBox()).toHaveValue("Newest first");
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+      expect(cardNames()[0]).toBe("Selection 26");
+
+      // And the Table is the same page of the same order with the same tick.
+      await user.click(tableSegment());
+      await tableShown();
+      expect(tableNames()[0]).toBe("Selection 26");
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+    });
+
+    it("offers 25 and 50 per page under both layouts, without a pager on one page", async () => {
+      const user = userEvent.setup();
+      listSelections.mockResolvedValue(numbered(30));
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      // The label the member reads beside the Select, and the default size.
+      expect(screen.getByText("Selections per page")).toBeInTheDocument();
+      expect(perPageBox()).toHaveValue("25");
+      expect(cardNames()).toHaveLength(25);
+      expect(pagerPage("1")).toBeInTheDocument();
+      expect(pagerPage("2")).toBeInTheDocument();
+
+      await choosePerPage(user, "50");
+      await waitFor(() => expect(cardNames()).toHaveLength(30));
+      // One page holds the list now: the per-page control stays, the pager goes.
+      // Page 1 is the pager itself — with two pages it is one of its buttons.
+      expect(pagerPage("1")).toBeNull();
+      expect(pagerPage("2")).toBeNull();
+      expect(perPageBox()).toHaveValue("50");
+
+      // The Table keeps the same size and label in the datatable's own footer.
+      // Its page-size control is the library's menu button rather than a
+      // Select: the label is the footer's, and the size is the button's text.
+      await user.click(tableSegment());
+      await tableShown();
+      expect(tableNames()).toHaveLength(30);
+      expect(screen.getByText("Selections per page")).toBeInTheDocument();
+      const footer = document.querySelector(
+        ".mantine-datatable-pagination",
+      ) as HTMLElement;
+      expect(within(footer).getByRole("button", { name: "50" })).toBeTruthy();
+      expect(pagerPage("1")).toBeNull();
+      expect(pagerPage("2")).toBeNull();
+
+      // Going back to 25 makes the second page reachable again.
+      await user.click(within(footer).getByRole("button", { name: "50" }));
+      await user.click(await screen.findByRole("menuitem", { name: "25" }));
+      await waitFor(() => expect(tableNames()).toHaveLength(25));
+      expect(pagerPage("1")).toBeInTheDocument();
+      expect(pagerPage("2")).toBeInTheDocument();
+    });
+
+    it("ignores a stored sort from a vocabulary it does not have", async () => {
+      startInTable();
+      localStorage.setItem(
+        "arcula.userSettings",
+        JSON.stringify({
+          version: 1,
+          selectionsView: "table",
+          selectionsSort: "name-up",
+        }),
+      );
+      listSelections.mockResolvedValue([
+        row({ id: "s2", name: "Winter show" }),
+        row({ id: "s1", name: "Fair 2026" }),
+      ]);
+      renderPage();
+
+      await tableShown();
+      expect(sortBox()).toHaveValue("Name A–Z");
+      expect(tableNames()).toEqual(["Fair 2026", "Winter show"]);
+    });
+
+    it("returns to page 1 and clears the ticks when a search commits, keeping the sort", async () => {
+      const user = userEvent.setup();
+      listSelections.mockImplementation((_catalogueId, query) =>
+        Promise.resolve(
+          query === "" || query === "Selection" ? numbered(30) : [],
+        ),
+      );
+      renderPage();
+
+      await screen.findByRole("checkbox", { name: "Select Selection 01" });
+      await user.click(pagerPage("2") as HTMLElement);
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 26"));
+      await user.click(
+        screen.getByRole("checkbox", { name: "Select Selection 30" }),
+      );
+      expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+
+      vi.useFakeTimers();
+      try {
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "Search selections" }),
+          { target: { value: "Selection" } },
+        );
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
+        await Promise.resolve();
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // A query is a fresh view: page 1 and no ticks. The sort is not a view —
+      // searching must not reorder the rows being read — so it survives.
+      await waitFor(() => expect(cardNames()[0]).toBe("Selection 01"));
+      expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+      expect(sortBox()).toHaveValue("Name A–Z");
+      expect(screen.getByText("Found 30 selections")).toBeInTheDocument();
     });
   });
 
