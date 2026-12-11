@@ -1,9 +1,10 @@
-// The Artworks manage view's remembered choices, in one browser-storage key.
+// The manage views' remembered choices, in one browser-storage key.
 //
-// Two preferences today — the view (Table or Grid) and the sort — and they are
-// stored as one versioned object rather than two keys so that the next
-// preference needs no migration of its own: a writer merges into whatever is
-// already there, and a reader fills whatever is missing from the defaults.
+// Three preferences today — the Artworks view and sort, and the Selections
+// view — and they are stored as one versioned object rather than separate keys
+// so that the next preference needs no migration of its own: a writer merges
+// into whatever is already there, and a reader fills whatever is missing from
+// the defaults.
 //
 // The parser is total on purpose. Storage is shared ground — an older build, a
 // hand-edited value, a torn write, a private-mode browser that throws — and a
@@ -19,6 +20,13 @@ import type { SortState } from "@/components/manage/catalogue/artworksSort";
 export type ArtworksView = "table" | "grid";
 
 /**
+ * How the Selections list is browsed: the same two words as the Artworks view,
+ * but a separate preference, because the two surfaces are read for different
+ * reasons and a collector may want the table on one and cards on the other.
+ */
+export type SelectionsView = "table" | "grid";
+
+/**
  * The sort as the settings spell it. Flat strings rather than the runtime
  * `{ field, direction }` because this is stored text: a flat value is one
  * comparison to validate, and it cannot carry a field we do not have.
@@ -30,6 +38,7 @@ export interface UserSettings {
   version: 1;
   artworksView: ArtworksView;
   artworksSort: ArtworksSort;
+  selectionsView: SelectionsView;
 }
 
 export const STORAGE_KEY = "arcula.userSettings";
@@ -43,6 +52,9 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   version: 1,
   artworksView: "grid",
   artworksSort: "title-asc",
+  // Selections opens in the card view: it is the surface's deliberate default,
+  // unlike the artworks list's Grid, and the reason the first paint is Grid.
+  selectionsView: "grid",
 };
 
 const VIEWS: readonly ArtworksView[] = ["table", "grid"];
@@ -52,12 +64,16 @@ const SORTS: readonly ArtworksSort[] = [
   "artist-asc",
   "artist-desc",
 ];
+const SELECTIONS_VIEWS: readonly SelectionsView[] = ["table", "grid"];
 
 const isView = (value: unknown): value is ArtworksView =>
   VIEWS.includes(value as ArtworksView);
 
 const isSort = (value: unknown): value is ArtworksSort =>
   SORTS.includes(value as ArtworksSort);
+
+const isSelectionsView = (value: unknown): value is SelectionsView =>
+  SELECTIONS_VIEWS.includes(value as SelectionsView);
 
 /**
  * Reads the runtime sort as the stored one. The pair is total in both
@@ -111,6 +127,9 @@ export const parseUserSettings = (raw: unknown): UserSettings => {
     artworksSort: isSort(record.artworksSort)
       ? record.artworksSort
       : DEFAULT_USER_SETTINGS.artworksSort,
+    selectionsView: isSelectionsView(record.selectionsView)
+      ? record.selectionsView
+      : DEFAULT_USER_SETTINGS.selectionsView,
   };
 };
 
@@ -152,3 +171,6 @@ export const writeArtworksView = (artworksView: ArtworksView): void =>
 
 export const writeArtworksSort = (artworksSort: ArtworksSort): void =>
   writeUserSettings({ artworksSort });
+
+export const writeSelectionsView = (selectionsView: SelectionsView): void =>
+  writeUserSettings({ selectionsView });
