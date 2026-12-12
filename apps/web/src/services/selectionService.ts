@@ -14,6 +14,7 @@
 
 import {
   artworkReadSchema,
+  searchQuerySuffix,
   selectionPageSchema,
   selectionPdfSettingsResponseSchema,
   selectionPublicReadSchema,
@@ -37,9 +38,16 @@ const base = (catalogueId: string) =>
 const publicBase = "/api/v1/selections";
 
 export const selectionService = {
-  /** The Catalogue's live Selections, name-ordered, each with its Work count. */
-  async list(catalogueId: string): Promise<SelectionPageRow[]> {
-    const body = await apiRequest<unknown>(base(catalogueId));
+  /**
+   * The Catalogue's live Selections, name-ordered, each with its Work count.
+   * The optional `query` is the list's search: a server-side condition on the
+   * same read, so the URL carries `q` only when there is something to search
+   * for. The envelope is not a page — the web renders every match — so the
+   * answer is the whole array.
+   */
+  async list(catalogueId: string, query = ""): Promise<SelectionPageRow[]> {
+    const suffix = searchQuerySuffix(query.trim());
+    const body = await apiRequest<unknown>(`${base(catalogueId)}${suffix}`);
     return selectionPageSchema.parse(body).selections;
   },
 

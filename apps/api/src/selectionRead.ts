@@ -24,6 +24,7 @@ import {
 } from "@arcula/db";
 import {
   artworkFieldDeviationsSchema,
+  matchesTextSearch,
   type ArtworkRead,
   type SelectionPageRow,
   type SelectionPublicRead,
@@ -36,6 +37,7 @@ import { db } from "./db";
 import { ApiError } from "./errors";
 import { mediaNamespaceOf } from "./media/keys";
 import { parseStoredPdfSettings } from "./pdfSettingsRead";
+import { selectionCoverUrls } from "./selectionCovers";
 import {
   catalogueKindOf,
   isSkinOptions,
@@ -139,26 +141,42 @@ export function readPublicSelection(
 }
 
 /**
- * A Catalogue's live Selections, name-ordered, each with its live-work count.
+ * A Catalogue's live Selections, name-ordered, each with its live-work count
+ * and the card's covers.
+ *
+ * A present `search` narrows the rows by **name only** before anything is
+ * counted: the description is not searched, because neither layout renders it
+ * and a match no one can see reads as a bug, and filtering first is what makes
+ * the counts pay only for the rows returned.
  *
  * Counts are read in one grouped query keyed by the live Selection ids the
  * list already loaded. A Selection with no rows is absent from the group and
  * counts zero; a deleted work is excluded by the join's own condition, so a
  * Selection whose works were all deleted reads as empty rather than stale.
+ *
+ * Covers are read after the rows are known and only for those ids, in the
+ * curator's order — a Selection is a curated sequence, unlike the dashboard's
+ * newest-first catalogue covers. The Catalogue, not a bare id, is the argument
+ * because the cover URLs are catalogue-scoped: the media namespace is the
+ * Catalogue's, and the caller already holds the row `memberCatalogueForSelection`
+ * returned.
  */
 export async function readSelectionPage(
-  catalogueId: string,
+  catalogue: CatalogueRow,
+  search: string | null,
 ): Promise<SelectionPageRow[]> {
-  const rows = await db
-    .select()
-    .from(selectionsTable)
-    .where(
-      and(
-        eq(selectionsTable.catalogueId, catalogueId),
-        isNull(selectionsTable.deletedAt),
-      ),
-    )
-    .orderBy(asc(selectionsTable.name), asc(selectionsTable.id));
+  const rows = (
+    await db
+      .select()
+      .from(selectionsTable)
+      .where(
+        and(
+          eq(selectionsTable.catalogueId, catalogue.id),
+          isNull(selectionsTable.deletedAt),
+        ),
+      )
+      .orderBy(asc(selectionsTable.name), asc(selectionsTable.id))
+  ).filter((row) => search === null || matchesTextSearch(row.name, search));
 
   if (rows.length === 0) return [];
 
@@ -184,9 +202,14 @@ export async function readSelectionPage(
     .groupBy(selectionWorksTable.selectionId);
 
   const counted = new Map(counts.map((row) => [row.selectionId, row.total]));
+  const covers = await selectionCoverUrls(
+    catalogue,
+    rows.map((row) => row.id),
+  );
   return rows.map((row) => ({
     ...readSelection(row),
     workCount: counted.get(row.id) ?? 0,
+    coverUrls: covers.get(row.id) ?? [],
   }));
 }
 

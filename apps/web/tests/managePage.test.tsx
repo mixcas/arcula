@@ -19,9 +19,11 @@ import ManagePage from "@/components/manage/ManagePage";
 import { catalogueSurface, kindColorVar } from "@/catalogueSurface";
 import { mosaicGridStyle, mosaicLayout } from "@/mosaicLayout";
 import { catalogueService } from "@/services/catalogueService";
+import { invitationService } from "@/services/invitationService";
 import {
   CATALOGUE_LIMITS,
   type CatalogueDashboardRead,
+  type InvitationInboxEntry,
   type SessionUserRead,
 } from "@arcula/shared";
 
@@ -74,24 +76,31 @@ vi.mock("@/hooks/useAuth", () => ({
 // Mantine resolves the colour scheme and responsive props through
 // `matchMedia`, which jsdom has no implementation of. Answering `true` only
 // for the empty query is what Chrome does, and it keeps responsive props
-// from collapsing.
-Object.defineProperty(window, "matchMedia", {
-  writable: true,
-  configurable: true,
-  value: (query: string) => ({
-    matches: query === "",
-    media: query,
-    onchange: null,
-    addListener: () => undefined,
-    removeListener: () => undefined,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    dispatchEvent: () => false,
-  }),
-});
+// from collapsing. The shared card grid asks for exactly the medium
+// breakpoint — Mantine's `md`, 62em — so a wide stub answers only that query:
+// a drift to another breakpoint cannot pass as the wide arrangement.
+const stubViewport = (wide: boolean) => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: query === "" || (wide && query === "(min-width: 62em)"),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }),
+  });
+};
 
 /* eslint-disable @typescript-eslint/unbound-method */
 const getUserCatalogues = vi.mocked(catalogueService.getUserCatalogues);
+const getPendingInvitations = vi.mocked(
+  invitationService.getPendingInvitations,
+);
 /* eslint-enable @typescript-eslint/unbound-method */
 
 const freeMe: SessionUserRead = {
@@ -163,6 +172,21 @@ const ownedCatalogues = (count: number): CatalogueDashboardRead[] =>
     name: `Owned ${i}`,
   }));
 
+/** One offer addressed to this account, so the dashboard's invitation card
+ *  has something to render above the catalogue list. */
+const invitation: InvitationInboxEntry = {
+  id: "iiiiiiiiiiiiiiiiiiii",
+  catalogueId: "dddddddddddddddddddd",
+  email: "owner@example.test",
+  invitedByUserId: "u2",
+  status: "pending",
+  createdAt: { seconds: 1, nanoseconds: 0 },
+  expiresAt: { seconds: 1790000000, nanoseconds: 0 },
+  resolvedAt: null,
+  catalogueName: "Estudio Compartido",
+  inviterName: "Sofía Lara",
+};
+
 /** The router's own location, so a navigation can be asserted. */
 const LocationProbe: React.FC = () => {
   const location = useLocation();
@@ -224,6 +248,9 @@ const newCatalogueButton = () =>
 
 beforeEach(() => {
   authState.me = freeMe;
+  // A phone-width window: the dashboard's default in every other suite here.
+  stubViewport(false);
+  getPendingInvitations.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -336,6 +363,85 @@ describe("the empty dashboard", () => {
     expect(
       screen.queryByRole("link", { name: /create your first catalogue/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("the dashboard's catalogue grid", () => {
+  it("lays the cards out in one column below the medium breakpoint", async () => {
+    renderPage([catalogue, sharedCatalogue]);
+
+    const list = await screen.findByRole("list");
+    // One row per card on a phone: the shared grid's narrow arrangement.
+    expect(list.style.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("takes two columns above the medium breakpoint, after mount", async () => {
+    stubViewport(true);
+    renderPage([catalogue, sharedCatalogue]);
+
+    const list = await screen.findByRole("list");
+    // The viewport is read after mount, so the first frame is one column and
+    // the wide arrangement arrives with the effect: the same accepted trade
+    // the artwork grid makes.
+    await waitFor(() =>
+      expect(list.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))"),
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("keeps the header, the cap and the pending invitations above the grid", async () => {
+    stubViewport(true);
+    getPendingInvitations.mockResolvedValue([invitation]);
+    // A full set of owned catalogues: the cap is reached, so the header's
+    // control is the disabled button, and the grid still holds every card.
+    renderPage(ownedCatalogues(CATALOGUE_LIMITS.free));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "My catalogues" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/10 of 10 catalogues/i)).toBeInTheDocument();
+    expect(newCatalogueButton()).toBeDisabled();
+
+    const invitations = await screen.findByTestId("pending-invitations");
+    expect(
+      within(invitations).getByText("Pending invitations"),
+    ).toBeInTheDocument();
+    expect(
+      within(invitations).getByText("Estudio Compartido"),
+    ).toBeInTheDocument();
+
+    const list = screen.getByRole("list");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(
+      CATALOGUE_LIMITS.free,
+    );
+  });
+
+  it("leaves the empty state in place, with no grid to lay out", async () => {
+    stubViewport(true);
+    renderPage([]);
+
+    expect(await screen.findByText("No catalogues yet")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /create your first catalogue/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("offers no view toggle, search, sort or paging", async () => {
+    const { container } = renderPage([catalogue, sharedCatalogue]);
+    await screen.findByRole("list");
+
+    // The dashboard changes layout only: none of the Selections list's
+    // controls may arrive with the shared grid. A view toggle is a radio
+    // group, search and sort are form fields, and a pager is a nav or a pair
+    // of page buttons; the dashboard must have none of them.
+    expect(container.querySelector("input, select, textarea")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /next page|previous page/i }),
+    ).toBeNull();
   });
 });
 

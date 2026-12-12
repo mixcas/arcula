@@ -1,11 +1,12 @@
 /**
- * One catalogue on the dashboard, as a full-width horizontal card.
+ * One catalogue on the dashboard, as a horizontal card in the shared
+ * two-column card grid.
  *
  * The card is static: the name is the one real link and it stretches over the
- * whole card through the `catalogue-card__link` rule in the app stylesheet, so
- * a click anywhere opens the manage page without a second, empty anchor. The
- * two visitor-facing actions sit above that stretched link so they stay
- * clickable, and no Hover-only affordance exists — the buttons are always
+ * whole card through the shared `card__stretched-link` rule in the app
+ * stylesheet, so a click anywhere opens the manage page without a second, empty
+ * anchor. The two visitor-facing actions sit above that stretched link so they
+ * stay clickable, and no Hover-only affordance exists — the buttons are always
  * visible.
  *
  * The media column is reserved at the card's full height for every catalogue:
@@ -169,7 +170,7 @@ const CatalogueCard: React.FC<CatalogueCardProps> = ({ catalogue }) => {
             style={{ overflowWrap: "anywhere" }}
           >
             <Link
-              className="catalogue-card__link"
+              className="card__stretched-link"
               to={`/manage/catalogue/${slug}`}
               style={{ color: "inherit", textDecoration: "none" }}
             >

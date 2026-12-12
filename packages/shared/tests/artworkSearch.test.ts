@@ -14,13 +14,14 @@ import {
   MAX_SEARCH_FILTER_FIELDS,
   MAX_SEARCH_FILTER_VALUES,
   artworkFacets,
-  artworkSearchSuffix,
   compareArtworksForList,
   isBlankSearchQuery,
   matchesArtworkFilters,
   matchesArtworkSearch,
+  matchesTextSearch,
   parseArtworkSearchQuery,
   searchQueryOverflow,
+  searchQuerySuffix,
   type ArtworkFilterable,
   type ArtworkFilterField,
   type ArtworkSearchFilters,
@@ -258,6 +259,39 @@ describe("the Catalogue's enabled fields", () => {
   });
 });
 
+describe("matching one text", () => {
+  it("ignores case and accents, as the field matcher does", () => {
+    expect(matchesTextSearch("García", "garcia")).toBe(true);
+    expect(matchesTextSearch("Blue Period", "BLUE")).toBe(true);
+    expect(matchesTextSearch("Cézanne", "cezanne")).toBe(true);
+  });
+
+  it("treats punctuation as a separator and requires every term", () => {
+    expect(matchesTextSearch("García, 2026", "garcia 2026")).toBe(true);
+    expect(matchesTextSearch("García, 2026", "garcia, 2026")).toBe(true);
+    expect(matchesTextSearch("García, 2026", "garcia 2025")).toBe(false);
+    expect(matchesTextSearch("Harbour at Dusk", "harbour monet")).toBe(false);
+  });
+
+  it("matches a term as a substring of the text", () => {
+    expect(matchesTextSearch("Gallery shortlist", "short")).toBe(true);
+    // A term only has to appear within the text, so it may sit inside a word.
+    expect(matchesTextSearch("Gallery shortlist", "list")).toBe(true);
+    expect(matchesTextSearch("Gallery shortlist", "gallery winter")).toBe(
+      false,
+    );
+  });
+
+  it("matches nothing when a committed query normalizes to zero terms", () => {
+    expect(matchesTextSearch("Blue", "—")).toBe(false);
+    expect(matchesTextSearch("Blue", " , . ! ")).toBe(false);
+    // A blank query is no search and never reaches the predicate; if it does,
+    // it matches nothing rather than everything.
+    expect(matchesTextSearch("Blue", "")).toBe(false);
+    expect(matchesTextSearch("Blue", "   ")).toBe(false);
+  });
+});
+
 describe("blank versus no terms", () => {
   it("calls an absent, empty or whitespace-only query blank: no search at all", () => {
     expect(isBlankSearchQuery(undefined)).toBe(true);
@@ -319,10 +353,10 @@ describe("the shared caps", () => {
 
 describe("the query suffix", () => {
   it("appends an encoded q only when there is something to search for", () => {
-    expect(artworkSearchSuffix("")).toBe("");
-    expect(artworkSearchSuffix("   ")).toBe("");
-    expect(artworkSearchSuffix("picasso blue")).toBe("?q=picasso+blue");
-    expect(artworkSearchSuffix("a&b=c")).toBe("?q=a%26b%3Dc");
+    expect(searchQuerySuffix("")).toBe("");
+    expect(searchQuerySuffix("   ")).toBe("");
+    expect(searchQuerySuffix("picasso blue")).toBe("?q=picasso+blue");
+    expect(searchQuerySuffix("a&b=c")).toBe("?q=a%26b%3Dc");
   });
 });
 

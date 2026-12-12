@@ -7,14 +7,26 @@
  * are known. The empty state is the first visit's explanation of what a
  * Selection is; the modal is the only form in this slice.
  *
+ * The search is the address's, not local state: `?q=` is read on every render,
+ * so reload, Back/Forward and a hand-edited query all produce the same list.
+ * Typing commits after a pause with a history replace — one entry per pause
+ * would flood the Back stack — and a query whose caps it breaks is explained
+ * inline instead of being sent.
+ *
+ * The list itself — both views, the ticks, the count and the delete dialogs —
+ * lives in `SelectionsList`, which this page feeds with the server's rows and
+ * the read's lifecycle (fetching, settled, failed). The page owns the read
+ * because every list load goes through it, including the refetches after a
+ * create or a delete.
+ *
  * Every mutation re-reads the list and only then notifies — the manage area's
  * rule, so the list is always the server's answer rather than a local splice.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import debounce from "lodash/debounce";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Modal,
@@ -23,72 +35,36 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
-import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { DataTable, type DataTableColumn } from "mantine-datatable";
 import { IconArrowBackUp, IconLibraryPlus } from "@tabler/icons-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import {
   catalogueSlug,
   parseId,
-  selectionSlug,
+  searchQueryOverflow,
+  searchQueryOverflowMessage,
   type Catalogue,
   type SelectionPageRow,
 } from "@arcula/shared";
 import EmptyListPanel from "@/components/manage/catalogue/EmptyListPanel";
+import SelectionsList from "@/components/manage/catalogue/SelectionsList";
 import PageHead from "@/metadata/PageHead";
 import PageLoader from "@/components/PageLoader";
 import { pageTitle } from "@/metadata/pageTitle";
 import { catalogueService } from "@/services/catalogueService";
 import { selectionService } from "@/services/selectionService";
 import { ApiRequestError } from "@/services/api";
-import { relativeTime } from "@/utils/relativeTime";
 
-/** What a member calls a Selection's audience, as the badge shows it. */
-const visibilityWord = (row: SelectionPageRow): string => {
-  if (!row.isPublic) return "Private";
-  return row.isPasswordProtected === true ? "Protected" : "Public";
-};
-
-const artworksWord = (count: number): string =>
-  count === 1 ? "1 artwork" : `${count} artworks`;
-
-const selectionsWord = (count: number): string =>
-  count === 1 ? "1 selection" : `${count} selections`;
-
-const DELETE_MODAL_ID = "delete-selection-row";
-
-// One dialog, two ways in (one row or a checked set): both hold it open while
-// the write is in flight, so the confirm cannot be fired twice or abandoned
-// half-committed, and both replace the copy with the reason on failure.
-const showDeleting = () =>
-  modals.updateModal({
-    modalId: DELETE_MODAL_ID,
-    children: <Text size="sm">Deleting…</Text>,
-    cancelProps: { disabled: true },
-    confirmProps: { color: "red", loading: true },
-    closeOnClickOutside: false,
-    closeOnEscape: false,
-  });
-
-const showDeleteFailure = (message: string) =>
-  modals.updateModal({
-    modalId: DELETE_MODAL_ID,
-    children: (
-      <Alert color="red" title="Could not delete">
-        {message}
-      </Alert>
-    ),
-    cancelProps: {},
-    confirmProps: { color: "red" },
-    closeOnClickOutside: true,
-    closeOnEscape: true,
-  });
-
-// The server's reason is useful, but never in place of what survived and what
-// to do next. The fallback is a correctness floor, not decoration.
-const deleteFailureMessage = (err: unknown, fallback: string): string =>
-  err instanceof ApiRequestError ? `${err.message} ${fallback}` : fallback;
+// Long enough to collect a word, short enough that the list feels live. The
+// debounce is the only reason typing does not issue a read per keystroke; it
+// matches the Catalogue artwork search, which this page mirrors.
+const SEARCH_DEBOUNCE_MS = 300;
 
 const SelectionsPage: React.FC = () => {
   const { catalogueId: param } = useParams<{ catalogueId: string }>();
@@ -97,16 +73,38 @@ const SelectionsPage: React.FC = () => {
   // re-triggering the fetch.
   const catalogueId = parseId(param ?? "");
   const navigate = useNavigate();
+  const location = useLocation();
+  // The committed query belongs to the address, so a search is reloadable,
+  // bookmarkable and shared, and Back/Forward moves between results.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = (searchParams.get("q") ?? "").trim();
+  const searchActive = query !== "";
 
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [selections, setSelections] = useState<SelectionPageRow[]>([]);
-  // Ids, not rows: a refetch replaces every row object, so identity-keyed
-  // selection would silently empty itself. The DataTable gets fresh records
-  // filtered out of the current list.
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // The Catalogue itself is the first load; a list read is separate, because
+  // searching replaces the rows without unmounting the page.
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState<string | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  // A list read in flight, distinct from the first catalogue load: the
+  // previous rows stay on screen under it.
+  const [fetching, setFetching] = useState(false);
+  // Whether the list has answered at all. Before its first answer "no
+  // selections" is not known, so neither empty panel may claim anything.
+  const [listSettled, setListSettled] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
+  // The typed value belongs to the query it was typed under. While they agree
+  // the draft wins; when the address gains a query the collector did not type
+  // (load, Back/Forward), the key no longer matches and the committed query is
+  // shown instead. This keeps a draft intact through a re-render without a
+  // setState-in-effect.
+  const [draft, setDraft] = useState({ forQuery: query, text: query });
+  const inputValue = draft.forQuery === query ? draft.text : query;
+
+  // Every list read gets an id; an answer whose id is no longer current is an
+  // older query's result and is discarded, however the network ordered them.
+  const requestId = useRef(0);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
@@ -114,20 +112,35 @@ const SelectionsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const loadList = useCallback(async () => {
-    if (!catalogueId) return;
-    const rows = await selectionService.list(catalogueId);
-    setSelections(rows);
-    // A row deleted by its own action, or elsewhere, cannot stay checked.
-    setSelectedIds((checked) =>
-      checked.filter((id) => rows.some((row) => row.id === id)),
-    );
-    setListError(null);
-  }, [catalogueId]);
-
-  const selectedRecords = useMemo(
-    () => selections.filter((selection) => selectedIds.includes(selection.id)),
-    [selections, selectedIds],
+  // One read, one request id. It reports its own failure and keeps the rows it
+  // already had: a failed search is an inline answer, not an empty page. The
+  // wording follows the read that failed — only a query is a search.
+  const loadList = useCallback(
+    async (search: string) => {
+      if (!catalogueId) return;
+      const id = ++requestId.current;
+      setFetching(true);
+      setSearchError(null);
+      try {
+        const rows = await selectionService.list(catalogueId, search);
+        if (id !== requestId.current) return;
+        setSelections(rows);
+      } catch (err) {
+        if (id !== requestId.current) return;
+        console.error("Error loading the selections:", err);
+        setSearchError(
+          search.trim() === ""
+            ? "Could not load the selections. Try again."
+            : "Could not search the selections. Try again.",
+        );
+      } finally {
+        if (id === requestId.current) {
+          setFetching(false);
+          setListSettled(true);
+        }
+      }
+    },
+    [catalogueId],
   );
 
   useEffect(() => {
@@ -135,23 +148,19 @@ const SelectionsPage: React.FC = () => {
     let cancelled = false;
     const load = async () => {
       try {
-        const [loadedCatalogue, rows] = await Promise.all([
-          catalogueService.getCatalogue(catalogueId),
-          selectionService.list(catalogueId),
-        ]);
+        const loadedCatalogue =
+          await catalogueService.getCatalogue(catalogueId);
         if (cancelled) return;
         if (!loadedCatalogue) {
           setPageError("Catalogue not found");
           return;
         }
         setCatalogue(loadedCatalogue);
-        setSelections(rows);
         setPageError(null);
-        setListError(null);
       } catch (err) {
         if (cancelled) return;
         console.error("Error loading the selections:", err);
-        setListError("Could not load the selections. Try again.");
+        setPageError("Could not load the catalogue");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -162,18 +171,92 @@ const SelectionsPage: React.FC = () => {
     };
   }, [catalogueId]);
 
+  // The list follows the committed query once the Catalogue is known. The
+  // query is a string rather than the searchParams object, so a navigation
+  // that does not change `q` cannot loop the fetch. The async wrapper keeps
+  // the effect's body free of synchronous setState.
+  useEffect(() => {
+    if (!catalogue) return;
+    void (async () => {
+      await loadList(query);
+    })();
+  }, [catalogue, loadList, query]);
+
   // Once the name is known, put the canonical "{slug}-{id}" in the address bar.
   // `replace` swaps the current history entry so Back returns to wherever the
-  // member came from. A Catalogue that failed to load never reaches here, so a
-  // private name is never written into history.
+  // member came from; the search is carried over, or a shared `?q=…` would be
+  // dropped a moment after load. A Catalogue that failed to load never reaches
+  // here, so a private name is never written into history.
   useEffect(() => {
     if (!param || !catalogue) return;
     const canonical = catalogueSlug(catalogue.name, catalogue.id);
     if (canonical === param) return;
-    void navigate(`/manage/catalogue/${canonical}/selections`, {
-      replace: true,
-    });
-  }, [param, catalogue, navigate]);
+    void navigate(
+      {
+        pathname: `/manage/catalogue/${canonical}/selections`,
+        search: location.search,
+      },
+      { replace: true },
+    );
+  }, [param, catalogue, navigate, location.search]);
+
+  /**
+   * Write a query to the address and let the list follow it. Live search
+   * replaces the current history entry, so a pause is not a Back step, while
+   * the address still carries `q`, so reload, bookmark and share keep working.
+   * Clearing removes `q`. A query that breaks a cap is explained inline and
+   * never sent.
+   */
+  const commit = (raw: string) => {
+    const next = raw.trim();
+    const overflow = searchQueryOverflow(next);
+    if (overflow !== null) {
+      setInlineError(searchQueryOverflowMessage(overflow));
+      setDraft({ forQuery: query, text: next });
+      return;
+    }
+    setInlineError(null);
+    setDraft({ forQuery: next, text: next });
+
+    const params = new URLSearchParams(searchParams);
+    if (next) params.set("q", next);
+    else params.delete("q");
+    // An unchanged address needs no refetch (clearing uncommitted draft text is
+    // the common case).
+    if (params.toString() === searchParams.toString()) return;
+    setSearchParams(params, { replace: true });
+  };
+
+  // Typing commits after a pause instead of on Enter. The timer is created once
+  // and reads the latest `commit` through a ref, so a render caused by the
+  // catalogue or the list does not reset the debounce clock; the cleanup
+  // cancels it on unmount.
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
+  const debouncedCommitRef = useRef<ReturnType<typeof debounce> | null>(null);
+  useEffect(() => {
+    const debounced = debounce((value: string) => {
+      commitRef.current(value);
+    }, SEARCH_DEBOUNCE_MS);
+    debouncedCommitRef.current = debounced;
+    return () => debounced.cancel();
+  }, []);
+
+  // The X clears the input, the address and any search still waiting on the
+  // debounce: cancelling first is what stops a pending commit from putting the
+  // query back a moment after the collector dropped it.
+  const clearSearch = () => {
+    debouncedCommitRef.current?.cancel();
+    commit("");
+  };
+
+  const changeSearch = (text: string) => {
+    setInlineError(null);
+    setDraft({ forQuery: query, text });
+    debouncedCommitRef.current?.(text);
+  };
 
   const openCreate = () => {
     setName("");
@@ -197,7 +280,7 @@ const SelectionsPage: React.FC = () => {
         name: trimmedName,
         description: description.trim() === "" ? undefined : description.trim(),
       });
-      await loadList();
+      await loadList(query);
       setCreateOpen(false);
       notifications.show({
         color: "green",
@@ -215,189 +298,6 @@ const SelectionsPage: React.FC = () => {
       setCreating(false);
     }
   };
-
-  // As on the artworks table, a row that silently closes and then fails leaves
-  // the member unsure whether the Selection is gone. No onCancel — cancelling
-  // must not change the list or the page.
-  const confirmDelete = useCallback(
-    (selection: SelectionPageRow) => {
-      modals.openConfirmModal({
-        modalId: DELETE_MODAL_ID,
-        title: `Delete “${selection.name}”?`,
-        centered: true,
-        closeOnConfirm: false,
-        children: (
-          <Text size="sm">
-            The selection will be removed and its address will stop working. Its
-            artworks, their photos and the catalogue are untouched.
-          </Text>
-        ),
-        labels: { confirm: "Delete", cancel: "Cancel" },
-        confirmProps: { color: "red" },
-        onConfirm: () => {
-          showDeleting();
-          void (async () => {
-            try {
-              await selectionService.remove(catalogueId, selection.id);
-              // A failed refresh is not a failed delete: the row is gone even
-              // if the list cannot be read back. Report that on the page, not
-              // as a delete failure in the dialog.
-              try {
-                await loadList();
-              } catch (err) {
-                console.error("Error reloading the selections:", err);
-                setListError("Could not load the selections. Try again.");
-              }
-              modals.close(DELETE_MODAL_ID);
-              notifications.show({
-                color: "green",
-                title: "Selection deleted",
-                message: `“${selection.name}” was removed. Its artworks and photos are untouched.`,
-              });
-            } catch (err) {
-              console.error("Error deleting the selection:", err);
-              showDeleteFailure(
-                deleteFailureMessage(
-                  err,
-                  "Nothing was deleted. Check your connection and try again.",
-                ),
-              );
-            }
-          })();
-        },
-      });
-    },
-    [catalogueId, loadList],
-  );
-
-  const confirmDeleteMany = useCallback(() => {
-    const ids = selectedIds;
-    if (ids.length === 0) return;
-    const count = ids.length;
-    modals.openConfirmModal({
-      modalId: DELETE_MODAL_ID,
-      title: `Delete ${selectionsWord(count)}?`,
-      centered: true,
-      closeOnConfirm: false,
-      children: (
-        <Text size="sm">
-          The selections will be removed and their addresses will stop working.
-          Their artworks, their photos and the catalogue are untouched.
-        </Text>
-      ),
-      labels: { confirm: "Delete", cancel: "Cancel" },
-      confirmProps: { color: "red" },
-      onConfirm: () => {
-        showDeleting();
-        void (async () => {
-          try {
-            // There is no batch route: the single DELETE is the one the server
-            // owns. A refetch afterwards, not the resolved calls, says which
-            // rows are gone.
-            await Promise.all(
-              ids.map((id) => selectionService.remove(catalogueId, id)),
-            );
-            setSelectedIds([]);
-            try {
-              await loadList();
-            } catch (err) {
-              console.error("Error reloading the selections:", err);
-              setListError("Could not load the selections. Try again.");
-            }
-            modals.close(DELETE_MODAL_ID);
-            notifications.show({
-              color: "green",
-              title: count === 1 ? "Selection deleted" : "Selections deleted",
-              message: `${selectionsWord(count)} ${
-                count === 1 ? "was" : "were"
-              } removed. Their artworks and photos are untouched.`,
-            });
-          } catch (err) {
-            console.error("Error deleting the selections:", err);
-            // We cannot name the ids that failed, so no tick can be trusted:
-            // clear them all and let the refetch show what actually remains.
-            setSelectedIds([]);
-            try {
-              await loadList();
-            } catch (loadError) {
-              console.error("Error reloading the selections:", loadError);
-            }
-            showDeleteFailure(
-              deleteFailureMessage(
-                err,
-                "Some selections could not be deleted. The rows left on screen are what remains — check your connection and try again.",
-              ),
-            );
-          }
-        })();
-      },
-    });
-  }, [catalogueId, loadList, selectedIds]);
-
-  // The row action, not the name, is the link: this is the same grammar as
-  // the artworks table (data columns, one pinned action), and it keeps the
-  // Selection's name plain text a reader can select.
-  const columns = useMemo<DataTableColumn<SelectionPageRow>[]>(
-    () => [
-      {
-        accessor: "name",
-        title: "Name",
-        render: (selection) => <Text>{selection.name}</Text>,
-      },
-      {
-        accessor: "visibility",
-        title: "Visibility",
-        render: (selection) => (
-          <Badge variant="light" color={selection.isPublic ? "green" : "gray"}>
-            {visibilityWord(selection)}
-          </Badge>
-        ),
-      },
-      {
-        accessor: "workCount",
-        title: "Artworks",
-        render: (selection) => <Text>{artworksWord(selection.workCount)}</Text>,
-      },
-      {
-        accessor: "updatedAt",
-        title: "Last change",
-        render: (selection) => <Text>{relativeTime(selection.updatedAt)}</Text>,
-      },
-      {
-        accessor: "actions",
-        title: "",
-        width: 200,
-        pinned: "right",
-        sortable: false,
-        render: (selection) => (
-          <Group gap="xs" wrap="nowrap" justify="flex-end">
-            <Button
-              size="compact-xs"
-              variant="default"
-              component={Link}
-              to={`/manage/catalogue/${param ?? ""}/selection/${selectionSlug(
-                selection.name,
-                selection.id,
-              )}`}
-              aria-label={`Open ${selection.name}`}
-            >
-              Open
-            </Button>
-            <Button
-              size="compact-xs"
-              color="red"
-              variant="light"
-              onClick={() => confirmDelete(selection)}
-              aria-label={`Delete ${selection.name}`}
-            >
-              Delete
-            </Button>
-          </Group>
-        ),
-      },
-    ],
-    [param, confirmDelete],
-  );
 
   const head = <PageHead title={pageTitle("Selections", catalogue?.name)} />;
 
@@ -428,6 +328,16 @@ const SelectionsPage: React.FC = () => {
     );
   }
 
+  // An empty Catalogue is the one state the page owns: its explanation and its
+  // differently-worded way in sit outside the list. A query that matched
+  // nothing is the list's own state, so a failed or unfinished read never
+  // claims the Catalogue is empty.
+  const emptyCatalogue =
+    listSettled &&
+    !searchActive &&
+    searchError === null &&
+    selections.length === 0;
+
   return (
     <>
       {head}
@@ -449,14 +359,6 @@ const SelectionsPage: React.FC = () => {
           >
             Back to catalogue
           </Button>
-          {/* Appears only with a checked set, as on the artworks list: an
-              always-present disabled bulk delete would be noise on a list that
-              usually holds a handful of Selections. */}
-          {selectedIds.length > 0 ? (
-            <Button color="red" variant="light" onClick={confirmDeleteMany}>
-              Delete selected ({selectedIds.length})
-            </Button>
-          ) : null}
           {/* Always present, as the artworks page keeps Add artwork: the empty
               state offers its own differently-worded way in, so the two never
               read as the same control to a screen reader. */}
@@ -469,13 +371,7 @@ const SelectionsPage: React.FC = () => {
         </Group>
       </Group>
 
-      {listError ? (
-        <Alert color="red" mb="xl">
-          {listError}
-        </Alert>
-      ) : null}
-
-      {selections.length === 0 ? (
+      {emptyCatalogue ? (
         <EmptyListPanel>
           <Stack align="center" gap="sm">
             <Text size="h3">No selections yet</Text>
@@ -493,32 +389,23 @@ const SelectionsPage: React.FC = () => {
             </Button>
           </Stack>
         </EmptyListPanel>
-      ) : (
-        <Stack gap="md">
-          <Text size="sm" c="dimmed">
-            {selections.length === 1
-              ? "1 selection"
-              : `${selections.length} selections`}
-            {selectedIds.length > 0
-              ? ` — ${selectedIds.length} selected`
-              : null}
-          </Text>
-
-          <DataTable<SelectionPageRow>
-            idAccessor="id"
-            records={selections}
-            columns={columns}
-            selectedRecords={selectedRecords}
-            onSelectedRecordsChange={(selected) =>
-              setSelectedIds(selected.map((selection) => selection.id))
-            }
-            withTableBorder
-            highlightOnHover
-            striped={false}
-            minHeight={200}
-          />
-        </Stack>
-      )}
+      ) : catalogue ? (
+        <SelectionsList
+          catalogue={catalogue}
+          catalogueParam={param ?? ""}
+          selections={selections}
+          searchQuery={query}
+          searchValue={inputValue}
+          searchInputError={inlineError}
+          onSearchChange={changeSearch}
+          onClearSearch={clearSearch}
+          fetching={fetching}
+          listSettled={listSettled}
+          searchError={searchError}
+          onRetry={() => void loadList(query)}
+          onReload={() => loadList(query)}
+        />
+      ) : null}
 
       <Modal
         opened={createOpen}

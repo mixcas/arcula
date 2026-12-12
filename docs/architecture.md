@@ -135,12 +135,18 @@ offset }` and the facets counted over the filtered set. The verdict is
   list, reduced in memory, four newest live works by `createdAt` then id with
   drafts included and deleted works absent, and a work with no photo or no
   usable `square_sm` Variant skipped so an older work backfills.
-- `selectionWrite.ts` · `selectionRead.ts` — the Selection's write cores and
-  reads: create, rename/describe/publish/protect and delete (one transaction
-  that stamps the row, closes its grants and touches no work, photo or
-  Catalogue), the name-ordered list with each row's live-work count, the member
-  read, and the public read (the Selection plus the source Catalogue's name and
-  inherited skin/skinOptions — never its id, address or password state). The
+- `selectionWrite.ts` · `selectionRead.ts` · `selectionCovers.ts` — the
+  Selection's write cores and reads: create, rename/describe/publish/protect and
+  delete (one transaction that stamps the row, closes its grants and touches no
+  work, photo or Catalogue), the member list, narrowed by an optional `q` that
+  matches the name only and filtered before counts and covers are paid for, and
+  carrying each row's live-work count and up-to-four card covers; the member
+  read; and the public read (the Selection plus the source Catalogue's name and
+  inherited skin/skinOptions — never its id, address or password state).
+  `selectionCovers.ts` answers the covers in one ranked query per list: the
+  first four works in `selection_works.position` then artwork-id order that have
+  a usable primary `square_sm` Variant, backfilling past photo-less works, with
+  catalogue-scoped media URLs because the list is member-only. The
   same two modules own curation: `addSelectionWorks` appends in the argument
   order and skips ids already present (a double click is harmless),
   `replaceSelectionWorks` states the whole list — the reorder and the remove,
@@ -208,8 +214,8 @@ offset }` and the facets counted over the filtered set. The verdict is
   read, removal, leaving and transfer), `invitations` (create,
   resend, revoke, public preview, accept, decline, the invitee's inbox and
   in-app decline), `artworks` (create and update; the write half of a save lives
-  in `artworkSequence.ts`), `selections` (the Catalogue's Selections list,
-  create, read,
+  in `artworkSequence.ts`), `selections` (the Catalogue's Selections list with its
+  optional name search and card covers, create, read,
   rename/describe/publish/protect and delete, plus the flat public read, the
   ordered works read, the single curated work and unlock), `artistNames` (the
   caller's suggestion read), `connections`
@@ -301,7 +307,9 @@ deviation map before emitting them, and omits a malformed PDF configuration
 rather than failing the read.
 `schemas/selection.ts` holds the Selection's wire and request shapes:
 `selectionReadSchema` / `selectionRowSchema` / `selectionPageSchema` (the
-name-ordered list, each row carrying its live-work count), the strict
+member list, each row carrying its live-work count and the required
+`coverUrls`, at most four in curator order, with the list route's optional name
+`q`), the strict
 `selectionCreateSchema` / `selectionUpdateSchema` (the update carries visibility
 and the password's set-or-clear), `selectionWorksSchema` (append: at least one
 minted id, a duplicate tolerated) and `selectionWorksReplaceSchema` (replace: an
@@ -359,11 +367,20 @@ works in the order given (for a Selection, the curator's position order);
 narrow `options` once through the skin's own function; use no portaled Mantine
 component; set `pointerEvents: "auto"` on any link inside a fixed bar; and
 test it with plain objects plus the carousel mock. A Catalogue's Selections
-live in `components/manage/catalogue/SelectionsPage.tsx` (the name-ordered
-list, the empty state, the create modal, a row Delete with its confirmation and
-checkbox selection with a bulk Delete) and `SelectionPage.tsx` (the
-settings block — name, description, Private/Public/Protected and the password —
-and the delete confirmation) over `SelectionWorksList.tsx`: the ordered works,
+live in `components/manage/catalogue/SelectionsPage.tsx` (the Catalogue and
+list load together, the address's `?q=` and its 300 ms commit, and the create
+modal) over `SelectionsList.tsx` (the **Manage view** — Grid by default with the
+remembered Table/Grid toggle — one Sort select, 25/50 paging, the shared ticks,
+the page-scoped Select all, the count line and the delete dialogs).
+`SelectionCard.tsx` is one Selection as a horizontal card and
+`SelectionVisibilityBadge.tsx` the one home for Private/Protected/Public;
+`layout/CardGrid.tsx` is the shared two-column grid the dashboard renders too,
+and `ViewToggle.tsx` is the generalised Table/Grid control both manage surfaces
+use. `selectionsSort.ts` orders the whole filtered list through `collator.ts`,
+and `userSettings.ts` remembers the Selections view and sort beside the
+artworks'. `SelectionPage.tsx` is one Selection — its settings block (name,
+description, Private/Public/Protected and the password) and the delete
+confirmation — over `SelectionWorksList.tsx`: the ordered works,
 each row a thumbnail, title, artist, a Draft badge, a drag handle and a remove
 control, with **Add artworks** opening a picker over the Catalogue's live artworks.
 `curationOrder.ts` is the two pure folds both surfaces share — a drag's

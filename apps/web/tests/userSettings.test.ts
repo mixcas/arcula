@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// The remembered Artworks manage view, as one total parser over the one stored
-// key. No component and no fetch — what a screenshot cannot pin: that a missing
-// key, corrupt JSON, a non-object, an unknown version or a partial object all
-// answer a complete settings object rather than a half-read one, that a write
-// keeps the keys it was not asked to change, and that blocked storage degrades
-// to the defaults instead of failing the page.
+// The remembered manage views, as one total parser over the one stored key. No
+// component and no fetch — what a screenshot cannot pin: that a missing key,
+// corrupt JSON, a non-object, an unknown version or a partial object all answer
+// a complete settings object rather than a half-read one, that a write keeps the
+// keys it was not asked to change, and that blocked storage degrades to the
+// defaults instead of failing the page.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,6 +15,8 @@ import {
   toArtworksSort,
   writeArtworksSort,
   writeArtworksView,
+  writeSelectionsSort,
+  writeSelectionsView,
 } from "@/userSettings";
 
 // What every reader that cannot get a real answer lands on.
@@ -22,6 +24,8 @@ const DEFAULTS = {
   version: 1,
   artworksView: "grid",
   artworksSort: "title-asc",
+  selectionsView: "grid",
+  selectionsSort: "name-asc",
 };
 
 const stored = (): unknown =>
@@ -54,19 +58,23 @@ describe("parseUserSettings", () => {
     }
   });
 
-  it("keeps a valid view and sort", () => {
+  it("keeps a valid view and sort for both surfaces", () => {
     expect(
       parseUserSettings(
         JSON.stringify({
           version: 1,
           artworksView: "grid",
           artworksSort: "artist-desc",
+          selectionsView: "table",
+          selectionsSort: "updated-desc",
         }),
       ),
     ).toEqual({
       version: 1,
       artworksView: "grid",
       artworksSort: "artist-desc",
+      selectionsView: "table",
+      selectionsSort: "updated-desc",
     });
   });
 
@@ -103,6 +111,87 @@ describe("parseUserSettings", () => {
       ),
     ).toEqual({ ...DEFAULTS, artworksSort: "artist-asc" });
   });
+
+  it("judges the Selections view on its own and keeps every other key", () => {
+    // The Selections view is a separate preference from both artworks keys: a
+    // value from a vocabulary we do not have must fall back alone, exactly as a
+    // broken artworks key does. This is the shape an older build's stored object
+    // reads as once this key exists.
+    for (const selectionsView of ["board", "GRID", 3, true]) {
+      expect(
+        parseUserSettings(
+          JSON.stringify({
+            version: 1,
+            artworksView: "table",
+            artworksSort: "artist-desc",
+            selectionsView,
+          }),
+        ),
+      ).toEqual({
+        ...DEFAULTS,
+        artworksView: "table",
+        artworksSort: "artist-desc",
+      });
+    }
+
+    // A partial object with only the artworks keys is what an install that
+    // predates this preference holds; it reads as the Selections default.
+    expect(
+      parseUserSettings(
+        JSON.stringify({
+          version: 1,
+          artworksView: "table",
+          artworksSort: "artist-desc",
+        }),
+      ),
+    ).toEqual({
+      ...DEFAULTS,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+    });
+  });
+
+  it("judges the Selections sort on its own and keeps every other key", () => {
+    // The sort is a fourth independent key. A value from a vocabulary we do not
+    // have must fall back alone: a corrupt sort must not reset the remembered
+    // view it sits beside, nor either artworks key.
+    for (const selectionsSort of ["name-up", "updated", "NAME-ASC", 1, null]) {
+      expect(
+        parseUserSettings(
+          JSON.stringify({
+            version: 1,
+            artworksView: "grid",
+            artworksSort: "artist-desc",
+            selectionsView: "table",
+            selectionsSort,
+          }),
+        ),
+      ).toEqual({
+        ...DEFAULTS,
+        artworksView: "grid",
+        artworksSort: "artist-desc",
+        selectionsView: "table",
+      });
+    }
+
+    // A partial object with only the earlier keys is an older install; it reads
+    // the Selections sort as its default and keeps what it did store.
+    expect(
+      parseUserSettings(
+        JSON.stringify({
+          version: 1,
+          artworksView: "grid",
+          artworksSort: "artist-desc",
+          selectionsView: "table",
+        }),
+      ),
+    ).toEqual({
+      ...DEFAULTS,
+      artworksView: "grid",
+      artworksSort: "artist-desc",
+      selectionsView: "table",
+    });
+  });
 });
 
 describe("readUserSettings / the writes", () => {
@@ -118,12 +207,16 @@ describe("readUserSettings / the writes", () => {
         version: 1,
         artworksView: "grid",
         artworksSort: "artist-asc",
+        selectionsView: "table",
+        selectionsSort: "updated-desc",
       }),
     );
     expect(readUserSettings()).toEqual({
       version: 1,
       artworksView: "grid",
       artworksSort: "artist-asc",
+      selectionsView: "table",
+      selectionsSort: "updated-desc",
     });
   });
 
@@ -135,16 +228,67 @@ describe("readUserSettings / the writes", () => {
     writeArtworksSort("artist-desc");
 
     expect(stored()).toEqual({
-      version: 1,
+      ...DEFAULTS,
       artworksView: "grid",
       artworksSort: "artist-desc",
     });
 
     writeArtworksView("table");
     expect(stored()).toEqual({
+      ...DEFAULTS,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+    });
+  });
+
+  it("writes the Selections view without disturbing the artworks keys", () => {
+    writeArtworksView("table");
+    writeArtworksSort("artist-desc");
+    writeSelectionsView("table");
+
+    expect(stored()).toEqual({
       version: 1,
       artworksView: "table",
       artworksSort: "artist-desc",
+      selectionsView: "table",
+      selectionsSort: "name-asc",
+    });
+
+    // And the merge is symmetrical: changing the artworks view back leaves the
+    // remembered Selections view alone.
+    writeArtworksView("grid");
+    expect(stored()).toEqual({
+      version: 1,
+      artworksView: "grid",
+      artworksSort: "artist-desc",
+      selectionsView: "table",
+      selectionsSort: "name-asc",
+    });
+  });
+
+  it("writes the Selections sort without disturbing the remembered keys", () => {
+    writeArtworksView("table");
+    writeArtworksSort("artist-desc");
+    writeSelectionsView("table");
+    writeSelectionsSort("updated-desc");
+
+    expect(stored()).toEqual({
+      version: 1,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+      selectionsView: "table",
+      selectionsSort: "updated-desc",
+    });
+
+    // A later view change is still a merge, not a replace: the sort survives it
+    // exactly as the artworks keys do.
+    writeSelectionsView("grid");
+    expect(stored()).toEqual({
+      version: 1,
+      artworksView: "table",
+      artworksSort: "artist-desc",
+      selectionsView: "grid",
+      selectionsSort: "updated-desc",
     });
   });
 

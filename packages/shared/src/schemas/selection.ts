@@ -55,12 +55,22 @@ const selectionWireIsSelection: SelectionWireIsSelection = true;
 void selectionWireIsSelection;
 
 /**
- * One row of the member list: the read document plus the live-work count. The
- * count is the answer to "how many works would a reader see", so a work
+ * One row of the member list: the read document, the live-work count and the
+ * card's covers.
+ *
+ * The count is the answer to "how many works would a reader see", so a work
  * deleted in its Catalogue is not counted and a Draft is.
+ *
+ * `coverUrls` is **required** — the empty array is the one encoding of "nothing
+ * usable" — and at most four, in the order the curator arranged the works (a
+ * Selection is a curated sequence, unlike the dashboard's newest-first
+ * catalogue covers). The URLs are catalogue-scoped because this list is
+ * member-only; a future public surface would need the Selection's own scope so
+ * a Draft's photo can load.
  */
 export const selectionRowSchema = selectionReadSchema.extend({
   workCount: z.number().int().min(0),
+  coverUrls: z.array(z.string()).max(4),
 });
 
 export type SelectionPageRow = z.infer<typeof selectionRowSchema>;

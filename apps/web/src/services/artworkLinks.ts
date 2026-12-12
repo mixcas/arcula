@@ -11,7 +11,7 @@
  * Both read only their arguments: no settings, no location, no state.
  */
 
-import { artworkSearchSuffix, artworkSlug } from "@arcula/shared";
+import { artworkSlug, searchQuerySuffix } from "@arcula/shared";
 import type { Artwork } from "@arcula/shared";
 
 /** The `:catalogueId` / `:artworkId` param an artwork's links carry. */
@@ -31,13 +31,13 @@ export const publicArtworkHref = (
 /**
  * The work's edit page under `/manage`, carrying the committed catalogue
  * search back so saving returns to the results being read. Built from `q`
- * alone (`artworkSearchSuffix`), so no other parameter follows the user back.
+ * alone (`searchQuerySuffix`), so no other parameter follows the user back.
  */
 export const manageArtworkEditHref = (
   catalogueParam: string,
   artwork: Artwork,
   searchQuery: string,
 ): string =>
-  `/manage${artworkParam(catalogueParam, artwork)}${artworkSearchSuffix(
+  `/manage${artworkParam(catalogueParam, artwork)}${searchQuerySuffix(
     searchQuery.trim(),
   )}`;

@@ -79,6 +79,7 @@ const selectionRow = (
   isPublic: false,
   isPasswordProtected: false,
   workCount: 0,
+  coverUrls: [],
   createdAt: { seconds: 1, nanoseconds: 0 },
   updatedAt: { seconds: 1, nanoseconds: 0 },
   ...overrides,
@@ -828,6 +829,8 @@ describe("ArtworksList", () => {
         version: 1,
         artworksView: "table",
         artworksSort: "title-asc",
+        selectionsView: "grid",
+        selectionsSort: "name-asc",
       });
     });
 
@@ -1070,6 +1073,9 @@ describe("ArtworksList", () => {
         version: 1,
         artworksView: "grid",
         artworksSort: "artist-desc",
+        // The Selections preferences ride in the same object, untouched.
+        selectionsView: "grid",
+        selectionsSort: "name-asc",
       });
     });
 

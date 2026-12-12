@@ -91,7 +91,10 @@ export const routes: RouteObject[] = [
         path: "/manage",
         element: (
           <ProtectedRoute>
-            <ManageLayout>
+            {/* The dashboard is a card grid, so it shares the Selections
+                page's width: a catalogue card and a selection card are the
+                same size at the same viewport. */}
+            <ManageLayout containerProps={{ size: "xl" }}>
               <ManagePage />
             </ManageLayout>
           </ProtectedRoute>
