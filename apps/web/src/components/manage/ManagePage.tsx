@@ -130,9 +130,8 @@ const ManagePage: React.FC = () => {
         </Paper>
       ) : (
         // The same shared grid the Selections page uses: one column on a
-        // phone, two above the medium breakpoint when there is more than one
-        // card, at the widened `/manage` container, so a catalogue card and a
-        // selection card match. A lone card takes the whole row.
+        // phone, two above the medium breakpoint, at the widened `/manage`
+        // container, so a catalogue card and a selection card match.
         <CardGrid>
           {catalogues.map((catalogue) => (
             <CatalogueCard key={catalogue.id} catalogue={catalogue} />

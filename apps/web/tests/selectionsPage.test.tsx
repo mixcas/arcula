@@ -773,24 +773,9 @@ describe("SelectionsPage", () => {
       renderPage();
 
       // The shared grid's narrow arrangement, inside the shared semantic list.
-      // The dashboard suite is the one place that pins the two-card counts.
+      // The dashboard suite is the one place that pins both column counts.
       const list = await screen.findByRole("list");
       expect(list.style.gridTemplateColumns).toBe("repeat(1, minmax(0, 1fr))");
-      expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-    });
-
-    it("gives a lone selection the full width even above the breakpoint", async () => {
-      stubViewport(true);
-      listSelections.mockResolvedValue([row({ id: "s1", name: "Fair 2026" })]);
-      renderPage();
-
-      // A wide viewport must not halve the only card in the list.
-      const list = await screen.findByRole("list");
-      await waitFor(() =>
-        expect(list.style.gridTemplateColumns).toBe(
-          "repeat(1, minmax(0, 1fr))",
-        ),
-      );
       expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     });
 
