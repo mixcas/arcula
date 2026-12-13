@@ -26,7 +26,7 @@ import {
 
 const CATALOGUE_PATH = `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`;
 const ARTWORK_PATH = `${CATALOGUE_PATH}/artworks/${PUBLIC_ARTWORK_ID}`;
-const CANONICAL_PATH = `/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
+const CANONICAL_PATH = `/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}/artwork/bodegon-${PUBLIC_ARTWORK_ID}`;
 
 const signedIn = {
   id: "user-1",

@@ -363,7 +363,7 @@ describe("hydrating the server document", () => {
   });
 
   it("hydrates a server-rendered Artwork with its title, article tags and canonical URL intact", async () => {
-    const address = `/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
+    const address = `/catalogue/flores-solares-${PUBLIC_CATALOGUE_ID}/artwork/bodegon-${PUBLIC_ARTWORK_ID}`;
     window.history.pushState({}, "", address);
     const cataloguePath = `/api/v1/catalogues/${PUBLIC_CATALOGUE_ID}`;
     const artworkPath = `${cataloguePath}/artworks/${PUBLIC_ARTWORK_ID}`;
@@ -457,7 +457,7 @@ describe("hydrating the server document", () => {
   });
 
   it("hydrates a server-rendered Selection Artwork with its title, article tags and canonical URL intact", async () => {
-    const address = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
+    const address = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}/artwork/bodegon-${PUBLIC_ARTWORK_ID}`;
     window.history.pushState({}, "", address);
     const selectionPath = `/api/v1/selections/${PUBLIC_SELECTION_ID}`;
     const artworkPath = `${selectionPath}/artworks/${PUBLIC_ARTWORK_ID}`;

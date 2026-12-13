@@ -26,7 +26,7 @@ import {
 
 const SELECTION_PATH = `/api/v1/selections/${PUBLIC_SELECTION_ID}`;
 const ARTWORK_PATH = `${SELECTION_PATH}/artworks/${PUBLIC_ARTWORK_ID}`;
-const CANONICAL_PATH = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}/artwork/bodeg-n-${PUBLIC_ARTWORK_ID}`;
+const CANONICAL_PATH = `/selection/winter-shortlist-${PUBLIC_SELECTION_ID}/artwork/bodegon-${PUBLIC_ARTWORK_ID}`;
 
 const signedIn = {
   id: "user-1",

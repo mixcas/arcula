@@ -159,7 +159,7 @@ describe("artworkLoader", () => {
     });
     const emptyCatalogue = await artworkLoader({
       request: new Request("https://arcula.test/catalogue//artwork/x"),
-      params: { catalogueId: "", artworkId: `bodeg-n-${PUBLIC_ARTWORK_ID}` },
+      params: { catalogueId: "", artworkId: `bodegon-${PUBLIC_ARTWORK_ID}` },
       context: { transport },
     });
 
@@ -185,7 +185,7 @@ describe("artworkLoader", () => {
       request: new Request("https://arcula.test/catalogue/x/artwork/y"),
       params: {
         catalogueId: `flores-solares-${PUBLIC_CATALOGUE_ID}`,
-        artworkId: `bodeg-n-${PUBLIC_ARTWORK_ID}`,
+        artworkId: `bodegon-${PUBLIC_ARTWORK_ID}`,
       },
       context: { transport },
     });
