@@ -388,7 +388,7 @@ describe("selectionArtworkLoader", () => {
       request: new Request("https://arcula.test/selection/x"),
       params: {
         selectionId: `winter-shortlist-${PUBLIC_SELECTION_ID}`,
-        artworkId: `bodeg-n-${PUBLIC_ARTWORK_ID}`,
+        artworkId: `bodegon-${PUBLIC_ARTWORK_ID}`,
       },
       context: { transport },
     });

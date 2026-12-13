@@ -50,10 +50,19 @@ export const parseSlugName = (param: string): string | null => {
   return name || null;
 };
 
-/** Lowercase, runs of non-alphanumerics collapsed to "-", hyphens trimmed. */
+/**
+ * Accents dropped, lowercase, runs of non-alphanumerics collapsed to "-",
+ * hyphens trimmed.
+ *
+ * The accents go first (NFD, combining marks removed), so "Colección Árcula"
+ * reads `coleccion-arcula` rather than `colecci-n-rcula`: the letter stays and
+ * only its mark is lost.
+ */
 export const urlizeName = (name: string): string =>
   name
     .trim()
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");

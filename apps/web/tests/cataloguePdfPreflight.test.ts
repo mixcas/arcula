@@ -642,6 +642,12 @@ describe("cataloguePdfFileName", () => {
     expect(cataloguePdfFileName("  ¡Hola!  Arte ")).toBe("hola-arte.pdf");
   });
 
+  it("keeps accented letters without their accents", () => {
+    expect(cataloguePdfFileName("Colección Árcula")).toBe(
+      "coleccion-arcula.pdf",
+    );
+  });
+
   it("falls back to catalogue for a fully non-ASCII name", () => {
     expect(cataloguePdfFileName("收藏")).toBe("catalogue.pdf");
   });

@@ -24,3 +24,20 @@ describe("parseSlugName", () => {
     expect(parseSlugName(param)).toBe(urlizeName("Membrana's"));
   });
 });
+
+describe("urlizeName", () => {
+  it("keeps an accented letter and drops only its mark", () => {
+    expect(urlizeName("Colección Árcula")).toBe("coleccion-arcula");
+    expect(urlizeName("Niño con perro, Málaga")).toBe("nino-con-perro-malaga");
+    expect(urlizeName("Crème brûlée")).toBe("creme-brulee");
+  });
+
+  it("reads an accented name back from its slug", () => {
+    expect(parseSlugName(catalogueSlug("Ñandú", "abc123"))).toBe("nandu");
+  });
+
+  it("still yields nothing for a name with no Latin letters", () => {
+    expect(urlizeName("收藏")).toBe("");
+    expect(catalogueSlug("收藏", "abc123")).toBe("catalogue-abc123");
+  });
+});

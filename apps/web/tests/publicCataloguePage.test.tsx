@@ -250,7 +250,7 @@ describe("PublicCataloguePage — the reachable states", () => {
     // canonical path the page would rewrite to anyway.
     expect(screen.getByRole("link", { name: "Bodegón" })).toHaveAttribute(
       "href",
-      `/catalogue/flores-solares-${CATALOGUE_ID}/artwork/bodeg-n-a1`,
+      `/catalogue/flores-solares-${CATALOGUE_ID}/artwork/bodegon-a1`,
     );
   });
 });

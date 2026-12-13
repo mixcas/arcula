@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { catalogueSlug } from "@arcula/shared";
+
 import { buildManageTrail } from "@/components/layout/manageTrail";
 
 /**
@@ -45,5 +47,10 @@ describe("buildManageTrail", () => {
         "/manage/catalogue/flores-solares-C1/selection/winter-shortlist-S1",
       ),
     ).toEqual(["Flores solares", "Selections", "Winter shortlist"]);
+  });
+
+  it("reads an accented catalogue name with its letters intact", () => {
+    const param = catalogueSlug("Colección Árcula", "C1");
+    expect(labels(`/manage/catalogue/${param}`)).toEqual(["Coleccion arcula"]);
   });
 });
