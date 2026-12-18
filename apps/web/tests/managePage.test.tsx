@@ -476,6 +476,14 @@ describe("a catalogue card on the dashboard", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("uppercases the monogram's initial when the name starts in lower case", async () => {
+    renderPage([{ ...catalogue, name: "flores solares" }]);
+
+    // The monogram is a decoration of the name, not a quote of it: the first
+    // character is drawn as a capital whatever case the name was saved in.
+    expect(await screen.findByText("F")).toBeInTheDocument();
+  });
+
   it("renders one tile for a single URL, filling the panel", async () => {
     const covered = catalogueWithCovers("only");
     const { container } = renderPage([covered]);

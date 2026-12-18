@@ -140,6 +140,15 @@ describe("the server renderer's document", () => {
     ]);
     expect(cataloguePdf.html).toContain("data-arcula-pdf-fallback");
     expect(selectionPdf.html).toContain("data-arcula-pdf-fallback");
+
+    // The fallback wears the viewer's own bar, so the first paint never shows
+    // the manage nav's wordmark and account menu before the viewer's chunk
+    // arrives. Each page's bar names its subject in the page's one heading.
+    expect(cataloguePdf.html).toMatch(/<h1[^>]*>Catalogue PDF<\/h1>/);
+    expect(selectionPdf.html).toMatch(/<h1[^>]*>Selection PDF<\/h1>/);
+    for (const page of [cataloguePdf, selectionPdf]) {
+      expect(page.html).not.toContain("Owner — account menu");
+    }
   });
 
   it("redirects the catch-all address server-side", async () => {

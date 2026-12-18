@@ -31,15 +31,17 @@ const WEBP_QUALITY = 95;
 export const WEBP_TYPE = "image/webp";
 
 /**
- * The most decoded pixels any one source may occupy: 50 MP.
+ * The most decoded pixels any one source may occupy: 64 MP.
  *
  * The byte cap bounds the file on disk, not what the decoder allocates: a
- * highly compressible image can fit in well under 10 MB and still decode to
+ * highly compressible image can fit in well under 25 MiB and still decode to
  * hundreds of megabytes of raw pixels. This is the second, independent cap,
  * checked before the raw decode so a pixel bomb is refused rather than
- * allocated.
+ * allocated. 64 MP admits a 6800 × 9360 scan (63.648 MP) while keeping a
+ * decoded source around 192 MB at three channels, well inside the Lambda's
+ * 3,008 MB.
  */
-export const MAX_IMAGE_PIXELS = 50_000_000;
+export const MAX_IMAGE_PIXELS = 64_000_000;
 
 /** Whether a width × height decode would exceed the pixel ceiling. */
 export function exceedsPixelCeiling(width: number, height: number): boolean {

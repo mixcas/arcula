@@ -8,9 +8,9 @@
  * after a successful unlock.
  *
  * Every state renders inside the app's authenticated shell with the viewer's
- * own bar in its header slot. The bar names the Selection and links its own
- * address, never the Catalogue's: the source Catalogue is a different gate,
- * often a private one.
+ * own bar in its header slot, so the page reads as part of the app. The bar
+ * names the Selection and links its own address, never the Catalogue's: the
+ * source Catalogue is a different gate, often a private one.
  *
  * The renderer is behind this lazy route (`App.tsx`), so it is a separate
  * chunk; nothing here imports a page that does not need it.
@@ -47,8 +47,8 @@ import PublicStateMessage from "@/components/catalogue/PublicStateMessage";
 import ManageLayout from "@/components/manage/layout/ManageLayout";
 import PageHead from "@/metadata/PageHead";
 import { pageTitle } from "@/metadata/pageTitle";
-import { APP_HEADER_HEIGHT } from "@/components/layout/HeaderBar";
 import CataloguePdfBar from "./CataloguePdfBar";
+import DesktopPdfDocument from "./DesktopPdfDocument";
 import PdfFileActions from "./PdfFileActions";
 import {
   pdfFileSummary,
@@ -145,25 +145,6 @@ const readDeviceMemory = (): number | undefined => {
     .deviceMemory;
   return typeof value === "number" ? value : undefined;
 };
-
-/**
- * The floor a short window keeps: the preview never collapses to a strip, even
- * where the window is smaller than the document would like.
- */
-const PREVIEW_MIN_HEIGHT = 360;
-
-/**
- * The preview's height: the window less the fixed bar and the body's own
- * padding, so the page itself does not scroll and the document scrolls inside
- * its frame. Both numbers come from the shell — `APP_HEADER_HEIGHT` and the
- * `AppShell`'s own padding variable — so no second 60 is written here.
- *
- * It is applied through `style`, never the `h` prop: Mantine parses style-prop
- * values and rewrites every number as a length, so it would mangle the `2 *`
- * product into an invalid `calc` and leave the frame at the iframe's default
- * height.
- */
-const PREVIEW_HEIGHT = `max(${PREVIEW_MIN_HEIGHT}px, calc(100dvh - ${APP_HEADER_HEIGHT}px - 2 * var(--app-shell-padding)))`;
 
 const SelectionPdfPage: React.FC = () => {
   const { selectionId: param } = useParams<{ selectionId: string }>();
@@ -454,6 +435,13 @@ const SelectionPdfPage: React.FC = () => {
         : undefined;
 
   /**
+   * The finished desktop document is the one full-bleed state: it drops the
+   * shell's padding and the container's gutter so the frame reaches the
+   * window's edges under the bar. Every other state keeps the app's measure.
+   */
+  const fullBleed = currentRun.status === "done" && !mobile;
+
+  /**
    * The one shell every state renders in: the app's fixed header carrying the
    * viewer's bar, and a fluid body so each state's own container decides its
    * measure.
@@ -468,7 +456,10 @@ const SelectionPdfPage: React.FC = () => {
             onCancel={cancelExport}
           />
         }
-        containerProps={{ fluid: true }}
+        // The shell's fluid container keeps its own inline gutter, so the
+        // full-bleed state drops that as well as the shell's padding.
+        containerProps={fullBleed ? { fluid: true, px: 0 } : { fluid: true }}
+        padding={fullBleed ? 0 : undefined}
       >
         {body}
       </ManageLayout>
@@ -518,7 +509,7 @@ const SelectionPdfPage: React.FC = () => {
   const done = currentRun.status === "done" ? currentRun : null;
   const warningOpen = warningForKey === runKey && currentRun.status === "idle";
   // An empty Selection's PDF is a header alone; the line that says why is the
-  // same on both layouts, above the preview and inside the card.
+  // same on both layouts — inside the card, and above the full-page frame.
   const emptyNotice = empty ? (
     <Text size="sm" c="dimmed">
       This selection has no works.
@@ -526,58 +517,56 @@ const SelectionPdfPage: React.FC = () => {
   ) : null;
 
   return shell(
-    <Container>
-      <Stack gap="lg">
-        {currentRun.status === "idle" ? (
-          <Group>
-            <Button onClick={startExport}>Generate PDF</Button>
-          </Group>
-        ) : null}
+    <>
+      {fullBleed && done ? (
+        // The bar carries the summary and both actions on a desktop, so the
+        // body is the document and nothing else.
+        <DesktopPdfDocument
+          title="Selection PDF"
+          src={done.url}
+          emptyNotice={emptyNotice}
+        />
+      ) : (
+        <Container>
+          <Stack gap="lg">
+            {currentRun.status === "idle" ? (
+              <Group>
+                <Button onClick={startExport}>Generate PDF</Button>
+              </Group>
+            ) : null}
 
-        {currentRun.status === "cancelled" ? (
-          <Stack gap="sm" align="flex-start">
-            <Text>Export cancelled.</Text>
-            <Button onClick={startExport}>Generate PDF</Button>
-          </Stack>
-        ) : null}
-
-        {currentRun.status === "failed" ? (
-          <Stack gap="sm" align="flex-start">
-            <Text>The PDF could not be generated.</Text>
-            <Button onClick={startExport}>Retry</Button>
-          </Stack>
-        ) : null}
-
-        {done ? (
-          mobile ? (
-            <Paper withBorder p="lg">
-              <Stack gap="md" align="flex-start">
-                <Text fw={500}>Your PDF is ready.</Text>
-                <Text size="sm" c="dimmed">
-                  {pdfFileSummary(done.pages, done.size)}
-                </Text>
-                {emptyNotice}
-                <PdfFileActions url={done.url} fileName={fileName} />
+            {currentRun.status === "cancelled" ? (
+              <Stack gap="sm" align="flex-start">
+                <Text>Export cancelled.</Text>
+                <Button onClick={startExport}>Generate PDF</Button>
               </Stack>
-            </Paper>
-          ) : (
-            <Stack gap="xs" style={{ height: PREVIEW_HEIGHT }}>
-              {emptyNotice}
-              <iframe
-                title="Selection PDF"
-                src={done.url}
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  width: "100%",
-                  border: "1px solid var(--mantine-color-gray-3)",
-                  borderRadius: 4,
-                }}
-              />
-            </Stack>
-          )
-        ) : null}
-      </Stack>
+            ) : null}
+
+            {currentRun.status === "failed" ? (
+              <Stack gap="sm" align="flex-start">
+                <Text>The PDF could not be generated.</Text>
+                <Button onClick={startExport}>Retry</Button>
+              </Stack>
+            ) : null}
+
+            {done ? (
+              // Only a phone reaches this: a desktop's finished document is
+              // above. The bar names the Selection alone there, so this card is
+              // the one place for the summary and both actions.
+              <Paper withBorder p="lg">
+                <Stack gap="md" align="flex-start">
+                  <Text fw={500}>Your PDF is ready.</Text>
+                  <Text size="sm" c="dimmed">
+                    {pdfFileSummary(done.pages, done.size)}
+                  </Text>
+                  {emptyNotice}
+                  <PdfFileActions url={done.url} fileName={fileName} />
+                </Stack>
+              </Paper>
+            ) : null}
+          </Stack>
+        </Container>
+      )}
 
       <Modal
         opened={warningOpen}
@@ -598,7 +587,7 @@ const SelectionPdfPage: React.FC = () => {
           </Group>
         </Stack>
       </Modal>
-    </Container>,
+    </>,
   );
 };
 

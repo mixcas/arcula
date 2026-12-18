@@ -69,6 +69,18 @@ const BarDetail: React.FC<{
   }
 };
 
+/**
+ * The title's ink, which is the wordmark's.
+ *
+ * `HeaderBar` renders the product name in a subtle `Button` with the gray
+ * primary, and Mantine resolves that to `--mantine-color-gray-light-color`;
+ * in this theme the value is the same as `gray.9`. The bar stands in the
+ * wordmark's seat, so its title takes the same colour rather than the body's
+ * black — and the `Anchor` needs it explicitly, because its own rule paints
+ * `--mantine-color-anchor` whatever the parent says.
+ */
+const TITLE_COLOR = "gray.9";
+
 const CataloguePdfBar: React.FC<{
   view: PdfBarView;
   /** Abandons the export whose progress the bar is reporting. */
@@ -77,9 +89,15 @@ const CataloguePdfBar: React.FC<{
   <Box pos="relative" h="100%">
     <Group h="100%" px="md" wrap="nowrap" justify="space-between" gap="md">
       <Stack gap={0} style={{ minWidth: 0 }}>
-        <Title order={1} ff="heading" size="lg" lineClamp={1}>
+        <Title order={1} ff="heading" size="lg" lineClamp={1} c={TITLE_COLOR}>
           {view.href ? (
-            <Anchor component={Link} to={view.href} underline="never" inherit>
+            <Anchor
+              component={Link}
+              to={view.href}
+              underline="never"
+              inherit
+              c={TITLE_COLOR}
+            >
               {view.title}
             </Anchor>
           ) : (

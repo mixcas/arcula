@@ -15,11 +15,6 @@ interface PublicLayoutProps {
    * route passes `0` so its sections reach the window's edge.
    */
   padding?: AppShellProps["padding"];
-  /**
-   * The header bar's surface. Defaults to the app's grey; the home route asks
-   * for the landing page's paper.
-   */
-  headerBackground?: string;
 }
 
 /**
@@ -35,10 +30,9 @@ interface PublicLayoutProps {
 const PublicLayout: React.FC<PublicLayoutProps> = ({
   containerProps = { size: "sm" },
   padding,
-  headerBackground,
 }) => (
   <AppShellLayout
-    header={<PublicNavBar background={headerBackground} />}
+    header={<PublicNavBar />}
     containerProps={containerProps}
     padding={padding}
   >

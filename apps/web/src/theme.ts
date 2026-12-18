@@ -19,6 +19,14 @@ const CONTAINER_SIZES: Record<string, string> = {
   xxl: rem("1600px"),
 };
 
+/**
+ * The app's surface: the lightest coffee shade, written as a CSS colour
+ * because its readers set it as one (the header slot's `bg` and the landing
+ * page's inline backgrounds). Both read this constant, so a retuned `coffee.0`
+ * reaches the top bar and the page together.
+ */
+export const APP_SURFACE = "var(--mantine-color-coffee-0)";
+
 export const mantineTheme: MantineThemeOverride = createTheme({
   /** Put your mantine theme override here */
   // Body text, used by every Mantine component. Both families are loaded by
@@ -64,6 +72,22 @@ export const mantineTheme: MantineThemeOverride = createTheme({
     "3xl": rem("36px"),
   },
   primaryColor: "gray",
+  // The brand's warm neutrals, lightest first. Not the primary colour:
+  // `primaryColor` stays `gray`.
+  colors: {
+    coffee: [
+      "#f5f2ed",
+      "#ebe9e6",
+      "#d8d1c7",
+      "#c4b8a5",
+      "#b3a288",
+      "#a89475",
+      "#a48e6a",
+      "#8f7a59",
+      "#806c4d",
+      "#6f5d3e",
+    ],
+  },
   defaultRadius: 0,
   components: {
     /** Put your mantine component override here */

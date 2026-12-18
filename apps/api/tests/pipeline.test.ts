@@ -202,17 +202,19 @@ describe("EXIF orientation", () => {
 // ---------------------------------------------------------------------------
 
 describe("pixel ceiling", () => {
-  it("admits exactly 50 megapixels and refuses one pixel above", () => {
+  it("admits exactly 64 megapixels and refuses one pixel above", () => {
     // The byte cap bounds a file, not what it decodes to: a small compressed
     // image must not be able to allocate an unbounded pixel buffer.
-    expect(exceedsPixelCeiling(50_000_000, 1)).toBe(false);
-    expect(exceedsPixelCeiling(50_000_001, 1)).toBe(true);
+    expect(exceedsPixelCeiling(64_000_000, 1)).toBe(false);
+    expect(exceedsPixelCeiling(64_000_001, 1)).toBe(true);
+    // The 6800 × 9360 scan that motivated raising the ceiling fits below it.
+    expect(exceedsPixelCeiling(6_800, 9_360)).toBe(false);
   });
 
   it("refuses an image over the ceiling on both decode paths", async () => {
-    // 7200 × 7200 = 51.84 MP in a sub-megabyte PNG: exactly the file that
+    // 8001 × 8000 = 64.008 MP in a sub-megabyte PNG: exactly the file that
     // fits the byte cap and would still exhaust the decoder.
-    const bomb = await makePng(7200, 7200);
+    const bomb = await makePng(8001, 8000);
     expect(bomb.length).toBeLessThan(10 * 1024 * 1024);
 
     const refusal = {

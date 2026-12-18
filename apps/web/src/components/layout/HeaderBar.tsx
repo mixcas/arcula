@@ -22,11 +22,6 @@ interface HeaderBarProps {
   homePath: string;
   /** What sits at the far end of the bar: the account control, or its signed-out counterpart. */
   right?: React.ReactNode;
-  /**
-   * The bar's surface. Defaults to the app's grey; the home route asks for the
-   * landing page's paper so its header reads as part of that page.
-   */
-  background?: string;
 }
 
 /**
@@ -36,14 +31,11 @@ interface HeaderBarProps {
  * slot, the wordmark and the manage breadcrumb trail on the left, a right-hand
  * slot — so the public header and the manage header cannot drift apart. What
  * fills the slot is the caller's: a shell passes its account control, and a
- * page keeps its own branded bar.
+ * page keeps its own branded bar. The bar draws no surface of its own; the
+ * shell's header slot supplies it (`AppShellLayout`).
  */
-const HeaderBar: React.FC<HeaderBarProps> = ({
-  homePath,
-  right,
-  background = "gray.1",
-}) => (
-  <Group h="100%" px="md" justify="space-between" bg={background} wrap="nowrap">
+const HeaderBar: React.FC<HeaderBarProps> = ({ homePath, right }) => (
+  <Group h="100%" px="md" justify="space-between" wrap="nowrap">
     <Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>
       <Button
         variant="subtle"

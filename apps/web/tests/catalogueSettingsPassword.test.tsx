@@ -112,7 +112,7 @@ const renderPage = (loaded: Catalogue) => {
     invitations: [],
   });
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <MemoryRouter
         initialEntries={[`/manage/catalogue/${param}/settings/general`]}
       >

@@ -1,14 +1,15 @@
 import React from "react";
 import { AppShell, Container } from "@mantine/core";
 import type { AppShellProps, ContainerProps } from "@mantine/core";
+import { APP_SURFACE } from "@/theme";
 import { APP_HEADER_HEIGHT } from "./HeaderBar";
 
 interface AppShellLayoutProps {
   children: React.ReactNode;
   /**
    * What the fixed header shows. Required rather than defaulted: every shell
-   * in the app has a header, and the slot is what a branded page — the
-   * Catalogue PDF viewer — substitutes its own bar for.
+   * in the app has a header, and the slot is what a branded page — the PDF
+   * viewers — substitutes its own bar for.
    */
   header: React.ReactNode;
   /** The content column's Mantine props, when a page needs another measure. */
@@ -27,6 +28,11 @@ interface AppShellLayoutProps {
  * Both shells instantiate this — the manage layout with its authenticated
  * header, the public layout with the anonymous one — so the offset, the
  * padding and the container are defined once instead of per page.
+ *
+ * The header's surface is set here rather than in `HeaderBar` because the PDF
+ * viewers substitute their own bar for the header's content: the slot, not the
+ * bar, is what every header shares. It paints `APP_SURFACE`, the landing
+ * page's paper, so the top bar is the same shade app-wide.
  */
 const AppShellLayout: React.FC<AppShellLayoutProps> = ({
   children,
@@ -36,7 +42,7 @@ const AppShellLayout: React.FC<AppShellLayoutProps> = ({
 }) => {
   return (
     <AppShell header={{ height: APP_HEADER_HEIGHT }} padding={padding}>
-      <AppShell.Header>{header}</AppShell.Header>
+      <AppShell.Header bg={APP_SURFACE}>{header}</AppShell.Header>
       <AppShell.Main>
         <Container {...containerProps}>{children}</Container>
       </AppShell.Main>

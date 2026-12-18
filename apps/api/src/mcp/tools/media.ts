@@ -103,7 +103,7 @@ export const mediaTools = [
       "host must resolve to a public address (loopback, private, link-local, " +
       "multicast and unspecified addresses are refused), it follows at most " +
       "three `https:` redirects and re-checks each one, and it stops at the " +
-      "photo byte cap, the 50 MP decode ceiling and a ten-second timeout. The " +
+      "photo byte cap, the 64 MP decode ceiling and a ten-second timeout. The " +
       "image then runs the same pipeline and append as `complete_photo_upload`: " +
       "Variants are generated and the photo is added last, so existing order " +
       "is unchanged. The display `name` defaults to the URL's last path " +

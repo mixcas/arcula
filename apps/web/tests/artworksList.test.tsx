@@ -127,7 +127,7 @@ const ListTree: React.FC<ListProps> = ({
   onClearSearch,
   showAvailability,
 }) => (
-  <MantineProvider>
+  <MantineProvider env="test">
     <ModalsProvider>
       <Notifications />
       <MemoryRouter>

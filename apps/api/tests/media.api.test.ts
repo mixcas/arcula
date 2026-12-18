@@ -630,13 +630,13 @@ describe("POST …/photos/process", () => {
     ).toContain("decoded");
   });
 
-  it("refuses a decoded image above 50 MP as validation, not undecodable", async () => {
-    // 7200 × 7200 = 51.84 MP in well under the 10 MB file cap, because the
+  it("refuses a decoded image above 64 MP as validation, not undecodable", async () => {
+    // 8001 × 8000 = 64.008 MP in well under the 25 MiB file cap, because the
     // pixels are uniform: the byte cap admits the file, the pixel ceiling
     // must refuse the decode, and the route must not relabel that as a
     // broken file.
-    const bomb = await makePng(7200, 7200);
-    expect(7200 * 7200).toBeGreaterThan(MAX_IMAGE_PIXELS);
+    const bomb = await makePng(8001, 8000);
+    expect(8001 * 8000).toBeGreaterThan(MAX_IMAGE_PIXELS);
     expect(bomb.length).toBeLessThan(MAX_IMAGE_BYTES);
     await stagePhoto(
       owner.cookies,

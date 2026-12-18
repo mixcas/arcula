@@ -53,7 +53,8 @@ object, the other bounds what the decoder will allocate.
 The agent photo work adds an explicit 50 MP decoded-pixel ceiling on every image
 path, with its own `validation` message. This record's rejection of an explicit
 megapixel ceiling applied to the 25 MiB change alone; the byte ceiling and the
-ten-minute target here stand.
+ten-minute target here stand. The ceiling was later raised to 64 MP by
+[ADR-0022](0022-raise-the-decoded-pixel-ceiling-to-64-mp.md).
 
 **Nothing else moves.** Variant geometry, encoder quality, the document image
 subset, the staging key algebra, promotion, the media proxy's read

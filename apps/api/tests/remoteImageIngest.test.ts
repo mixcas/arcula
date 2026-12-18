@@ -5,7 +5,7 @@
 // proven in `remoteImageFetch.test.ts` and the bytes it would hand over are
 // handed in here. Everything after that is production: membership, the Deleted
 // check, the declaration guard, the ten-photo cap, the staged original, the
-// 50 MP decode ceiling, the Variants, promotion and the append.
+// 64 MP decode ceiling, the Variants, promotion and the append.
 //
 // The suite runs against the real Postgres and S3 stand-in, like every other
 // API suite: a test that mocks them tests the mock.
@@ -114,8 +114,8 @@ const makeTooManyPixels = async (): Promise<Uint8Array> =>
   new Uint8Array(
     await sharp({
       create: {
-        width: 7_100,
-        height: 7_200,
+        width: 8_001,
+        height: 8_000,
         channels: 3,
         background: { r: 1, g: 2, b: 3 },
       },
@@ -327,7 +327,7 @@ describe("ingestRemoteImageFor", () => {
     ).toHaveLength(0);
   });
 
-  it("refuses an image above the 50 MP ceiling", async () => {
+  it("refuses an image above the 64 MP ceiling", async () => {
     const artworkId = await makeArtwork(owner.userId, ownedId);
     const error = await refusal(
       ingestRemoteImageFor(

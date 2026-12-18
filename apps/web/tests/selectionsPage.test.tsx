@@ -107,7 +107,7 @@ const AddressProbe: React.FC = () => {
 
 const renderPage = (entry = `/manage/catalogue/${CATALOGUE_ID}/selections`) =>
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <ModalsProvider>
         <Notifications />
         <MemoryRouter initialEntries={[entry]}>
