@@ -373,7 +373,7 @@ export async function fetchRemoteImage(
  * Membership and the Deleted check come first, then the declaration guard
  * (type and byte cap), then the ten-photo cap *before* anything is written.
  * The staged original keeps the fetched bytes and type; `processMediaFor`
- * measures them, applies the 50 MP ceiling and generates the Variants; and
+ * measures them, applies the 64 MP ceiling and generates the Variants; and
  * `appendPhotoFor` owns the retry rule, the cross-work entry check, the
  * promotion and the post-commit staged delete. Nothing here restates those
  * verdicts.

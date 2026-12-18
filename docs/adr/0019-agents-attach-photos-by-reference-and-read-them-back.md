@@ -171,3 +171,8 @@ is not stored.
   deferred media tools because a tool that can only complete on a client able
   to `PUT` would dead-end on another client. The URL road is the answer to that
   objection, and the reservation covers the clients that can upload.
+
+**Amended by [ADR-0022](0022-raise-the-decoded-pixel-ceiling-to-64-mp.md):** the
+decoded-pixel ceiling is now 64 MP (64,000,000 pixels), not 50 MP, on every
+path. Every "50 MP" above records the state this decision was made in. The
+SSRF guard, the URL road, the photo tools and the rest of this record stand.
