@@ -225,7 +225,7 @@ export async function reservePhotoFor(
  * already gone. The cap is checked before process so the eleventh photo is
  * refused without decoding a file or writing Variants that cannot attach.
  * `processMediaFor` is the authoritative measurement of type and length, and
- * it carries the 50 MP decode ceiling; the display name falls back to the
+ * it carries the 64 MP decode ceiling; the display name falls back to the
  * name process decoded, which is "untitled" for a reservation that sent none.
  */
 export async function completePhotoFor(

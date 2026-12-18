@@ -1023,7 +1023,7 @@ validates the stored object, generates its Variants and appends it last; a
 retry on the same work is a no-op and an entry id on another work is refused.
 `add_photo_from_url` takes one direct public `https:` JPEG, PNG or WebP and runs
 the same pipeline, refusing an HTML page, a private or non-`https:` address, a
-fourth redirect, more than 25 MiB, more than ten seconds or more than 50 MP.
+fourth redirect, more than 25 MiB, more than ten seconds or more than 64 MP.
 `get_artwork_photo` answers one Variant — `large`, then `medium`, then
 `square_lg`, never the original — under `get_artwork`'s verdict, so the consent
 screen's read label names photos and a Connection can now pull the pixels of a
