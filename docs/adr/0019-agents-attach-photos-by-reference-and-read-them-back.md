@@ -176,3 +176,8 @@ is not stored.
 decoded-pixel ceiling is now 64 MP (64,000,000 pixels), not 50 MP, on every
 path. Every "50 MP" above records the state this decision was made in. The
 SSRF guard, the URL road, the photo tools and the rest of this record stand.
+
+**Amended by [ADR-0023](0023-raise-the-shared-upload-ceiling-to-35-mib.md):** the
+shared photo byte ceiling is now 35 MiB (36,700,160 bytes), not 25 MiB. Every
+"25 MiB" above records the state this decision was made in. The rest of this
+record stands.

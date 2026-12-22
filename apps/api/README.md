@@ -387,7 +387,7 @@ would have admitted the photo; documents ignore the scope and stay members-only.
   shape and whether a non-image is admissible.
 - `media/remoteImagePolicy.ts` — the pure SSRF policy for the URL attach:
   `https:` only, the address classes both families refuse, the redirect and
-  content-type rules and the 25 MiB cap. It takes no socket and no config; the
+  content-type rules and the 35 MiB cap. It takes no socket and no config; the
   fetch injects the resolver so the local HTTPS fixture can use loopback.
 - `media/remoteImageName.ts` — the display name a fetched URL gives when the
   caller names none: its last path segment, percent-decoded, or "untitled".

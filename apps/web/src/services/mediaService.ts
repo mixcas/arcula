@@ -162,7 +162,7 @@ export const mediaService = {
   discardPhoto: (catalogueId: string, artworkId: string, entryId: string) =>
     discard(catalogueId, artworkId, "photos", entryId),
 
-  /** Presign and PUT the original into staging, document flavour (25 MiB,
+  /** Presign and PUT the original into staging, document flavour (35 MiB,
    *  PDFs admitted). */
   stageDocument: (
     catalogueId: string,

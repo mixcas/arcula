@@ -51,3 +51,8 @@ a highly compressible pixel bomb is refused rather than allocated.
 - **Nothing else moves.** The 25 MiB cap, the ten-photo cap, the accepted image
   types, Variant geometry, the storage transport and the error envelope are
   unchanged. No schema change and no migration.
+
+**Amended by [ADR-0023](0023-raise-the-shared-upload-ceiling-to-35-mib.md):** the
+shared byte ceiling is now 35 MiB (36,700,160 bytes), not 25 MiB. Every
+"25 MiB" above records the state this decision was made in. The 64 MP ceiling
+and the rest of this record stand.

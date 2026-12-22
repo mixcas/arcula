@@ -162,4 +162,5 @@ rose to meet the document's. Every "10 MB", "25 MB" and "300 s" above records
 the state this decision was made in. The direct-to-storage transport, the split
 declaration/object validation, the smallest-scope signed `PUT`, the CORS rule
 and the staging lifecycle rule are unchanged, and Sharp's default input-pixel
-limit is still the decode backstop.
+limit is still the decode backstop. The shared ceiling was later raised to
+35 MiB by [ADR-0023](0023-raise-the-shared-upload-ceiling-to-35-mib.md).

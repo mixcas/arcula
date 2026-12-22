@@ -58,7 +58,7 @@ export const MIN_PDF_CANDIDATE_PX = 160;
 export const DAILY_PDF_IMPORT_ANALYSES = 20;
 
 /**
- * Per-file size cap for both media populations: 25 MiB.
+ * Per-file size cap for both media populations: 35 MiB.
  *
  * An Artwork photo and an Artwork document share this one ceiling, so a
  * modern phone photo or a high-resolution scan is not refused for being
@@ -68,7 +68,7 @@ export const DAILY_PDF_IMPORT_ANALYSES = 20;
  * The API enforces the same ceiling, so a file may hit it exactly rather than
  * be rejected a byte under.
  */
-export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 35 * 1024 * 1024;
 
 /** Image types the form accepts. Mirrored in the Dropzone `accept` map. */
 export const ACCEPTED_IMAGE_TYPES: Record<string, string[]> = {
