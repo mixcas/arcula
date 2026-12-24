@@ -19,14 +19,14 @@ import {
 
 const WELL_UNDER_CAP = 1024;
 
-// 25 MiB, the ceiling the product advertises. A literal rather than
+// 35 MiB, the ceiling the product advertises. A literal rather than
 // `MAX_IMAGE_BYTES` on purpose: a boundary derived from the constant would
-// pass whatever the constant became, including a silent return to 10 MiB,
+// pass whatever the constant became, including a silent return to 25 MiB,
 // while this pins the number the form tells the member.
-const SHARED_CAP = 26_214_400;
+const SHARED_CAP = 36_700_160;
 
 describe("the size cap", () => {
-  it("admits a photo at exactly the shared 25 MiB ceiling and refuses the next byte", () => {
+  it("admits a photo at exactly the shared 35 MiB ceiling and refuses the next byte", () => {
     expect(checkDeclaredUpload("photo", "image/jpeg", SHARED_CAP)).toBe(
       "allowed",
     );

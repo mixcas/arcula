@@ -231,7 +231,7 @@ export const useArtworkDocuments = ({
    *
    * The pre-checks are the count cap and the shared `checkDeclaredUpload`
    * guard — the same function the presign route asks, so the form and the API
-   * agree on the document allowlist and the 25 MiB cap by construction. Its
+   * agree on the document allowlist and the 35 MiB cap by construction. Its
    * verdict maps to the wording the API's own refusal carries, and the bytes
    * are still process's to validate. The extension a saved object gets is the
    * server's decision from the content type, so the form does not pre-judge

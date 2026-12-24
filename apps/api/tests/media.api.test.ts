@@ -631,7 +631,7 @@ describe("POST …/photos/process", () => {
   });
 
   it("refuses a decoded image above 64 MP as validation, not undecodable", async () => {
-    // 8001 × 8000 = 64.008 MP in well under the 25 MiB file cap, because the
+    // 8001 × 8000 = 64.008 MP in well under the 35 MiB file cap, because the
     // pixels are uniform: the byte cap admits the file, the pixel ceiling
     // must refuse the decode, and the route must not relabel that as a
     // broken file.

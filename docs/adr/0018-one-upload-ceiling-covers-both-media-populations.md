@@ -56,6 +56,11 @@ megapixel ceiling applied to the 25 MiB change alone; the byte ceiling and the
 ten-minute target here stand. The ceiling was later raised to 64 MP by
 [ADR-0022](0022-raise-the-decoded-pixel-ceiling-to-64-mp.md).
 
+**Amended by [ADR-0023](0023-raise-the-shared-upload-ceiling-to-35-mib.md).**
+Both media populations now share a 35 MiB (36,700,160-byte) per-file ceiling,
+not 25 MiB. Every "25 MiB" above records the state this decision was made in.
+The shared guard, the equal ceilings and the ten-minute target stand.
+
 **Nothing else moves.** Variant geometry, encoder quality, the document image
 subset, the staging key algebra, promotion, the media proxy's read
 authorization and the staging lifecycle rule are untouched. There is no schema

@@ -459,10 +459,10 @@ describe("DocumentsUploader", () => {
     });
   });
 
-  it("reports a file over the 25 MB cap with a reason", async () => {
+  it("reports a file over the 35 MB cap with a reason", async () => {
     // The Dropzone enforces `maxSize` itself and never calls `onDrop` for an
     // oversized file, so this is a different code path from the hook's own
-    // checks, and it is the one that actually fires for a 30 MB condition
+    // checks, and it is the one that actually fires for an over-cap condition
     // report. With the reason dropped on the floor the user gets a one-frame
     // flicker and a file that simply does not appear.
     const user = userEvent.setup();
@@ -589,7 +589,7 @@ describe("addFiles", () => {
 
   it("refuses a supported document over the byte cap without staging it", async () => {
     // The local gate is the shared guard, the same question presign asks, so a
-    // PDF over 25 MiB is refused before any round trip and reads with the
+    // PDF over 35 MiB is refused before any round trip and reads with the
     // API's own "too large" wording.
     const oversized = pdfFile("huge.pdf");
     Object.defineProperty(oversized, "size", {

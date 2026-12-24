@@ -534,7 +534,7 @@ The ladder is **`xxlarge` → `xlarge` → `original`**, walked by
   - it may be WebP (the API's variants are WebP and the original is whatever was
     uploaded);
   - it may carry EXIF orientation, which the renderer does not apply;
-  - it can be up to 25 MiB, bounded by the decode backstop in
+  - it can be up to 35 MiB, bounded by the decode backstop in
     [ADR-0018](../adr/0018-one-upload-ceiling-covers-both-media-populations.md).
 
 Both variants are already oriented. If neither exists, the ladder's `original`

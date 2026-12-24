@@ -234,7 +234,7 @@ export const copyObjectPreservingMetadata = async (
  * every access log. Signed headers stay in the request, and the client sends
  * them verbatim because `headers` below is the whole signed set.
  *
- * Ten minutes gives a 25 MiB photograph room to finish on a slow or
+ * Ten minutes gives a 35 MiB photograph room to finish on a slow or
  * mobile uplink; the target still authorises one `PUT` on one staged
  * object. It is the one number behind the URL's `X-Amz-Expires` and the
  * presign answer's stated expiry.
